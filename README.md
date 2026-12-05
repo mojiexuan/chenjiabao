@@ -167,6 +167,7 @@ client_max_body_size 50m;
 ```bash
 pnpm dev          # 开发
 pnpm build        # 构建
+pnpm lint         # 代码规范检查
 pnpm typecheck    # 类型检查
 pnpm db:generate  # 改了 schema 后生成迁移
 pnpm db:studio    # 可视化查库
