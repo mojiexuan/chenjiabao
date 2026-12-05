@@ -5,13 +5,18 @@ import type { H3Event } from 'h3'
 
 import { db } from '../db'
 import { sessions, users, type UserRole } from '../db/schema'
+import { signJwt, verifyJwt } from './jwt'
 
-/** 会话有效期 7 天 —— 站长自用站点，安全性与便利性的折中点 */
-export const SESSION_TTL_DAYS = 7
+/**
+ * 登录有效期 30 天。JWT 的 exp 和 sessions.expiresAt 用同一个时间点，
+ * 到期后浏览器里的 Cookie 和 localStorage 里的 token 会一起失效。
+ */
+export const SESSION_TTL_DAYS = 30
 const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60_000
+const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * 24 * 60 * 60
 
-/** 距上次活动超过 1 天才续期，避免每个请求都写库 */
-const RENEW_AFTER_MS = 24 * 60 * 60_000
+/** 最近活动时间最多一天写一次库，够设备列表看，也不让每个请求都写一次 */
+const TOUCH_AFTER_MS = 24 * 60 * 60_000
 
 export const AUTH_COOKIE = 'mjx_token'
 
@@ -23,34 +28,39 @@ export type SessionUser = {
   role: UserRole
 }
 
-/** 明文 token 只在签发时出现一次，库里只留哈希 */
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
+/** 库里只存 jti 的 SHA-256，不存 token 本身 */
+function hashToken(value: string): string {
+  return createHash('sha256').update(value).digest('hex')
 }
 
-function generateToken(): string {
-  return randomBytes(32).toString('base64url')
+function generateJti(): string {
+  return randomBytes(16).toString('base64url')
 }
 
 /**
- * 签发会话：写库 + 下发 HttpOnly Cookie，同时把明文 token 返回给调用方
- * （前端可存起来走 Authorization: Bearer，两种方式都被中间件接受）。
+ * 签发登录：写一条会话记录（设备列表 + 吊销用），签 JWT，下发 Cookie。
+ *
+ * 会话记录不是登录的必要条件 —— JWT 自带签名和过期时间，
+ * 记录丢了 token 仍然有效，只是这台设备会从列表里消失、也无法单独下线。
+ * 这是「重启/清表不掉登录」和「能踢设备」之间的折中。
  */
 export async function issueSession(
   event: H3Event,
   userId: number,
 ): Promise<{ token: string; expiresAt: Date }> {
-  const token = generateToken()
+  const jti = generateJti()
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS)
 
   await db.insert(sessions).values({
     userId,
-    tokenHash: hashToken(token),
+    // 字段名沿用 tokenHash，存的其实是 jti 的哈希
+    tokenHash: hashToken(jti),
     userAgent: getRequestHeader(event, 'user-agent')?.slice(0, 300) ?? null,
     ipHash: clientIpHash(event),
     expiresAt,
   })
 
+  const token = signJwt({ sub: String(userId), jti }, SESSION_TTL_SECONDS)
   setAuthCookie(event, token, expiresAt)
   return { token, expiresAt }
 }
@@ -66,54 +76,109 @@ function setAuthCookie(event: H3Event, token: string, expiresAt: Date) {
   })
 }
 
-/** 从 Cookie 或 Authorization 头取 token，Cookie 优先 */
-export function readToken(event: H3Event): string | null {
-  const fromCookie = getCookie(event, AUTH_COOKIE)
-  if (fromCookie) return fromCookie
-
-  const header = getRequestHeader(event, 'authorization')
-  const bearer = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
-  return bearer || null
+function clearAuthCookie(event: H3Event) {
+  deleteCookie(event, AUTH_COOKIE, { path: '/' })
 }
 
 /**
- * 解析 token 拿到用户。角色等信息**每次都从 users 表读**，
- * 不缓存在 token 里 —— 后台把某人降权后必须立刻生效。
+ * 从 Authorization 或 Cookie 取 token。
+ *
+ * Bearer 优先：前端把同一串 token 存在 localStorage 里，Cookie 被清掉时
+ * 还能用它把会话补回来；脚本调接口也走这条路。
+ */
+export function readToken(event: H3Event): string | null {
+  const bearer = bearerToken(event)
+  if (bearer) return bearer
+
+  return getCookie(event, AUTH_COOKIE) ?? null
+}
+
+function bearerToken(event: H3Event): string | null {
+  const header = getRequestHeader(event, 'authorization')
+  return header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || null
+}
+
+/**
+ * 解析当前用户。
+ *
+ * JWT 验签通过后只按 `sub` 回库取用户资料 —— 角色、昵称、头像都是实时值，
+ * 后台改权限/删账号立刻生效，不会出现 token 里带着旧角色的问题。
+ * `sessions` 表在这里只做可选的吊销检查：记录存在且已吊销就拒绝，
+ * 记录不存在则放行（JWT 本身仍然可信）。
  */
 export async function resolveSession(event: H3Event): Promise<SessionUser | null> {
-  const token = readToken(event)
-  if (!token) return null
+  const bearer = bearerToken(event)
+  const cookieToken = getCookie(event, AUTH_COOKIE)
 
-  const tokenHash = hashToken(token)
+  // Bearer 优先；localStorage 里留的是旧 token 时，回落到 Cookie 里的新 token，
+  // 否则一个过期的 Bearer 会把本来有效的 Cookie 一起清掉
+  let token = bearer ?? cookieToken ?? null
+  let payload = token ? verifyJwt(token) : null
+  if (!payload && bearer && cookieToken && cookieToken !== bearer) {
+    token = cookieToken
+    payload = verifyJwt(cookieToken)
+  }
+
+  if (!token) return null
+  if (!payload) {
+    if (cookieToken) clearAuthCookie(event)
+    return null
+  }
+
+  const userId = Number(payload.sub)
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    clearAuthCookie(event)
+    return null
+  }
+
   const [row] = await db
     .select({
-      sessionId: sessions.id,
-      lastSeenAt: sessions.lastSeenAt,
-      expiresAt: sessions.expiresAt,
       id: users.id,
       email: users.email,
       name: users.name,
       avatar: users.avatar,
       role: users.role,
+      createdAt: users.createdAt,
+      sessionId: sessions.id,
+      lastSeenAt: sessions.lastSeenAt,
+      revokedAt: sessions.revokedAt,
     })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(
-      and(
-        eq(sessions.tokenHash, tokenHash),
-        isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, new Date()),
-      ),
+    .from(users)
+    .leftJoin(
+      sessions,
+      and(eq(sessions.userId, users.id), eq(sessions.tokenHash, hashToken(payload.jti))),
     )
+    .where(eq(users.id, userId))
     .limit(1)
 
   if (!row) {
-    // token 无效就顺手清掉 Cookie，免得每个请求都白查一次库
-    if (getCookie(event, AUTH_COOKIE)) deleteCookie(event, AUTH_COOKIE, { path: '/' })
+    clearAuthCookie(event)
     return null
   }
 
-  await maybeRenew(event, row.sessionId, row.lastSeenAt, token)
+  // 数据库被清空重建后，自增 id 可能被新账号复用。
+  // token 的签发时间早于账号创建时间，说明它属于上一个同 id 的用户，直接拒绝。
+  // 留 60 秒余量：注册和签发是同一个请求，秒级时间戳可能差一点。
+  if (row.createdAt.getTime() > payload.iat * 1000 + 60_000) {
+    clearAuthCookie(event)
+    return null
+  }
+
+  // 显式吊销（退出、个人中心下线、删号）优先于 JWT 的有效期
+  if (row.revokedAt) {
+    clearAuthCookie(event)
+    return null
+  }
+
+  if (row.sessionId !== null && row.lastSeenAt) {
+    await touchSession(row.sessionId, row.lastSeenAt)
+  }
+
+  // Cookie 被清掉、localStorage 还留着 token 时，用 Bearer 把 Cookie 补回来，
+  // 否则页面能识别登录态，后续接口却因为没 Cookie 而 401
+  if (cookieToken !== token) {
+    setAuthCookie(event, token, new Date(payload.exp * 1000))
+  }
 
   return {
     id: row.id,
@@ -124,32 +189,30 @@ export async function resolveSession(event: H3Event): Promise<SessionUser | null
   }
 }
 
-/** 滑动续期：活跃用户不会在第 7 天被踢下线 */
-async function maybeRenew(event: H3Event, sessionId: number, lastSeenAt: Date, token: string) {
-  const now = Date.now()
-  if (now - lastSeenAt.getTime() < RENEW_AFTER_MS) return
-
-  const expiresAt = new Date(now + SESSION_TTL_MS)
-  await db
-    .update(sessions)
-    .set({ lastSeenAt: new Date(now), expiresAt })
-    .where(eq(sessions.id, sessionId))
-  setAuthCookie(event, token, expiresAt)
+/** 设备列表的「最近活动」：一天最多更新一次，避免每个请求都写库 */
+async function touchSession(sessionId: number, lastSeenAt: Date) {
+  if (Date.now() - lastSeenAt.getTime() < TOUCH_AFTER_MS) return
+  await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, sessionId))
 }
 
-/** 当前设备下线 */
+/** 当前设备下线：吊销对应 jti，并清 Cookie */
 export async function revokeCurrentSession(event: H3Event): Promise<void> {
   const token = readToken(event)
   if (token) {
-    await db
-      .update(sessions)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(sessions.tokenHash, hashToken(token)), isNull(sessions.revokedAt)))
+    const payload = verifyJwt(token)
+    if (payload) {
+      await db
+        .update(sessions)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(eq(sessions.tokenHash, hashToken(payload.jti)), isNull(sessions.revokedAt)),
+        )
+    }
   }
-  deleteCookie(event, AUTH_COOKIE, { path: '/' })
+  clearAuthCookie(event)
 }
 
-/** 全部设备下线。改密级操作（如角色变更、账号删除）时调用 */
+/** 全部设备下线（角色变更、删号时调用） */
 export async function revokeUserSessions(userId: number): Promise<void> {
   await db
     .update(sessions)
@@ -157,7 +220,7 @@ export async function revokeUserSessions(userId: number): Promise<void> {
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
 }
 
-/** 清理过期/已吊销超过一天的记录，登录时顺手调用 */
+/** 清理过期/已吊销超过一天的记录 */
 export async function pruneSessions(): Promise<void> {
   const cutoff = new Date(Date.now() - 24 * 60 * 60_000)
   await db
@@ -186,7 +249,8 @@ export async function listUserSessions(userId: number, currentToken: string | nu
     )
     .orderBy(sql`${sessions.lastSeenAt} DESC`)
 
-  const currentHash = currentToken ? hashToken(currentToken) : null
+  const jti = currentToken ? verifyJwt(currentToken)?.jti : null
+  const currentHash = jti ? hashToken(jti) : null
 
   return rows.map(({ tokenHash, ...rest }) => ({
     ...rest,

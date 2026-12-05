@@ -12,7 +12,7 @@ Claude 官网风格的个人站点：文章、视频、图片墙、友链，配�
 | 数据库 | PostgreSQL 17 + Drizzle ORM |
 | 样式 | Tailwind CSS 4（CSS 变量设计令牌） |
 | 动效 | GSAP 3（ScrollTrigger / SplitText / Flip） |
-| 鉴权 | 自建 Token（`sessions` 表只存哈希，7 天有效期，HttpOnly Cookie 或 Bearer） |
+| 鉴权 | JWT（HS256，30 天）+ HttpOnly Cookie / localStorage，`sessions` 表只存 jti 哈希用于设备列表和吊销 |
 | 校验 | zod schema 放 `shared/schemas`，前端表单与后端接口共用同一份 |
 | 编辑器 | CodeMirror 6 + 工具栏/快捷键 + Shiki 服务端预览 |
 | 存储 | 阿里云 OSS（`ali-oss` V4 签名），服务端转发上传 |
@@ -61,17 +61,23 @@ pnpm dev                         # http://localhost:3000
 
 ### 会话与鉴权
 
-登录成功后签发 Token：`sessions` 表**只存 SHA-256**，明文随 HttpOnly Cookie 下发，
-同时在响应体里返回一份供脚本用 `Authorization: Bearer` 调接口。
-有效期 7 天，活跃用户自动滑动续期；退出即吊销，旧 Token 立刻失效。
+登录成功后签发 JWT（HS256，30 天）：
+
+- 浏览器侧同时拿到两份：HttpOnly Cookie 负责自动带票（SSR 也能识别登录态），
+  localStorage 里存同一串 token，供脚本用 `Authorization: Bearer` 调接口；
+  Cookie 被清掉时前端会用这份 token 把 Cookie 补回来。
+- `sessions` 表**只存 jti 的 SHA-256**，不再参与登录校验，只做「登录设备列表 + 吊销名单」。
+  所以清掉会话表也不会掉登录；退出登录、个人中心下线、删号会吊销对应 jti 并立刻生效。
+- token 在 localStorage 里意味着 XSS 能读走；站点内容只有超管能写，这是博客站主动做的取舍。
+  换掉 `NUXT_SESSION_PASSWORD` 会让所有已签发的 token 立刻失效。
 
 鉴权在**请求入口统一拦截**，不依赖各个 handler 自己记得校验：
 
-- `server/middleware/01.auth.ts` 解析 Token，把用户挂到 `event.context.user`
+- `server/middleware/01.auth.ts` 解析 JWT，把用户挂到 `event.context.user`
 - `server/middleware/02.guard.ts` 按路径前缀拦截 —— `/api/admin/**` 必须超管，`/api/me/**` 必须登录
 - handler 里的 `requireAdmin()` / `requireUser()` 作为第二道防线保留
 
-角色每次从 `users` 表读，不缓存在 Token 里，所以后台改了权限立刻生效。
+角色每次从 `users` 表读，不缓存在 JWT 里，所以后台改了权限立刻生效。
 前端所有入参在服务端**独立重新校验一遍**（`shared/schemas` 那份 zod），
 登录用户的昵称邮箱一律取会话值，不接受前端传入。
 

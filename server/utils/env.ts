@@ -18,7 +18,7 @@ import { z } from 'zod'
 const HINTS: Record<string, string> = {
   NUXT_DATABASE_URL: '数据库连接串，形如 postgres://user:pass@127.0.0.1:5432/dbname',
   NUXT_SESSION_PASSWORD:
-    '至少 32 位随机串。同时是验证码 HMAC 的 pepper 和限流 IP 哈希的 salt，' +
+    '至少 32 位随机串。同时是验证码 HMAC 的 pepper、限流 IP 哈希的 salt 和 JWT 签名密钥，' +
     '缺失或过短会让验证码可被反推。可用 openssl rand -base64 32 生成',
 }
 
@@ -121,6 +121,14 @@ export function ossConfig() {
  * 走必需项，所以这里一定拿得到非空值 —— 调用方不需要再兜底。
  */
 export function secretPepper(): string {
+  return getEnv().NUXT_SESSION_PASSWORD
+}
+
+/**
+ * JWT 签名密钥。和验证码 pepper 共用 NUXT_SESSION_PASSWORD：
+ * 换掉它会让所有已签发的 token 立刻失效，也会让在途验证码作废。
+ */
+export function jwtSecret(): string {
   return getEnv().NUXT_SESSION_PASSWORD
 }
 
