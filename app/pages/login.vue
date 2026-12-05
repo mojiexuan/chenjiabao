@@ -9,7 +9,7 @@ useSeoMeta({ robots: 'noindex, nofollow' })
 const route = useRoute()
 const toast = useToast()
 const settings = useSettings()
-const { loggedIn, setUser, setToken } = useAuth()
+const { loggedIn, setUser } = useAuth()
 
 const slogan = computed(() =>
   (settings.value.siteDescription || settings.value.siteName)
@@ -79,13 +79,11 @@ async function verify() {
       message: string
       created: boolean
       user: SessionUser
-      token: string
     }>('/api/auth/verify-code', {
       method: 'POST',
       body: { email: email.value, code: code.value },
     })
-    // JWT 存进 localStorage，Cookie 由接口响应头下发；两者有效期都是 30 天
-    setToken(res.token)
+    // JWT 由接口响应头写进 HttpOnly Cookie，前端不保存
     // 接口已返回完整用户信息，直接写入状态，省一次 session 往返
     setUser(res.user)
     toast.success(res.message)

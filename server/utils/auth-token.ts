@@ -38,7 +38,8 @@ function generateJti(): string {
 }
 
 /**
- * 签发登录：写一条会话记录（设备列表 + 吊销用），签 JWT，下发 Cookie。
+ * 签发登录：写一条会话记录（设备列表 + 吊销用），签 JWT，下发 HttpOnly Cookie。
+ * 响应体里的 token 是给脚本用 Bearer 的，浏览器不需要保存它。
  *
  * 会话记录不是登录的必要条件 —— JWT 自带签名和过期时间，
  * 记录丢了 token 仍然有效，只是这台设备会从列表里消失、也无法单独下线。
@@ -83,8 +84,7 @@ function clearAuthCookie(event: H3Event) {
 /**
  * 从 Authorization 或 Cookie 取 token。
  *
- * Bearer 优先：前端把同一串 token 存在 localStorage 里，Cookie 被清掉时
- * 还能用它把会话补回来；脚本调接口也走这条路。
+ * 浏览器正常只走 Cookie；Authorization 留给脚本和冒烟测试。
  */
 export function readToken(event: H3Event): string | null {
   const bearer = bearerToken(event)
@@ -110,8 +110,7 @@ export async function resolveSession(event: H3Event): Promise<SessionUser | null
   const bearer = bearerToken(event)
   const cookieToken = getCookie(event, AUTH_COOKIE)
 
-  // Bearer 优先；localStorage 里留的是旧 token 时，回落到 Cookie 里的新 token，
-  // 否则一个过期的 Bearer 会把本来有效的 Cookie 一起清掉
+  // Authorization 优先；脚本同时带了过期 Bearer 和有效 Cookie 时，回落到 Cookie
   let token = bearer ?? cookieToken ?? null
   let payload = token ? verifyJwt(token) : null
   if (!payload && bearer && cookieToken && cookieToken !== bearer) {
@@ -172,12 +171,6 @@ export async function resolveSession(event: H3Event): Promise<SessionUser | null
 
   if (row.sessionId !== null && row.lastSeenAt) {
     await touchSession(row.sessionId, row.lastSeenAt)
-  }
-
-  // Cookie 被清掉、localStorage 还留着 token 时，用 Bearer 把 Cookie 补回来，
-  // 否则页面能识别登录态，后续接口却因为没 Cookie 而 401
-  if (cookieToken !== token) {
-    setAuthCookie(event, token, new Date(payload.exp * 1000))
   }
 
   return {
