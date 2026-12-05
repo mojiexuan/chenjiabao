@@ -7,6 +7,7 @@ import {
   slugSchema,
   urlSchema,
 } from './common'
+import { DEFAULT_CATEGORY_COLOR } from '../utils/site'
 
 /** 内容类实体的输入校验。前端表单与后端接口共用。 */
 
@@ -47,7 +48,7 @@ export const categoryInputSchema = z.object({
   name: z.string().trim().min(1, '名称不能为空').max(100, '名称最多 100 个字'),
   slug: slugSchema.optional(),
   description: z.string().trim().max(500).optional(),
-  color: hexColorSchema.default('#D97757'),
+  color: hexColorSchema.default(DEFAULT_CATEGORY_COLOR),
   order: orderSchema,
 })
 

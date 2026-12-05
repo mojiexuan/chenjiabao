@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
         :height="photo.height"
         sizes="92vw"
         loading="eager"
-        class="max-h-[80dvh] w-auto rounded-lg object-contain"
+        class="max-h-[80dvh] w-auto rounded-[var(--radius-media)] object-contain"
       />
       <figcaption class="flex flex-wrap items-center justify-center gap-3 text-center text-sm text-white/70">
         <span v-if="photo.caption">{{ photo.caption }}</span>

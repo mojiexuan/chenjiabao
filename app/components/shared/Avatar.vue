@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { AVATAR_TONES } from '#shared/utils/avatar'
+
 /**
  * 用户头像。没有图或加载失败时回落到首字方块。
  * 底色按名字取模，同一个用户每次渲染颜色稳定 —— 比随机色更像身份标识。
@@ -11,18 +13,16 @@ const props = withDefaults(
     rounded?: string
     textClass?: string
   }>(),
-  { size: 'size-9', rounded: 'rounded-lg', textClass: 'text-xs' },
+  { size: 'size-9', rounded: 'rounded-full', textClass: 'text-xs' },
 )
 
 const failed = ref(false)
 
-// 暖调色板，和站点色系同源，都够深以承白字
-const PALETTE = ['#D97757', '#C2703F', '#B08356', '#9E6B52', '#C4825E', '#8F7A56']
-
+// 暖调大地色，和站点色系同源，都够深以承白字
 const bg = computed(() => {
   let h = 0
   for (const ch of props.name) h = (h + (ch.codePointAt(0) ?? 0)) % 9973
-  return PALETTE[h % PALETTE.length]
+  return AVATAR_TONES[h % AVATAR_TONES.length]
 })
 
 const initial = computed(() => props.name.trim().slice(0, 1).toUpperCase() || '?')

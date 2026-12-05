@@ -10,14 +10,14 @@ withDefaults(
   defineProps<{
     /** Tailwind 尺寸类，如 size-7 / size-8 */
     size?: string
-    /** 圆角，方形标用 rounded-md，圆形头像位用 rounded-full */
+    /** 圆角，默认媒体圆角；头像位传 rounded-full */
     rounded?: string
     /** 首字回落时的字号 */
     textClass?: string
   }>(),
   {
     size: 'size-7',
-    rounded: 'rounded-md',
+    rounded: 'rounded-[var(--radius-media)]',
     textClass: 'text-[13px]',
   },
 )

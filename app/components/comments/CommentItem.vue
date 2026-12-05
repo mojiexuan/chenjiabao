@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { AVATAR_TONES } from '#shared/utils/avatar'
+
 import type { CommentNode } from './types'
 
 const props = withDefaults(
@@ -19,10 +21,8 @@ const isReplying = computed(() => props.replyingId === props.node.id)
 
 /*
  * 头像底色：从邮箱哈希里取，同一个人始终一致。
- * 只在大地色系里取（赭、陶、苔、靛、灰紫），饱和度压低 ——
- * 原来的高饱和彩色头像在宣纸底上太跳，像一排贴纸。
+ * 只用六个固定的大地色（变量在 main.css），不随明暗主题换色。
  */
-const AVATAR_TONES = ['#a0643f', '#7d6a4f', '#5f6f52', '#4f6273', '#6d5a6e', '#8a5a4a']
 const avatarBg = computed(() => {
   const idx = parseInt(props.node.emailHash.slice(0, 4), 16) % AVATAR_TONES.length
   return AVATAR_TONES[idx] ?? AVATAR_TONES[0]

@@ -55,14 +55,14 @@ onBeforeUnmount(() => {
         role="dialog"
         aria-modal="true"
         aria-label="文章目录"
-        class="fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto rounded-t-2xl border-t border-hairline bg-card p-5 pb-8"
+        class="fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto rounded-t-[var(--radius-panel)] border-t border-hairline bg-card p-5 pb-8"
       >
         <div class="mb-4 flex items-center justify-between">
           <h2 class="font-serif text-lg">目录</h2>
           <button
             type="button"
             aria-label="关闭"
-            class="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-subtle"
+            class="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-subtle"
             @click="open = false"
           >
             <Icon name="lucide:x" class="size-5" />

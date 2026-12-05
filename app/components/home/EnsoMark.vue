@@ -87,6 +87,7 @@ onMounted(() => {
         <feDisplacementMap in="SourceGraphic" in2="n" scale="5" />
       </filter>
       <mask :id="maskId" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="480">
+        <!-- 遮罩按亮度取可见区域，白色是「显示」而不是主题色，不能用变量 -->
         <path
           class="enso-spine"
           :d="spine"

@@ -134,11 +134,7 @@ watch(code, (v) => {
 
     <div class="flex flex-col px-6 py-8 sm:px-12">
       <NuxtLink to="/" class="group inline-flex items-center gap-2.5 self-start">
-        <SharedBrandMark
-          size="size-8"
-          rounded="rounded-lg"
-          text-class="text-sm"
-        />
+        <SharedBrandMark size="size-8" text-class="text-sm" />
         <span class="font-serif text-[18px] font-medium tracking-[0.06em]">{{ settings.siteName }}</span>
       </NuxtLink>
 

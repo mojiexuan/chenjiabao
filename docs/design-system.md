@@ -40,6 +40,7 @@
 - 分类色只能做 6px 的圆点或 4px 的色条，不能做文字色或整块底色。
 - 状态色（`--ok` / `--warn` / `--danger`）只给 6px 圆点、2px 竖线和危险按钮底色，不做文字色和整块底色，含义由旁边的文字承载。
 - 错误和危险一律用 `--danger`，不要用朱砂（朱砂不表示「错」），也不要用 Tailwind 的 `red-*`、`green-*`、`amber-*`。
+- 生成式头像的底色固定用 `--avatar-1` … `--avatar-6`（`main.css`），不随明暗切换；六个值都按白字 ≥ 4.5:1 挑过。
 - **组件里不要写 `border-hairline` 加断点前缀**（例如 `md:border-hairline`）。Tailwind 会把它解析成主题里的原子色 `--color-hairline`，暗色模式不跟着换。带前缀时写 `md:border-[var(--line)]`。
 
 ## 3. 字体与字号

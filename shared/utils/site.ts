@@ -12,3 +12,9 @@ export const SITE_DEFAULTS = {
   postsPerPage: 10,
   photosLimit: 48,
 } as const
+
+/**
+ * 分类色的默认值，和 --accent-bright（--color-clay）同色。
+ * 只作为新建分类的初始值；改色是数据操作，不跟着主题变。
+ */
+export const DEFAULT_CATEGORY_COLOR = '#D97757'

@@ -31,7 +31,7 @@ function onNavigate() {
       ]"
     >
       <NuxtLink to="/" title="回到前台" class="flex min-w-0 items-center gap-2.5">
-        <SharedBrandMark size="size-7" rounded="rounded-lg" text-class="text-xs" />
+        <SharedBrandMark size="size-7" text-class="text-xs" />
         <span v-if="showLabel" class="truncate font-serif text-[15px] font-medium tracking-[0.06em]">
           {{ settings.siteName }}
         </span>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { DEFAULT_CATEGORY_COLOR } from '#shared/utils/site'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '分类管理 · 管理后台' })
 
@@ -25,7 +27,7 @@ const blank = () => ({
   name: '',
   slug: '',
   description: '',
-  color: '#D97757',
+  color: DEFAULT_CATEGORY_COLOR,
   order: 0,
 })
 const form = reactive(blank())

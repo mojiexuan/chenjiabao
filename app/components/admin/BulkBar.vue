@@ -58,6 +58,6 @@ defineSlots<{
   --fg: var(--surface-ink-fg);
   --fg-2: var(--surface-ink-fg-2);
   --fg-3: var(--surface-ink-fg-3);
-  --line-strong: #4a463e;
+  --line-strong: var(--surface-ink-line);
 }
 </style>
