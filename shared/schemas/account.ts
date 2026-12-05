@@ -32,6 +32,8 @@ export const settingsInputSchema = z
     siteKeywords: z.string().trim().max(300),
     authorName: z.string().trim().max(60),
     authorBio: z.string().trim().max(500),
+    aboutIntro: z.string().trim().max(500),
+    aboutPreface: z.string().trim().max(4000),
     defaultOgImage: optionalUrlSchema(),
     footerTagline: z.string().trim().max(300),
     footerText: z.string().trim().max(200),

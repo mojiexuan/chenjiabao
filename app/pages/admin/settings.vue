@@ -106,16 +106,12 @@ onBeforeRouteLeave(() => {
           </span>
         </label>
 
-        <label class="mt-6 block">
-          <span class="field-label">作者简介</span>
-          <textarea
-            v-model="form.authorBio"
-            rows="3"
-            maxlength="500"
-            placeholder="留空则用站点描述。显示在关于页顶部。"
-            :class="areaCls"
-          />
-        </label>
+        <AdminSettingsAbout
+          v-model:author-bio="form.authorBio"
+          v-model:about-intro="form.aboutIntro"
+          v-model:about-preface="form.aboutPreface"
+          :area-cls="areaCls"
+        />
 
         <div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">

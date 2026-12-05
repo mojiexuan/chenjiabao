@@ -10,6 +10,15 @@ const settings = useSettings()
 const siteUrl = useSiteUrl()
 // 作者名没单独配就用站点名
 const authorName = computed(() => settings.value.authorName || settings.value.siteName)
+const aboutDescription = computed(
+  () => settings.value.aboutIntro || settings.value.authorBio || settings.value.siteDescription,
+)
+const prefaceParagraphs = computed(() =>
+  settings.value.aboutPreface
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean),
+)
 
 const { data: socials } = await useFetch<SocialLinkPublic[]>(socialsApi.path, {
   key: 'about-socials',
@@ -28,7 +37,7 @@ const { data: toolbox } = await useFetch<ToolboxCategory[]>(toolboxApi.path, {
 
 useSiteSeo({
   title: '关于',
-  description: `关于 ${authorName.value}：我是谁，在做什么，怎么找到我。`,
+  description: aboutDescription.value,
   path: '/about',
 })
 
@@ -37,7 +46,7 @@ useJsonLd(() => ({
   '@type': 'Person',
   name: authorName.value,
   url: siteUrl.value,
-  description: settings.value.authorBio || settings.value.siteDescription,
+  description: aboutDescription.value,
   sameAs: socials.value.map((s) => s.url),
 }))
 
@@ -47,7 +56,7 @@ useJsonLd(() => ({
     <SharedPageHeader
       eyebrow="About"
       title="关于我"
-      :description="settings.authorBio || settings.siteDescription"
+      :description="aboutDescription"
     />
 
     <div class="container-page space-y-28 pt-10 md:space-y-36">
@@ -64,15 +73,9 @@ useJsonLd(() => ({
           </div>
         </aside>
         <MotionReveal class="prose md:col-span-8 lg:col-span-7">
-          <p>
-            这里是{{ settings.siteName }}。一个喜欢把东西做出来的人的自留地 ——
-            写代码、拍照片、剪视频，本质上都是同一件事：把脑子里的想法变成看得见的东西。
+          <p v-for="(paragraph, index) in prefaceParagraphs" :key="index">
+            {{ paragraph }}
           </p>
-          <p>
-            文章区放技术笔记和一些没想透的念头，影像区放我拍的照片，视频区放剪的片子。
-            没有算法推荐，没有热榜，只有我自己觉得值得留下来的内容。
-          </p>
-          <p>如果你也在做类似的事，欢迎交换友链，或者直接给我发邮件聊聊。</p>
         </MotionReveal>
       </section>
 

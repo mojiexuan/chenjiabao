@@ -12,6 +12,12 @@ export type SiteSettings = {
   authorName: string
   authorBio: string
 
+  /* 关于页 */
+  /** 关于页标题下方的导语；留空回落到 authorBio / siteDescription */
+  aboutIntro: string
+  /** 关于页自述正文，空行分段 */
+  aboutPreface: string
+
   /* SEO 与分享 */
   defaultOgImage: string
 
@@ -46,6 +52,8 @@ export const PUBLIC_SETTING_KEYS = [
   'siteKeywords',
   'authorName',
   'authorBio',
+  'aboutIntro',
+  'aboutPreface',
   'defaultOgImage',
   'footerTagline',
   'footerText',
@@ -68,6 +76,13 @@ export const SETTING_DEFAULTS: SiteSettings = {
   // 留空则回落到站点名，具体署名在后台设置里填
   authorName: '',
   authorBio: '',
+  // 留空则关于页沿用作者简介；单独配置是为了让导语和个人简介可以不一样
+  aboutIntro: '',
+  aboutPreface: `这里是码界轩。一个喜欢把东西做出来的人的自留地 —— 写代码、拍照片、剪视频，本质上都是同一件事：把脑子里的想法变成看得见的东西。
+
+文章区放技术笔记和一些没想透的念头，影像区放我拍的照片，视频区放剪的片子。没有算法推荐，没有热榜，只有我自己觉得值得留下来的内容。
+
+如果你也在做类似的事，欢迎交换友链，或者直接给我发邮件聊聊。`,
   defaultOgImage: '',
   footerTagline: '与亲近之人不要说气话，不要说反话，不要不说话。',
   footerText: '用 Nuxt 与 GSAP 构建',
