@@ -1,12 +1,12 @@
 /**
  * 会话初始化。
  *
- * SSR 时阻塞取一次并随 payload 下发，页头不会先渲染成「未登录」再跳变。
- * /admin/** 是 ssr:false，此时 payload 为空，在浏览器侧阻塞取一次 ——
- * 后台页面全都依赖权限判断，这一步不能是非阻塞的。
+ * SSR 直接读服务端 middleware 解析好的用户，随 payload 下发，页头不会先
+ * 渲染成「未登录」再跳变。/admin/** 是 ssr:false，payload 为空，
+ * 在浏览器侧阻塞取一次 —— 后台页面全都依赖权限判断，这一步不能省。
  */
-export default defineNuxtPlugin(async (nuxtApp) => {
-  const { refresh, ready } = useAuth()
+export default defineNuxtPlugin(async () => {
+  const { refresh, ready, user } = useAuth()
 
   if (import.meta.server) {
     await refresh()
@@ -23,8 +23,8 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     // 隐私模式下 localStorage 可能不可用，忽略
   }
 
-  // 有 SSR 产物说明 payload 里已带上会话（Cookie 在），不用再请求
-  if (nuxtApp.payload.serverRendered && ready.value) return
+  // SSR 已带上用户就直接用；否则（SSR 没读到 Cookie、后台 SPA）补一次
+  if (ready.value && user.value) return
 
   await refresh()
 })

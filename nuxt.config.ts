@@ -123,20 +123,12 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { swr: 300 },
-    '/posts': { swr: 300 },
-    '/posts/**': { swr: 300 },
-    '/categories/**': { swr: 300 },
-    '/tags/**': { swr: 300 },
-    '/videos': { swr: 600 },
-    '/gallery/**': { swr: 600 },
-    '/links': { swr: 3600 },
-    // 后台改项目会主动清缓存，这里的时长只是兜底
-    '/projects': { swr: 3600 },
-    '/about': { swr: 3600 },
-    // OG 图不能用 swr：Nitro 的缓存层会把 Buffer 走 JSON 序列化，
-    // 命中缓存时返回的是 {"type":"Buffer",...} 而不是 PNG。
-    // 改由 server/utils/og-image.ts 自己按 base64 缓存。
+    /*
+     * 不要给前台页面开整页 SWR：页头、评论表单、个人中心入口都带登录态，
+     * Nitro 的页面缓存只按 URL 存，会把某个用户的 HTML 复用给所有人 ——
+     * 已登录的人刷新后拿到匿名缓存，就是「登录态丢失」。
+     * 性能要在 service/query 层缓存数据，不能缓存带用户态的整页。
+     */
     // 后台纯客户端渲染，且不进搜索引擎索引（robots.txt 已 Disallow）
     '/admin/**': { ssr: false },
   },

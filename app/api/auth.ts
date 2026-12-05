@@ -18,8 +18,7 @@ export type VerifyCodeResult = {
 }
 
 export const authApi = {
-  session: (headers?: Record<string, string>) =>
-    request<{ user: SessionUser | null }>(SESSION_PATH, { headers }),
+  session: () => request<{ user: SessionUser | null }>(SESSION_PATH),
   logout: () => http.post<{ ok: true }>(LOGOUT_PATH),
   sendCode: (email: string) => http.post<SendCodeResult>(SEND_CODE_PATH, { email }),
   verifyCode: (email: string, code: string) =>

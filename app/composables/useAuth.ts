@@ -19,12 +19,20 @@ export function useAuth() {
   const loggedIn = computed(() => Boolean(user.value))
   const isAdmin = computed(() => user.value?.role === 'super_admin')
 
-  /** 从服务端重新拉取会话。SSR 阶段把请求的 Cookie 透传给内部接口 */
+  /** 从服务端重新拉取会话。SSR 用 useRequestFetch 自动透传 Cookie */
+  /** SSR 直接读服务端解析好的用户；浏览器刷新 / 后台 SPA 再请求会话 */
   async function refresh(): Promise<SessionUser | null> {
+    if (import.meta.server) {
+      const event = useNuxtApp().ssrContext?.event
+      if (event) {
+        user.value = (event.context.user as SessionUser | null | undefined) ?? null
+        ready.value = true
+        return user.value
+      }
+    }
+
     try {
-      const res = await authApi.session(
-        import.meta.server ? useRequestHeaders(['cookie']) : undefined,
-      )
+      const res = await authApi.session()
       user.value = res.user
     } catch {
       user.value = null

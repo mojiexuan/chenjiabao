@@ -8,7 +8,7 @@ Claude 官网风格的个人站点：文章、视频、图片墙、友链，配�
 
 | 层 | 选型 |
 |---|---|
-| 框架 | Nuxt 4（SSR + SWR 缓存） |
+| 框架 | Nuxt 4（SSR，数据层缓存） |
 | 数据库 | PostgreSQL 17 + Drizzle ORM |
 | 样式 | Tailwind CSS 4（CSS 变量设计令牌） |
 | 动效 | GSAP 3（ScrollTrigger / SplitText / Flip） |
@@ -78,6 +78,8 @@ pnpm dev                         # http://localhost:3000
 - handler 里的 `requireAdmin()` / `requireUser()` 作为第二道防线保留
 
 角色每次从 `users` 表读，不缓存在 JWT 里，所以后台改了权限立刻生效。
+前台页面不做整页 SWR：页头、评论表单都带登录态，整页缓存会把某个用户的 HTML
+复用给其他访客。需要性能时在 service / 查询层缓存公共数据，而不是缓存整页。
 前端所有入参在服务端**独立重新校验一遍**（`shared/schemas` 那份 zod），
 登录用户的昵称邮箱一律取会话值，不接受前端传入。
 
@@ -132,7 +134,7 @@ docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volume
 
 开关是服务端强制的，不只是前台藏 UI —— 关掉评论后直接调 `/api/comments` 也会被拒。
 
-保存后会清掉设置缓存、SWR 页面缓存和分享图缓存，前台立即生效。多实例部署时其他实例最多 30 秒后同步（进程内缓存的 TTL）。
+保存后会清掉设置缓存和分享图缓存，前台立即生效。多实例部署时其他实例最多 30 秒后同步（进程内缓存的 TTL）。
 
 统计代码会原样插入每个前台页面并在访客浏览器里执行，只有超管能写，后台页面不注入。只粘贴信得过的来源。
 
