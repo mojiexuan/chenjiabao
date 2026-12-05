@@ -10,7 +10,7 @@ defineEmits<{
 }>()
 
 defineSlots<{
-  actions?: (props: {}) => any
+  actions?: () => unknown
 }>()
 </script>
 

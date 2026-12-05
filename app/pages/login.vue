@@ -40,14 +40,16 @@ function redirectTarget(): string {
 
 function startCooldown(seconds = 60) {
   cooldown.value = seconds
-  timer && clearInterval(timer)
+  if (timer) clearInterval(timer)
   timer = setInterval(() => {
     cooldown.value--
     if (cooldown.value <= 0 && timer) clearInterval(timer)
   }, 1000)
 }
 
-onBeforeUnmount(() => timer && clearInterval(timer))
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+})
 
 async function sendCode() {
   pending.value = true

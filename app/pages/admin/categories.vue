@@ -13,7 +13,7 @@ type Category = {
 }
 
 const toast = useToast()
-const { data: categories, refresh, status: fetchStatus } = useFetch('/api/admin/categories', {
+const { data: categories, refresh } = useFetch('/api/admin/categories', {
   key: 'admin-categories',
   default: () => [] as Category[],
 })

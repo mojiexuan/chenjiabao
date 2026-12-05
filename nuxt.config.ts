@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
   future: { compatibilityVersion: 4 },
 
-  modules: ['@nuxt/icon', '@nuxt/image', '@vueuse/nuxt'],
+  modules: ['@nuxt/icon', '@nuxt/image', '@vueuse/nuxt', '@nuxt/eslint'],
 
   icon: {
     // 图标在构建时打进产物，运行时不请求外部 API

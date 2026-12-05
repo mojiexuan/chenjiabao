@@ -3,7 +3,7 @@
  * 两段式删除：第一次点击变成「确认删除」，再点才真删。
  * 比 confirm() 体验好，也不会被浏览器拦。
  */
-const props = withDefaults(
+withDefaults(
   defineProps<{
     label?: string
     confirmLabel?: string

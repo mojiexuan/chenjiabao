@@ -26,12 +26,12 @@ export function useFormValidation<T extends ZodTypeAny>(schema: T) {
   function validateField(field: string, input: unknown) {
     const result = schema.safeParse(input)
     if (result.success) {
-      delete errors.value[field]
+      Reflect.deleteProperty(errors.value, field)
       return
     }
     const issue = result.error.issues.find((i) => i.path.join('.') === field)
     if (issue) errors.value[field] = issue.message
-    else delete errors.value[field]
+    else Reflect.deleteProperty(errors.value, field)
   }
 
   /** 把后端返回的 issues 合并进来，服务端独有的规则也能定位到字段 */
@@ -44,7 +44,7 @@ export function useFormValidation<T extends ZodTypeAny>(schema: T) {
   }
 
   function clear(field?: string) {
-    if (field) delete errors.value[field]
+    if (field) Reflect.deleteProperty(errors.value, field)
     else errors.value = {}
   }
 

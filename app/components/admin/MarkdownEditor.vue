@@ -12,8 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const editorEl = ref<HTMLElement | null>(null)
-const previewEl = ref<HTMLElement | null>(null)
-const { view, mount, destroy, setContent } = useMarkdownEditor()
+const { view, mount, destroy } = useMarkdownEditor()
 
 const showPreview = ref(false)
 const previewHtml = ref('')
@@ -119,6 +118,7 @@ defineExpose({ clearDraft: () => props.draftKey && localStorage.removeItem(props
             <Icon name="lucide:loader-2" class="mr-2 size-4 animate-spin" />
             渲染中…
           </div>
+          <!-- eslint-disable-next-line vue/no-v-html -- 预览内容由服务端 unified 管线渲染，仅超管可见 -->
           <div v-else v-html="previewHtml" />
         </div>
       </Transition>

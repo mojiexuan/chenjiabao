@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm'
 
 import type { ProjectInput } from '#shared/schemas/content'
 
