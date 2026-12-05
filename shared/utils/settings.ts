@@ -84,9 +84,10 @@ export const SETTING_DEFAULTS: SiteSettings = {
   // 留空则回落到站点名，具体署名在后台设置里填
   authorName: '',
   authorBio: '',
-  // 首页主视觉的两段文案，留空就不渲染
-  heroMotto: '',
-  heroIntro: '',
+  // 首页主视觉的两段默认文案：预置但可在后台随时改；清空则不渲染
+  heroMotto: '天行健，君子以自强不息',
+  heroIntro:
+    '少年的肩膀，就该这样才对嘛，什么家国仇恨，浩然正气的，都不要急，先挑起清风明月杨柳依依和草长莺飞，少年郎的肩头，本就应当满是完美的事物啊。',
   // 留空则关于页沿用作者简介；单独配置是为了让导语和个人简介可以不一样
   aboutIntro: '',
   aboutPreface: '',
