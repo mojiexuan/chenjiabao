@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrendPoint } from '~~/server/utils/admin-queries'
+import type { TrendPoint } from '#shared/types/trend'
 
 const props = withDefaults(
   defineProps<{

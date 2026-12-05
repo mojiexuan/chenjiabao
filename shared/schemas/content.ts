@@ -7,7 +7,7 @@ import {
   slugSchema,
   urlSchema,
 } from './common'
-import { DEFAULT_CATEGORY_COLOR } from '../utils/site'
+import { DEFAULT_CATEGORY_COLOR } from '../constants/site'
 
 /** 内容类实体的输入校验。前端表单与后端接口共用。 */
 

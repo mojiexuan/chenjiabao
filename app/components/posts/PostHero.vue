@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { HERO_MIN_HEIGHT } from '#shared/constants/media'
+
 /**
  * 文章头部：封面作为通栏背景，文字压在上面。
  *

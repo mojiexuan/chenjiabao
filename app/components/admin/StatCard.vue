@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrendPoint } from '~~/server/utils/admin-queries'
+import type { TrendPoint } from '#shared/types/trend'
 
 /**
  * 仪表盘的一格。没有卡片框：格与格之间的竖线由父级栅格画，

@@ -4,8 +4,9 @@ import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 
 import { db } from '../db'
-import { sessions, users, type UserRole } from '../db/schema'
+import { sessions, users } from '../db/schema'
 import { signJwt, verifyJwt } from './jwt'
+import type { SessionUser } from '#shared/types/user'
 
 /**
  * 登录有效期 30 天。JWT 的 exp 和 sessions.expiresAt 用同一个时间点，
@@ -19,15 +20,6 @@ const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * 24 * 60 * 60
 const TOUCH_AFTER_MS = 24 * 60 * 60_000
 
 export const AUTH_COOKIE = 'mjx_token'
-
-export type SessionUser = {
-  id: number
-  email: string
-  name: string
-  avatar: string | null
-  role: UserRole
-}
-
 /** 库里只存 jti 的 SHA-256，不存 token 本身 */
 function hashToken(value: string): string {
   return createHash('sha256').update(value).digest('hex')

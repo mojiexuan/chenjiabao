@@ -1,8 +1,8 @@
 import type { H3Event } from 'h3'
 
-import type { SessionUser } from './auth-token'
+import type { SessionUser } from '#shared/types/user'
 
-// SessionUser 的定义在 auth-token.ts，这里不再导出，避免自动导入出现同名冲突
+// SessionUser 的定义在 shared/types/user，这里不再导出，避免自动导入出现同名冲突
 
 /**
  * 取当前用户。

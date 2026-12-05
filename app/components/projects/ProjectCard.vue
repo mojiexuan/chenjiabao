@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { CARD_COVER_ASPECT } from '#shared/constants/media'
+
 /**
  * 外部项目卡片。和 SharedPostCard 同一套语言：图在上、字在下，没有框。
  *

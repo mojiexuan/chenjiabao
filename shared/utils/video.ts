@@ -1,4 +1,6 @@
-export type VideoProvider = 'bilibili' | 'youtube' | 'self'
+import type { VideoProvider } from '../enums/video'
+
+export type { VideoProvider }
 
 /**
  * 从各种形态的视频地址里抽出播放所需的 ID。

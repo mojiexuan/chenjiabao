@@ -1,12 +1,4 @@
-import type { UserRole } from '~~/server/db/schema'
-
-export type SessionUser = {
-  id: number
-  email: string
-  name: string
-  avatar: string | null
-  role: UserRole
-}
+import type { SessionUser } from '#shared/types/user'
 
 /**
  * 会话状态。

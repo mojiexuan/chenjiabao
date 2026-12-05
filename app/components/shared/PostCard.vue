@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { CARD_COVER_ASPECT } from '#shared/constants/media'
+
 type Category = { slug: string; name: string; color: string } | null
 
 const props = withDefaults(

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NAV_ITEMS } from '#shared/constants/site'
+
 type Item = {
   id: string
   group: string

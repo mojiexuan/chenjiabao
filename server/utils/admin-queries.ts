@@ -1,6 +1,7 @@
 import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm'
 
 import type { ProjectInput } from '#shared/schemas/content'
+import type { TrendPoint } from '#shared/types/trend'
 
 import { db } from '../db'
 import {
@@ -22,8 +23,6 @@ import {
 
 /** 站点面向国内，按东八区切天。容器跑 UTC 时不这么做会把「今天」劈成两半 */
 const TZ = sql.raw(`'Asia/Shanghai'`)
-
-export type TrendPoint = { label: string; value: number }
 
 type TrendTable = 'posts' | 'comments' | 'users'
 

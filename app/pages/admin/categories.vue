@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DEFAULT_CATEGORY_COLOR } from '#shared/utils/site'
+import { DEFAULT_CATEGORY_COLOR } from '#shared/constants/site'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '分类管理 · 管理后台' })

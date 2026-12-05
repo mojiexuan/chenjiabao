@@ -1,4 +1,4 @@
-import type { SessionUser } from './utils/auth-token'
+import type { SessionUser } from '#shared/types/user'
 
 declare module 'h3' {
   interface H3EventContext {

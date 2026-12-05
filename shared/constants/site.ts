@@ -1,3 +1,4 @@
+/** 顶部/移动端/页脚共用的一级导航。顺序就是展示顺序。 */
 export const NAV_ITEMS = [
   { to: '/posts', label: '文章' },
   { to: '/projects', label: '项目' },
@@ -7,7 +8,7 @@ export const NAV_ITEMS = [
   { to: '/about', label: '关于' },
 ] as const
 
-// 站点名称、描述等文案已移到后台设置，见 shared/utils/settings.ts
+/** 分页、图片数量这类站点级默认值。 */
 export const SITE_DEFAULTS = {
   postsPerPage: 10,
   photosLimit: 48,

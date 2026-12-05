@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ALBUM_COVER_ASPECT } from '#shared/constants/media'
+
 const { data } = await useFetch('/api/gallery', { key: 'gallery' })
 
 useSiteSeo({
