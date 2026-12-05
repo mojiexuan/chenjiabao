@@ -19,7 +19,12 @@ const { collapsed, toggleCollapsed } = useAdminShell()
       type="button"
       :title="collapsed ? '展开侧栏' : '收起侧栏'"
       :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
-      class="ml-auto hidden size-9 place-items-center rounded-full border border-hairline text-faint transition-colors hover:border-[var(--line-strong)] hover:text-body lg:grid"
+      :class="[
+        'hidden size-9 place-items-center rounded-full border border-hairline text-faint transition-colors hover:border-[var(--line-strong)] hover:text-body lg:grid',
+        // 只有横排（展开态）才把开关推到右边；折叠态是纵向排列，
+        // 这里的 auto 外边距会把它顶到右边缘，和上面的主题按钮错开
+        showLabel && 'ml-auto',
+      ]"
       @click="toggleCollapsed"
     >
       <Icon
