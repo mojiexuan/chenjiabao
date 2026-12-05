@@ -23,7 +23,7 @@ const num = computed(() =>
     左侧 3 栏放编号和眉标（像书页边注），右侧 9 栏放标题。
     窄屏退化为上下堆叠。
   -->
-  <div class="mb-12 grid gap-x-8 gap-y-5 border-t border-[var(--line-strong)] pt-5 md:mb-16 md:grid-cols-12">
+  <div class="mb-12 grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--line-strong)] pt-5 md:mb-16 md:grid-cols-12">
     <p v-if="num || eyebrow" class="eyebrow flex items-center gap-3 md:col-span-3 md:pt-2">
       <span v-if="num" class="text-accent" aria-hidden="true">{{ num }}</span>
       <span v-if="num && eyebrow" class="h-px w-6 bg-[var(--line-strong)]" aria-hidden="true" />

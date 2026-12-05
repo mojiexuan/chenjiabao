@@ -20,7 +20,7 @@ const bio = computed(() => settings.value.authorBio)
 <template>
   <aside
     v-if="name"
-    class="grid gap-6 border-y border-[var(--line-strong)] py-8 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8"
+    class="grid grid-cols-1 gap-6 border-y border-[var(--line-strong)] py-8 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8"
     aria-label="作者信息"
   >
     <div class="flex items-center gap-4">

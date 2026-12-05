@@ -35,7 +35,7 @@ const tagline = computed(() =>
   -->
   <footer class="relative mt-32 overflow-hidden bg-[var(--surface-ink)] text-[var(--surface-ink-fg)]">
     <div class="container-page pt-20 md:pt-28">
-      <div class="grid gap-14 md:grid-cols-12">
+      <div class="grid grid-cols-1 gap-14 md:grid-cols-12">
         <div class="md:col-span-6">
           <p class="eyebrow !text-[var(--surface-ink-fg-3)]">联系 / Contact</p>
           <p class="mt-6 max-w-md font-serif text-3xl leading-snug md:text-4xl">

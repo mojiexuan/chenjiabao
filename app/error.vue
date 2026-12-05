@@ -20,7 +20,7 @@ function goHome() {
       「此路不通」的意思，用首页同一个视觉签名表达，而不是一张通用插画。
     -->
     <main class="container-page grid min-h-[calc(100dvh-var(--header-h))] items-center py-16">
-      <div class="grid items-center gap-12 md:grid-cols-12">
+      <div class="grid grid-cols-1 items-center gap-12 md:grid-cols-12">
         <div class="relative mx-auto w-[min(80vw,26rem)] md:col-span-5 md:mx-0 md:w-full" aria-hidden="true">
           <HomeEnsoMark class="size-full opacity-90" />
           <span

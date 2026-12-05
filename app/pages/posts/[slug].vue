@@ -209,7 +209,7 @@ const showUpdated = computed(() => {
               <nav
                 v-if="data.adjacent.prev || data.adjacent.next"
                 aria-label="上下篇"
-                class="grid border-b border-hairline sm:grid-cols-2"
+                class="grid grid-cols-1 border-b border-hairline sm:grid-cols-2"
               >
                 <NuxtLink
                   v-if="data.adjacent.prev"
@@ -267,7 +267,7 @@ const showUpdated = computed(() => {
       <!-- ---------- 相关文章 ---------- -->
       <section v-if="data.related.length" class="container-page pt-16 md:pt-24">
         <SharedSectionHeading eyebrow="Related" title="接着读" />
-        <div class="grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           <SharedPostCard v-for="r in data.related" :key="r.id" :post="r" compact />
         </div>
       </section>

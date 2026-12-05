@@ -24,7 +24,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="打开目录"
-      class="fixed bottom-[4.75rem] right-5 z-40 grid size-11 place-items-center rounded-full border border-hairline bg-card/90 shadow-lg backdrop-blur transition-transform active:scale-95"
+      class="fixed bottom-[4.75rem] right-5 z-40 grid size-11 place-items-center rounded-full border border-hairline bg-[color-mix(in_oklab,var(--card)_90%,transparent)] shadow-lg backdrop-blur transition-transform active:scale-95"
       @click="open = true"
     >
       <Icon name="lucide:list" class="size-5" />

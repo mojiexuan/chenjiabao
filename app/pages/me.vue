@@ -84,7 +84,7 @@ const TABS = [
       右 9 栏放内容。窄屏页签收成一排胶囊。
     -->
     <div class="container-page pb-24 md:pb-32">
-      <div class="grid gap-x-8 gap-y-10 md:grid-cols-12">
+      <div class="grid grid-cols-1 gap-x-8 gap-y-10 md:grid-cols-12">
         <nav aria-label="个人中心分区" class="md:col-span-3">
           <ul class="flex gap-1 overflow-x-auto md:sticky md:top-[calc(var(--header-h)+2rem)] md:mx-0 md:flex-col md:gap-0">
             <li v-for="(t, i) in TABS" :key="t.key" class="shrink-0">

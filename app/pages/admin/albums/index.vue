@@ -68,7 +68,7 @@ async function remove(id: number) {
       </div>
 
       <form class="space-y-6" @submit.prevent="create">
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">标题 *</span>
             <input v-model="form.title" required maxlength="255" :class="inputCls" />
@@ -111,7 +111,7 @@ async function remove(id: number) {
       还没有相册
     </div>
 
-    <div v-else class="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+    <div v-else class="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
       <div v-for="a in albums" :key="a.id" class="group">
         <NuxtLink :to="`/admin/albums/${a.id}`" class="block" tabindex="-1" aria-hidden="true">
           <div class="relative aspect-[4/3] overflow-hidden rounded-[var(--radius-media)] bg-subtle">

@@ -73,7 +73,7 @@ useGsapContext(root, ({ self }) => {
           下半区：引言 + 按钮在左（避开右侧圆相，文字不压在朱砂上），
           署名落在右下角圆相之外，像题跋落款。
         -->
-        <div class="mt-12 grid gap-10 md:mt-16 md:grid-cols-12 md:items-end">
+        <div class="mt-12 grid grid-cols-1 gap-10 md:mt-16 md:grid-cols-12 md:items-end">
           <div class="md:col-span-6 lg:col-span-5">
             <p class="hero-intro max-w-xl text-lg leading-[1.9] text-muted">{{ intro }}</p>
 

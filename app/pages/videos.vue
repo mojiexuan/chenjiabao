@@ -47,7 +47,7 @@ useJsonLd(() => ({
         v-else
         selector="[data-card]"
         :stagger="0.1"
-        class="grid gap-x-10 gap-y-16 md:grid-cols-2"
+        class="grid grid-cols-1 gap-x-10 gap-y-16 md:grid-cols-2"
       >
         <div v-for="v in videos" :key="v.id" data-card class="gsap-reveal">
           <VideosVideoCard :video="v" />

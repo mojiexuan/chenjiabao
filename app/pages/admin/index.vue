@@ -127,7 +127,7 @@ const cards = computed(() => {
       </NuxtLink>
     </div>
 
-    <div v-if="!loading" class="mt-16 grid gap-x-12 gap-y-16 lg:grid-cols-2">
+    <div v-if="!loading" class="mt-16 grid grid-cols-1 gap-x-12 gap-y-16 lg:grid-cols-2">
       <!-- 最受欢迎 -->
       <section>
         <h2 class="mb-5 flex items-baseline justify-between">

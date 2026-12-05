@@ -51,7 +51,7 @@ const TIMELINE = [
         自述：左 3 栏放署名（毛笔落款 + 印），右侧正文。
         首段做导语放大，读起来像一本书的扉页。
       -->
-      <section class="grid gap-10 md:grid-cols-12">
+      <section class="grid grid-cols-1 gap-10 md:grid-cols-12">
         <aside class="flex items-center gap-4 md:col-span-3 md:flex-col md:items-start">
           <SharedSealStamp size="size-16" />
           <div>
@@ -104,7 +104,7 @@ const TIMELINE = [
               v-for="t in TIMELINE"
               :key="t.year"
               data-item
-              class="gsap-reveal grid gap-3 border-b border-hairline py-8 md:grid-cols-12 md:gap-8 md:py-10"
+              class="gsap-reveal grid grid-cols-1 gap-3 border-b border-hairline py-8 md:grid-cols-12 md:gap-8 md:py-10"
             >
               <p class="font-serif text-4xl tabular-nums text-faint md:col-span-3 md:text-5xl">
                 {{ t.year }}

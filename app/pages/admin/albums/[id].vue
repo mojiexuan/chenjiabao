@@ -144,7 +144,7 @@ async function saveCaption(photoId: number, caption: string, location: string) {
     <details class="panel mb-10">
       <summary class="eyebrow cursor-pointer select-none hover:text-body">相册设置</summary>
       <form class="mt-6 space-y-6" @submit.prevent="saveMeta">
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">标题 *</span>
             <input v-model="meta.title" required maxlength="255" :class="inputCls" />
@@ -181,7 +181,7 @@ async function saveCaption(photoId: number, caption: string, location: string) {
       还没有照片，点右上角批量上传
     </div>
 
-    <ul v-else class="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+    <ul v-else class="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
       <li
         v-for="p in album.photos"
         :key="p.id"

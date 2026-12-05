@@ -72,14 +72,14 @@ onBeforeRouteLeave(() => {
 
     <form class="space-y-14 pb-4" @submit.prevent="save">
       <!-- 基本信息 -->
-      <section class="grid gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
+      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
         <header class="lg:col-span-3">
           <p class="index-num">01</p>
           <h2 class="mt-2 font-serif text-xl">基本信息</h2>
         </header>
         <div class="min-w-0 lg:col-span-9">
 
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">站点名称 *</span>
             <input v-model="form.siteName" required maxlength="60" :class="inputCls" />
@@ -115,7 +115,7 @@ onBeforeRouteLeave(() => {
           />
         </label>
 
-        <div class="mt-6 grid gap-6 sm:grid-cols-2">
+        <div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">站点地址</span>
             <input
@@ -142,7 +142,7 @@ onBeforeRouteLeave(() => {
       </section>
 
       <!-- 分享图 -->
-      <section class="grid gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
+      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
         <header class="lg:col-span-3">
           <p class="index-num">02</p>
           <h2 class="mt-2 font-serif text-xl">分享图</h2>
@@ -158,7 +158,7 @@ onBeforeRouteLeave(() => {
       </section>
 
       <!-- 页脚与备案 -->
-      <section class="grid gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
+      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
         <header class="lg:col-span-3">
           <p class="index-num">03</p>
           <h2 class="mt-2 font-serif text-xl">页脚与备案</h2>
@@ -189,7 +189,7 @@ onBeforeRouteLeave(() => {
           />
         </label>
 
-        <div class="mt-6 grid gap-6 sm:grid-cols-2">
+        <div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">ICP 备案号</span>
             <input
@@ -229,7 +229,7 @@ onBeforeRouteLeave(() => {
       </section>
 
       <!-- 功能开关 -->
-      <section class="grid gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
+      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
         <header class="lg:col-span-3">
           <p class="index-num">04</p>
           <h2 class="mt-2 font-serif text-xl">功能开关</h2>
@@ -295,7 +295,7 @@ onBeforeRouteLeave(() => {
       </section>
 
       <!-- 通知与统计 -->
-      <section class="grid gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
+      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
         <header class="lg:col-span-3">
           <p class="index-num">05</p>
           <h2 class="mt-2 font-serif text-xl">通知与统计</h2>

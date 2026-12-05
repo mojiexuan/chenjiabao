@@ -33,7 +33,7 @@ useSiteSeo({
         v-else
         selector="[data-link]"
         :stagger="0.06"
-        class="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3"
+        class="grid grid-cols-1 gap-x-10 sm:grid-cols-2 lg:grid-cols-3"
       >
         <a
           v-for="l in links"

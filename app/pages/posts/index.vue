@@ -46,7 +46,7 @@ useSiteSeo(() => ({
         v-else
         selector="[data-card]"
         :stagger="0.08"
-        class="grid gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
+        class="grid grid-cols-1 gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
       >
         <div v-for="(post, i) in data.items" :key="post.id" data-card class="gsap-reveal">
           <SharedPostCard :post="post" :priority="i < 3" />

@@ -101,7 +101,7 @@ async function submit() {
       />
     </div>
 
-    <div v-else class="grid gap-x-6 sm:grid-cols-3">
+    <div v-else class="grid grid-cols-1 gap-x-6 sm:grid-cols-3">
       <input
         v-model="form.authorName"
         required

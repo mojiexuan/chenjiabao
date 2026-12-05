@@ -112,7 +112,7 @@ function toLocalInput(value: string | null | undefined): string {
 </script>
 
 <template>
-  <form class="grid gap-10 lg:grid-cols-[1fr_20rem] xl:gap-14" @submit.prevent="save">
+  <form class="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_20rem] xl:gap-14" @submit.prevent="save">
     <div class="min-w-0 space-y-6">
       <input
         v-model="form.title"

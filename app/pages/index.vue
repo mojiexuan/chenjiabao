@@ -72,7 +72,7 @@ const rest = computed(() => data.value?.showcase.slice(1, 3) ?? [])
       <MotionReveal
         selector="[data-card]"
         :stagger="0.12"
-        class="grid gap-x-10 gap-y-14 md:grid-cols-12"
+        class="grid grid-cols-1 gap-x-10 gap-y-14 md:grid-cols-12"
       >
         <div data-card class="gsap-reveal md:col-span-7">
           <SharedPostCard :post="lead" priority large />
@@ -106,7 +106,7 @@ const rest = computed(() => data.value?.showcase.slice(1, 3) ?? [])
       <MotionReveal
         selector="[data-card]"
         :stagger="0.08"
-        class="grid gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
+        class="grid grid-cols-1 gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
       >
         <div v-for="p in data.projects" :key="p.id" data-card class="gsap-reveal">
           <ProjectsProjectCard :project="p" />

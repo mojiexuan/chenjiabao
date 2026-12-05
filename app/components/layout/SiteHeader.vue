@@ -91,7 +91,7 @@ const scrolled = computed(() => y.value > 8)
       </div>
 
       <!-- 上下文态下隐藏主导航，把宽度让给标题 -->
-      <nav v-show="!showContext" aria-label="主导航" class="hidden md:block">
+      <nav v-show="!showContext" aria-label="主导航" class="hidden lg:block">
         <LayoutNavLinks />
       </nav>
 

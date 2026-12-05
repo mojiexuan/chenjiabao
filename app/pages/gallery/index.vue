@@ -26,7 +26,7 @@ useSiteSeo({
         <MotionReveal
           selector="[data-album]"
           :stagger="0.1"
-          class="grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
+          class="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
         >
           <NuxtLink
             v-for="(a, i) in data.albums"

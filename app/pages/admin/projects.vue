@@ -121,9 +121,9 @@ function host(url: string) {
         </button>
       </div>
 
-      <form class="grid gap-8 lg:grid-cols-[1fr_18rem]" @submit.prevent="save">
+      <form class="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_18rem]" @submit.prevent="save">
         <div class="space-y-6">
-          <div class="grid gap-6 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
             <label class="block">
               <span class="field-label">项目名 *</span>
               <input v-model="form.name" required maxlength="100" class="field" />

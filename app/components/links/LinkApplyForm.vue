@@ -47,7 +47,7 @@ async function submit() {
     友链申请：左边一句邀请（大号宋体），右边表单或按钮。
     收起态不画虚线框 —— 一条深色顶线 + 大字就足够成为一个区块。
   -->
-  <section class="grid gap-10 border-t border-[var(--line-strong)] pt-8 md:grid-cols-12">
+  <section class="grid grid-cols-1 gap-10 border-t border-[var(--line-strong)] pt-8 md:grid-cols-12">
     <div class="md:col-span-5">
       <p class="eyebrow">交换 / Exchange</p>
       <p class="mt-4 font-serif text-3xl leading-snug md:text-4xl">想交换友链？</p>
@@ -68,7 +68,7 @@ async function submit() {
         <input v-model="form.nickname" type="text" tabindex="-1" autocomplete="off" />
       </div>
 
-      <div class="grid gap-x-8 gap-y-7 sm:grid-cols-2">
+      <div class="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2">
         <label class="block">
           <span :class="labelCls">站点名称 *</span>
           <input v-model="form.name" required maxlength="50" placeholder="我的博客" :class="inputCls" />

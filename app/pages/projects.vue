@@ -50,7 +50,7 @@ useJsonLd(() => ({
         v-else
         selector="[data-card]"
         :stagger="0.08"
-        class="grid gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
+        class="grid grid-cols-1 gap-x-8 gap-y-16 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-10"
       >
         <div v-for="(p, i) in projects" :key="p.id" data-card class="gsap-reveal">
           <ProjectsProjectCard :project="p" :priority="i < 3" />

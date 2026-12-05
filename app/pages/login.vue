@@ -117,7 +117,7 @@ watch(code, (v) => {
     左右对开：左边墨色底 + 圆相 + 口号（桌面端才有），右边纸面上的表单。
     表单本身不套卡片 —— 一页纸只做一件事，不需要再框一次。
   -->
-  <div class="grid min-h-dvh bg-page text-body lg:grid-cols-2">
+  <div class="grid grid-cols-1 min-h-dvh bg-page text-body lg:grid-cols-2">
     <aside
       class="relative hidden flex-col justify-between overflow-hidden bg-[var(--surface-ink)] p-12 text-[var(--surface-ink-fg)] lg:flex"
       aria-hidden="true"

@@ -15,7 +15,7 @@ defineProps<{
     栅格：眉标占左 3 栏（边注位），标题和描述占右 9 栏，与 SectionHeading 同一套。
   -->
   <header class="container-page pb-12 pt-14 md:pb-16 md:pt-24">
-    <div class="grid gap-x-8 gap-y-6 md:grid-cols-12">
+    <div class="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-12">
       <p v-if="eyebrow" class="eyebrow flex items-center gap-3 md:col-span-3 md:pt-5">
         <span class="size-1.5 rounded-full bg-accent" aria-hidden="true" />
         {{ eyebrow }}

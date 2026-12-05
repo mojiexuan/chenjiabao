@@ -119,7 +119,7 @@ async function remove(id: number) {
       </div>
 
       <form class="space-y-6" @submit.prevent="save">
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">平台标识 *</span>
             <input v-model="form.platform" required placeholder="github" :class="inputCls" />

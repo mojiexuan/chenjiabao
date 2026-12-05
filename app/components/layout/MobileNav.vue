@@ -35,7 +35,7 @@ watch(open, async (v) => {
 </script>
 
 <template>
-  <div class="md:hidden">
+  <div class="lg:hidden">
     <button
       type="button"
       aria-label="打开菜单"
@@ -63,7 +63,7 @@ watch(open, async (v) => {
           role="dialog"
           aria-modal="true"
           aria-label="站点菜单"
-          class="fixed inset-0 z-50 flex flex-col bg-page px-5 pb-8 md:hidden"
+          class="fixed inset-0 z-50 flex flex-col bg-page px-5 pb-8 lg:hidden"
         >
           <div class="flex h-[var(--header-h)] items-center justify-between">
             <span class="eyebrow">目录 / Index</span>

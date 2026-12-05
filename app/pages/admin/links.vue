@@ -77,7 +77,7 @@ const STATUS_LABELS = { pending: '待审核', approved: '已通过', rejected: '
       </div>
 
       <form class="space-y-6" @submit.prevent="create">
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <label class="block">
             <span class="field-label">站点名称 *</span>
             <input v-model="form.name" required maxlength="100" :class="inputCls" />
