@@ -10,12 +10,8 @@ const ROOT = process.cwd()
 const SOURCE_ROOTS = ['app', 'server', 'shared']
 const EXTS = new Set(['.ts', '.vue', '.mjs', '.css'])
 
-/** 允许超过 300 行的文件：生成物 / 纯内容数据。新代码不要往这里加。 */
-const LINE_ALLOWLIST = new Set([
-  'server/db/migrations',
-  'scripts/seed-demo.ts',
-  'scripts/demo-content.ts',
-])
+/** 允许超过 300 行的文件：生成物。新代码不要往这里加。 */
+const LINE_ALLOWLIST = new Set(['server/db/migrations'])
 
 /** 这些旧文件是重构目标，最终必须为空。 */
 const BANNED_UTILS = new Set([

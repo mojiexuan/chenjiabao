@@ -1,7 +1,7 @@
 /**
  * 卡片封面的低清占位图。
  *
- * 只对自己上传到 OSS 的图拼缩略参数：外链图（演示数据、YouTube 封面）拼了会 400，
+ * 只对自己上传到 OSS 的图拼缩略参数：外链图（外部图床、YouTube 封面）拼了会 400，
  * GIF/SVG 也不适合再处理。拿不到低清图时返回 null，组件会退回纸面首字兜底。
  */
 export function blurThumb(src: string | null | undefined, width = 24): string | null {

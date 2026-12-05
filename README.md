@@ -29,7 +29,6 @@ pnpm install
 cp .env.example .env             # 填 DB_PASSWORD、NUXT_SESSION_PASSWORD，OSS/SMTP 可先留空
 docker compose up -d postgres redis
 pnpm db:migrate                  # 建表
-pnpm db:seed                     # 只灌默认分类和社交账号，不建用户
 pnpm dev                         # http://localhost:3000
 ```
 
@@ -91,7 +90,6 @@ pnpm dev                         # http://localhost:3000
 cp .env.example .env      # 补全生产配置：DB_PASSWORD、NUXT_SESSION_PASSWORD、OSS、SMTP
 docker compose up -d --build
 docker compose exec app pnpm db:migrate
-docker compose exec app pnpm db:seed
 ```
 
 起来之后用你自己的邮箱访问 `/login` 完成第一次登录，那个邮箱就是超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。

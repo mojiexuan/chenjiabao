@@ -3,7 +3,7 @@ import type { ProviderGetImage } from '@nuxt/image'
 /**
  * 阿里云 OSS 图片处理：给自己上传的图拼 `x-oss-process`，按 srcset 要的宽度缩放并转 WebP。
  *
- * 只处理我们自己的上传（路径里带 OSS_KEY_PREFIX）。外链图（友链头像、演示数据的 picsum）
+ * 只处理我们自己的上传（路径里带 OSS_KEY_PREFIX）。外链图（友链头像、外部图床）
  * 原样返回 —— 给别人的地址拼参数要么被忽略，要么直接 400。
  * GIF 缩放会丢帧，SVG 本来就是矢量，也原样返回。
  *
