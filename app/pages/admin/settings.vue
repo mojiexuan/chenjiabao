@@ -117,6 +117,12 @@ onBeforeRouteLeave(() => {
           </span>
         </label>
 
+        <AdminSettingsHome
+          v-model:motto="form.heroMotto"
+          v-model:intro="form.heroIntro"
+          :area-cls="areaCls"
+        />
+
         <AdminSettingsAbout
           v-model:author-bio="form.authorBio"
           v-model:about-intro="form.aboutIntro"

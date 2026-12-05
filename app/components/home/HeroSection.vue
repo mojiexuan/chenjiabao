@@ -1,7 +1,10 @@
 <script setup lang="ts">
 defineProps<{
   tagline: string
-  intro: string
+  /** 主视觉右上角的短句，不填不显示 */
+  motto?: string
+  /** 大标题下方的引言，不填不显示 */
+  intro?: string
   /** 署名，以毛笔字落款。不填就不显示 */
   note?: string
 }>()
@@ -53,7 +56,7 @@ useGsapContext(root, ({ self }) => {
           </span>
           个人站点 · 作品与笔记
         </p>
-        <p class="hero-meta eyebrow max-sm:hidden">天行健，君子以自强不息</p>
+        <p v-if="motto" class="hero-meta eyebrow max-sm:hidden">{{ motto }}</p>
       </div>
 
       <div class="flex flex-1 flex-col justify-center py-14 md:py-20">
@@ -75,7 +78,9 @@ useGsapContext(root, ({ self }) => {
         -->
         <div class="mt-12 grid grid-cols-1 gap-10 md:mt-16 md:grid-cols-12 md:items-end">
           <div class="md:col-span-6 lg:col-span-5">
-            <p class="hero-intro max-w-xl text-lg leading-[1.9] text-muted">{{ intro }}</p>
+            <p v-if="intro" class="hero-intro max-w-xl text-lg leading-[1.9] text-muted">
+              {{ intro }}
+            </p>
 
             <div class="mt-9 flex flex-wrap items-center gap-3">
               <MotionMagnetic :strength="0.18" class="hero-cta">

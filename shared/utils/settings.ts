@@ -12,6 +12,12 @@ export type SiteSettings = {
   authorName: string
   authorBio: string
 
+  /* 首页 */
+  /** 首页主视觉右上角的短句；留空不显示 */
+  heroMotto: string
+  /** 首页大标题下方的引言；留空不显示 */
+  heroIntro: string
+
   /* 关于页 */
   /** 关于页标题下方的导语；留空回落到 authorBio / siteDescription */
   aboutIntro: string
@@ -52,6 +58,8 @@ export const PUBLIC_SETTING_KEYS = [
   'siteKeywords',
   'authorName',
   'authorBio',
+  'heroMotto',
+  'heroIntro',
   'aboutIntro',
   'aboutPreface',
   'defaultOgImage',
@@ -76,6 +84,9 @@ export const SETTING_DEFAULTS: SiteSettings = {
   // 留空则回落到站点名，具体署名在后台设置里填
   authorName: '',
   authorBio: '',
+  // 首页主视觉的两段文案，留空就不渲染
+  heroMotto: '',
+  heroIntro: '',
   // 留空则关于页沿用作者简介；单独配置是为了让导语和个人简介可以不一样
   aboutIntro: '',
   aboutPreface: '',

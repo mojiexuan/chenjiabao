@@ -49,11 +49,12 @@ const rest = computed(() => data.value?.showcase.slice(1, 3) ?? [])
 
 <template>
   <div>
-    <!-- 口号取自后台的站点描述，改设置即改首页 -->
+    <!-- 口号取自后台的站点描述，格言和引言也来自后台 -->
     <HomeHeroSection
       :tagline="settings.siteDescription"
-      note="陈佳宝"
-      intro="少年的肩膀，就该这样才对嘛，什么家国仇恨，浩然正气的，都不要急，先挑起清风明月杨柳依依和草长莺飞，少年郎的肩头，本就应当满是完美的事物啊。"
+      :motto="settings.heroMotto"
+      :intro="settings.heroIntro"
+      :note="settings.authorName"
     />
 
     <div class="container-page">
