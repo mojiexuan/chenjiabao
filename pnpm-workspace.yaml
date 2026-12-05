@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+
+# CodeMirror 的 state/view 必须全局唯一，否则插件间类型和实例都会冲突
+overrides:
+  '@codemirror/state': 6.7.1
+  '@codemirror/view': 6.43.8

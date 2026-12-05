@@ -1,0 +1,151 @@
+<script setup lang="ts">
+const settings = useSettings()
+const siteUrl = useSiteUrl()
+// 作者名没单独配就用站点名
+const authorName = computed(() => settings.value.authorName || settings.value.siteName)
+
+const { data: socials } = await useFetch('/api/socials', {
+  key: 'about-socials',
+  default: () => [],
+})
+
+useSiteSeo({
+  title: '关于',
+  description: `关于 ${authorName.value}：我是谁，在做什么，怎么找到我。`,
+  path: '/about',
+})
+
+useJsonLd(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: authorName.value,
+  url: siteUrl.value,
+  description: settings.value.authorBio || settings.value.siteDescription,
+  sameAs: socials.value.map((s) => s.url),
+}))
+
+const SKILLS = [
+  { group: '前端', items: ['TypeScript', 'Vue 3', 'Nuxt', 'Tailwind CSS', 'GSAP'] },
+  { group: '后端', items: ['Node.js', 'PostgreSQL', 'Redis', 'Drizzle ORM'] },
+  { group: '工程', items: ['Docker', 'Nginx', 'CI/CD', 'Linux'] },
+  { group: '其他', items: ['摄影', '视频剪辑', 'UI 设计'] },
+]
+
+const TIMELINE = [
+  { year: '现在', title: '继续写代码，继续记录', desc: '在做一些自己想做的东西。' },
+  { year: '2024', title: '开始认真写博客', desc: '把踩过的坑和想明白的事记下来。' },
+  { year: '2022', title: '进入前端领域', desc: '从页面开始，逐渐往全栈走。' },
+]
+</script>
+
+<template>
+  <div>
+    <SharedPageHeader
+      eyebrow="About"
+      title="关于我"
+      :description="settings.authorBio || settings.siteDescription"
+    />
+
+    <div class="container-page space-y-28 pt-10 md:space-y-36">
+      <!--
+        自述：左 3 栏放署名（毛笔落款 + 印），右侧正文。
+        首段做导语放大，读起来像一本书的扉页。
+      -->
+      <section class="grid gap-10 md:grid-cols-12">
+        <aside class="flex items-center gap-4 md:col-span-3 md:flex-col md:items-start">
+          <SharedSealStamp size="size-16" />
+          <div>
+            <p class="eyebrow">自述 / Preface</p>
+            <p class="mt-2 font-hand text-3xl leading-none">{{ authorName }}</p>
+          </div>
+        </aside>
+        <MotionReveal class="prose md:col-span-8 lg:col-span-7">
+          <p>
+            这里是{{ settings.siteName }}。一个喜欢把东西做出来的人的自留地 ——
+            写代码、拍照片、剪视频，本质上都是同一件事：把脑子里的想法变成看得见的东西。
+          </p>
+          <p>
+            文章区放技术笔记和一些没想透的念头，影像区放我拍的照片，视频区放剪的片子。
+            没有算法推荐，没有热榜，只有我自己觉得值得留下来的内容。
+          </p>
+          <p>如果你也在做类似的事，欢迎交换友链，或者直接给我发邮件聊聊。</p>
+        </MotionReveal>
+      </section>
+
+      <!-- 工具：四栏账簿式，和首页数据行同一种分栏线语言 -->
+      <section>
+        <SharedSectionHeading :index="1" eyebrow="Toolbox" title="在用的工具" />
+        <MotionReveal
+          selector="[data-group]"
+          :stagger="0.08"
+          class="grid grid-cols-2 gap-x-6 gap-y-12 sm:gap-x-10 lg:grid-cols-4"
+        >
+          <!-- 每栏自带一条顶线，断点变化时不用重算哪几栏要竖线 -->
+          <div
+            v-for="(s, i) in SKILLS"
+            :key="s.group"
+            data-group
+            class="gsap-reveal border-t border-[var(--line-strong)] pt-6"
+          >
+            <p class="eyebrow">{{ pad2(i + 1) }} · {{ s.group }}</p>
+            <ul class="mt-5 space-y-2.5">
+              <li v-for="item in s.items" :key="item" class="font-serif text-xl">{{ item }}</li>
+            </ul>
+          </div>
+        </MotionReveal>
+      </section>
+
+      <!-- 节点：年份做大字放左边，像年表 -->
+      <section>
+        <SharedSectionHeading :index="2" eyebrow="Timeline" title="一些节点" />
+        <MotionReveal selector="[data-item]" :stagger="0.1">
+          <ol class="border-t border-[var(--line-strong)]">
+            <li
+              v-for="t in TIMELINE"
+              :key="t.year"
+              data-item
+              class="gsap-reveal grid gap-3 border-b border-hairline py-8 md:grid-cols-12 md:gap-8 md:py-10"
+            >
+              <p class="font-serif text-4xl tabular-nums text-faint md:col-span-3 md:text-5xl">
+                {{ t.year }}
+              </p>
+              <div class="md:col-span-9">
+                <p class="font-serif text-2xl">{{ t.title }}</p>
+                <p class="mt-2 leading-relaxed text-muted">{{ t.desc }}</p>
+              </div>
+            </li>
+          </ol>
+        </MotionReveal>
+      </section>
+
+      <section v-if="socials.length">
+        <SharedSectionHeading :index="3" eyebrow="Elsewhere" title="找到我" description="下面这些地方我都会看。" />
+        <ul class="border-t border-[var(--line-strong)]">
+          <li v-for="s in socials" :key="s.id" class="border-b border-hairline">
+            <a
+              :href="s.url"
+              target="_blank"
+              rel="me noopener noreferrer"
+              class="group flex items-center justify-between gap-6 py-6"
+            >
+              <span
+                class="font-serif text-2xl transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:translate-x-2 md:text-3xl"
+              >
+                {{ s.label }}
+              </span>
+              <span class="flex items-center gap-4">
+                <span class="eyebrow max-sm:hidden">
+                  {{ s.url.replace(/^(mailto:|https?:\/\/)/, '').replace(/\/$/, '') }}
+                </span>
+                <Icon
+                  name="lucide:arrow-up-right"
+                  class="size-5 text-faint transition-[color,transform] duration-500 ease-[var(--ease-out-expo)] group-hover:rotate-45 group-hover:text-accent"
+                />
+              </span>
+            </a>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</template>

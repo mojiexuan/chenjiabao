@@ -1,0 +1,20 @@
+node_modules
+.nuxt
+.output
+.nitro
+.cache
+dist
+.env
+.env.local
+.env*.local
+# Docker 绑定挂载的数据目录，别进仓库
+volumes/
+*.tsbuildinfo
+.DS_Store
+logs
+*.log
+.idea
+.vscode/*
+!.vscode/extensions.json
+# Claude Code 的本地权限配置因机器而异，不入库
+.claude/settings.local.json

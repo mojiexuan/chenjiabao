@@ -1,0 +1,289 @@
+/*
+ * Markdown 正文排版，跟着设计令牌走。规范见 docs/design-system.md「正文」一节。
+ *
+ * 原则：正文是给人长时间读的，所以一切为可读性让路 ——
+ * 18px 起、行高 1.9（中文比西文需要更松的行距）、段距 = 一行半。
+ * 朱砂只用在链接下划线、列表点、引用竖线这几处「标记」上，不用来染大段文字。
+ */
+.prose {
+  font-size: 1.0625rem;
+  line-height: 1.9;
+  color: var(--fg);
+  /* 中文正文两端对齐 + 避头尾，比左对齐的锯齿右边更像出版物 */
+  /* 不设 text-justify: inter-character —— 中英混排时它会把英文单词的字母也拉开 */
+  text-align: justify;
+  line-break: strict;
+  hanging-punctuation: allow-end;
+}
+@media (min-width: 768px) {
+  .prose {
+    font-size: 1.125rem;
+  }
+}
+
+.prose > * + * {
+  margin-top: 1.4em;
+}
+
+/* 首段稍大，作为引子 —— 编辑式排版常见的「导语」处理 */
+.prose > p:first-child {
+  font-size: 1.15em;
+  line-height: 1.85;
+  color: var(--fg);
+}
+
+.prose h2,
+.prose h3,
+.prose h4 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.35;
+  text-align: left;
+  scroll-margin-top: 6rem;
+}
+.prose h2 {
+  margin-top: 3.2em;
+  font-size: 1.65em;
+}
+/*
+ * h2 前加一段短横，不再整行下划线 ——
+ * 整行线会和文末分隔线、评论分隔线混在一起，层级反而不清楚。
+ */
+.prose h2::before {
+  content: '';
+  display: block;
+  width: 2rem;
+  height: 1px;
+  margin-bottom: 1.1em;
+  background: var(--fg);
+}
+.prose h3 {
+  margin-top: 2.4em;
+  font-size: 1.3em;
+}
+.prose h4 {
+  margin-top: 2em;
+  font-size: 1.1em;
+}
+.prose h2 + *,
+.prose h3 + *,
+.prose h4 + * {
+  margin-top: 0.9em;
+}
+
+.prose .heading-anchor {
+  color: inherit;
+  text-decoration: none;
+}
+.prose .heading-anchor:hover::after {
+  content: ' #';
+  color: var(--accent);
+  font-size: 0.8em;
+}
+
+/* 链接：文字保持正文色，只有下划线是朱砂；悬停时下划线加粗变实 */
+.prose a:not(.heading-anchor) {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  transition:
+    text-decoration-color 0.25s,
+    text-decoration-thickness 0.25s,
+    color 0.25s;
+}
+.prose a:not(.heading-anchor):hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.prose strong {
+  font-weight: 600;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.5em;
+  text-align: left;
+}
+.prose ul {
+  list-style: none;
+}
+.prose ul > li {
+  position: relative;
+}
+.prose ul > li::before {
+  content: '';
+  position: absolute;
+  left: -1.1em;
+  top: 0.82em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.prose ol {
+  list-style: decimal-leading-zero;
+}
+.prose ol > li::marker {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  color: var(--fg-3);
+}
+.prose li + li {
+  margin-top: 0.5em;
+}
+
+/* 引用：衬线字、朱砂竖线，像书里的引文段 */
+.prose blockquote {
+  border-left: 2px solid var(--accent);
+  padding: 0.1em 0 0.1em 1.4em;
+  font-family: var(--font-serif);
+  font-size: 1.08em;
+  color: var(--fg-2);
+}
+.prose blockquote p {
+  margin: 0;
+}
+.prose blockquote p + p {
+  margin-top: 0.8em;
+}
+
+.prose img {
+  border-radius: var(--radius-media);
+  width: 100%;
+  height: auto;
+}
+.prose figure figcaption {
+  margin-top: 0.8em;
+  font-size: 0.8125rem;
+  color: var(--fg-3);
+  text-align: center;
+}
+
+.prose hr {
+  border: 0;
+  height: auto;
+  margin: 3.5em 0;
+  text-align: center;
+}
+/* 分隔不用横线，用三个点 —— 正文里的停顿，不是版面上的切割 */
+.prose hr::after {
+  content: '· · ·';
+  letter-spacing: 0.6em;
+  color: var(--fg-3);
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  display: block;
+  overflow-x: auto;
+  text-align: left;
+}
+/* 表格只要横线：顶部深线、表头下深线、行间发丝线，不画竖线 */
+.prose thead {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+.prose th,
+.prose td {
+  padding: 0.75em 1.1em 0.75em 0;
+}
+.prose tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+.prose th {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+/* ---------- 代码 ---------- */
+
+.prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  padding: 0.1em 0.38em;
+  border-radius: 0.3rem;
+  word-break: break-word;
+}
+
+.prose pre {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.75;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-media);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  text-align: left;
+  background: var(--shiki-light-bg) !important;
+  /* 复制按钮的定位基准 */
+  position: relative;
+}
+
+/*
+ * 代码块复制按钮。由 useCodeCopy 在挂载后用原生 DOM 插入 ——
+ * 那段 HTML 是运行时拼的，Tailwind 扫不到，所以样式写在这里。
+ */
+.code-copy {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--fg-2);
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    color 0.2s,
+    background-color 0.2s;
+}
+/* 触屏没有 hover，常显；有指针设备时才做悬停显隐 */
+@media (hover: hover) {
+  .prose pre:hover .code-copy,
+  .code-copy:focus-visible {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 0.65;
+  }
+}
+.code-copy:hover {
+  background: var(--fg);
+  color: var(--bg);
+}
+.prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Shiki 双主题：跟随 .dark 切换变量 */
+.prose .shiki span {
+  color: var(--shiki-light);
+}
+.dark .prose pre {
+  background: var(--shiki-dark-bg) !important;
+}
+.dark .prose .shiki span {
+  color: var(--shiki-dark);
+}

@@ -1,0 +1,186 @@
+# 码界轩
+
+> 代码笔墨，心若星河，创意通灵
+
+Claude 官网风格的个人站点：文章、视频、图片墙、友链，配一套完整管理后台。
+
+## 技术栈
+
+| 层 | 选型 |
+|---|---|
+| 框架 | Nuxt 4（SSR + SWR 缓存） |
+| 数据库 | PostgreSQL 17 + Drizzle ORM |
+| 样式 | Tailwind CSS 4（CSS 变量设计令牌） |
+| 动效 | GSAP 3（ScrollTrigger / SplitText / Flip） |
+| 鉴权 | 自建 Token（`sessions` 表只存哈希，7 天有效期，HttpOnly Cookie 或 Bearer） |
+| 校验 | zod schema 放 `shared/schemas`，前端表单与后端接口共用同一份 |
+| 编辑器 | CodeMirror 6 + 工具栏/快捷键 + Shiki 服务端预览 |
+| 存储 | 阿里云 OSS（`ali-oss` V4 签名），服务端转发上传 |
+| 限流 | Redis（可选，未配置则退回单机内存） |
+| 分享图 | satori + resvg-wasm 服务端生成，内置中文字体 |
+| 图标 | Iconify（Lucide，构建时打包） |
+
+## 本地开发
+
+数据库和 Redis 用 compose 起，应用跑在宿主机上（改代码有热更新）：
+
+```bash
+pnpm install
+cp .env.example .env             # 填 DB_PASSWORD、NUXT_SESSION_PASSWORD，OSS/SMTP 可先留空
+docker compose up -d postgres redis
+pnpm db:migrate                  # 建表
+pnpm db:seed                     # 只灌默认分类和社交账号，不建用户
+pnpm dev                         # http://localhost:3000
+```
+
+开发环境没配 SMTP 时，验证码会打在跑 `pnpm dev` 的终端里，不用装邮件服务也能登录：
+
+```
+  [auth] your@email.com 的登录验证码：217748
+```
+
+第一个登录成功的邮箱自动成为超管。
+
+端口都在 1xxxx 段，避免和别的项目撞：Postgres `15432`、Redis `16379`、应用容器 `13000`。三个都只绑 `127.0.0.1`。
+
+`NUXT_SESSION_PASSWORD` 至少 32 位，用 `openssl rand -base64 32` 生成。它同时作为验证码哈希的 pepper，改了会让所有在途验证码失效。
+
+## 登录方式
+
+邮箱验证码，免密码：
+
+1. 打开 `/login`，填邮箱 → 收到 6 位验证码
+2. 输入验证码 → 没注册过就自动建号
+3. **系统内第一个登录成功的邮箱自动成为超级管理员**，之后注册的都是普通用户
+
+超管能进 `/admin` 管理全站；普通用户能在 `/me` 改昵称头像简介、看自己的评论记录（含待审核的），评论时不用重复填昵称邮箱。
+
+开发环境下验证码会打到服务端控制台，没配 SMTP 也能调。生产环境必须配好 SMTP，否则发不出码。
+
+安全边界：验证码只存 HMAC-SHA256（用会话密钥当 pepper）、10 分钟过期、最多试 5 次、用完即废、同邮箱 60 秒才能重发、同 IP 十分钟最多 8 次。「全站只能有一个超管」在数据库层用部分唯一索引兜底，并发注册也不会产生第二个。
+
+### 会话与鉴权
+
+登录成功后签发 Token：`sessions` 表**只存 SHA-256**，明文随 HttpOnly Cookie 下发，
+同时在响应体里返回一份供脚本用 `Authorization: Bearer` 调接口。
+有效期 7 天，活跃用户自动滑动续期；退出即吊销，旧 Token 立刻失效。
+
+鉴权在**请求入口统一拦截**，不依赖各个 handler 自己记得校验：
+
+- `server/middleware/01.auth.ts` 解析 Token，把用户挂到 `event.context.user`
+- `server/middleware/02.guard.ts` 按路径前缀拦截 —— `/api/admin/**` 必须超管，`/api/me/**` 必须登录
+- handler 里的 `requireAdmin()` / `requireUser()` 作为第二道防线保留
+
+角色每次从 `users` 表读，不缓存在 Token 里，所以后台改了权限立刻生效。
+前端所有入参在服务端**独立重新校验一遍**（`shared/schemas` 那份 zod），
+登录用户的昵称邮箱一律取会话值，不接受前端传入。
+
+冒烟脚本：`BASE=http://localhost:3000 bash scripts/smoke-auth.sh`（28 个断言，覆盖越权与参数校验）。
+
+## 部署
+
+```bash
+cp .env.example .env      # 补全生产配置：DB_PASSWORD、NUXT_SESSION_PASSWORD、OSS、SMTP
+docker compose up -d --build
+docker compose exec app pnpm db:migrate
+docker compose exec app pnpm db:seed
+```
+
+起来之后用你自己的邮箱访问 `/login` 完成第一次登录，那个邮箱就是超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
+
+compose 编排叫 `chenjiabao_blog`，三个容器 `chenjiabao_blog_postgres` / `_redis` / `_app`，网络 `chenjiabao_blog_network`。镜像走毫秒镜像加速（`docker.1ms.run/`），想用官方源就把 `.env` 里的 `REGISTRY` 设为空。
+
+数据用**本地目录绑定挂载**而不是 Docker 命名卷，方便打包移植：
+
+```
+volumes/chenjiabao_blog/postgres/data      数据库数据
+volumes/chenjiabao_blog/postgres/db_back   备份用（容器内挂在 /db_back）
+volumes/chenjiabao_blog/redis/data         Redis（只有限流计数，丢了无所谓）
+```
+
+迁移机器直接把 `volumes/` 整个目录拷过去即可。这个目录已在 `.gitignore` 里。
+
+三个服务都只绑 `127.0.0.1`，不暴露公网。前面挂 Nginx 反代到 `127.0.0.1:13000` 并配 HTTPS：
+
+```nginx
+client_max_body_size 50m;   # 不放开的话大图会被 Nginx 挡在门外
+```
+
+备份数据库：
+
+```bash
+docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volumes/chenjiabao_blog/postgres/db_back/backup.sql
+```
+
+## 站点设置
+
+`/admin/settings` 管站点名称、描述、地址、关键词、作者信息、默认分享图、页脚文字、ICP 和公安备案号、通知邮箱、统计代码，以及三个开关：评论总开关、评论是否需审核、友链申请开关。
+
+开关是服务端强制的，不只是前台藏 UI —— 关掉评论后直接调 `/api/comments` 也会被拒。
+
+保存后会清掉设置缓存、SWR 页面缓存和分享图缓存，前台立即生效。多实例部署时其他实例最多 30 秒后同步（进程内缓存的 TTL）。
+
+统计代码会原样插入每个前台页面并在访客浏览器里执行，只有超管能写，后台页面不注入。只粘贴信得过的来源。
+
+## 分享图（OG image）
+
+文章的 `og:image` 按这个优先级取：文章自设 OG 图 → 封面图 → `/og/posts/<slug>.png` 实时生成 → 后台配的默认图。
+
+生成用 satori 排版 + resvg-wasm 光栅化，都是纯 JS/wasm，不需要无头浏览器（省 300MB 镜像）也不需要 sharp。中文字体（思源黑体简中子集，约 1.5MB×2）放在 `server/assets/fonts/`，构建时内联进产物 —— satori 必须拿到字体二进制，而国内服务器取不到 Google Fonts。注意 satori 不支持 woff2，只能用 woff/ttf/otf。
+
+标题从数据库取而不是查询串，所以这不是个任意文字渲染接口；草稿和不存在的文章都返回 404。渲染一次约 250-400ms，结果按 base64 缓存，命中后约 6ms。
+
+## 命令面板
+
+⌘K（Mac）或 Ctrl+K 唤起，也可以按 `/`（不在输入框里时）或点页头的搜索按钮。搜文章、视频、相册，或跳转页面、切换深浅色、进后台。方向键选择、回车打开、Esc 关闭。
+
+## 限流
+
+配了 `REDIS_URL` 就用 Redis 计数，多实例共享同一份阈值；没配则退回单机内存。
+
+Redis 不可用时自动降级到内存计数并熔断 10 秒，不会把接口一起拖挂。计数用 Lua 脚本保证 INCR 和设置过期是原子的 —— 分两条命令发的话，进程在中间挂掉会留下永不过期的键，那个 IP 就被永久封住了。
+
+## 对象存储
+
+阿里云 OSS，用官方 `ali-oss` SDK，V4 签名，`cname: true` 走自定义域名。所有文件落在 `chenjiabao/blog/年月日/` 前缀下。
+
+上传走「浏览器 → 服务端 → OSS」而不是预签名直传：AccessKey 完全不出服务端，也不用配存储桶跨域。代价是文件多一跳带宽，个人站规模无所谓。
+
+反代要放开 body 上限，否则大图会被 Nginx 挡在门外：
+
+```nginx
+client_max_body_size 50m;
+```
+
+建议给 OSS 单独建 RAM 用户，权限只给 `oss:PutObject` / `oss:GetObject` / `oss:DeleteObject`，资源限定到 `acs:oss:*:*:你的桶名/chenjiabao/blog/*`。删除操作在代码里也做了前缀校验，不会误删这个前缀之外的对象。
+
+## 常用命令
+
+```bash
+pnpm dev          # 开发
+pnpm build        # 构建
+pnpm typecheck    # 类型检查
+pnpm db:generate  # 改了 schema 后生成迁移
+pnpm db:studio    # 可视化查库
+```
+
+## 目录结构
+
+```
+app/           前台 + 后台页面、组件、composables
+  components/  motion 动效原语、shared 通用、admin 后台、me 个人中心
+  pages/       文件路由
+server/
+  api/         接口，admin/ 下经 requireAdmin，me/ 下经 requireUser
+  assets/      字体等随构建内联的资源
+  db/          schema、迁移、种子
+  routes/      rss.xml、sitemap.xml、robots.txt、feed.json、og/ 分享图
+  utils/       查询、Markdown 管线、存储、限流、设置、OG 渲染
+shared/utils/  前后端共用的格式化、解析、设置模型
+```
+
+## 设计令牌
+
+色板和字体都收在 `app/assets/css/main.css` 的 `@theme` 里，改一处全站生效。暗色模式在 `.dark` 下覆盖同名变量，首屏由 `nuxt.config.ts` 里的内联脚本同步应用，不会闪白屏。
+
+所有动画都过 `prefers-reduced-motion` 检测，关了动效偏好只保留透明度渐变。

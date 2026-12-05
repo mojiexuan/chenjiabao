@@ -1,0 +1,90 @@
+name: chenjiabao_blog
+
+services:
+  postgres:
+    container_name: chenjiabao_blog_postgres
+    image: docker.1ms.run/postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-chenjiabao_blog}
+      POSTGRES_USER: ${DB_USER:-chenjiabao_blog}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
+      # 中文排序和大小写不敏感检索都靠 C 排序规则
+      POSTGRES_INITDB_ARGS: '--encoding=UTF-8 --lc-collate=C --lc-ctype=C'
+      TZ: Asia/Shanghai
+    ports:
+      # 只绑本机，不暴露到公网
+      - '127.0.0.1:${DB_PORT:-15432}:5432'
+    volumes:
+      - ./volumes/chenjiabao_blog/postgres/data:/var/lib/postgresql/data
+      - ./volumes/chenjiabao_blog/postgres/db_back:/db_back
+    networks:
+      - chenjiabao_blog_network
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${DB_USER:-chenjiabao_blog} -d ${DB_NAME:-chenjiabao_blog}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    container_name: chenjiabao_blog_redis
+    image: docker.1ms.run/redis:7-alpine
+    restart: unless-stopped
+    # 只存限流计数，丢了不影响正确性，所以不开 AOF，省掉写放大
+    command: redis-server --save '' --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-16379}:6379'
+    volumes:
+      - ./volumes/chenjiabao_blog/redis/data:/data
+    networks:
+      - chenjiabao_blog_network
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  app:
+    container_name: chenjiabao_blog_app
+    build:
+      context: .
+      args:
+        # 构建期也走毫秒镜像，拉 node 基础镜像快很多
+        REGISTRY: ${REGISTRY:-docker.1ms.run/}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # 容器内用服务名连，跟对外映射的端口无关
+      NUXT_DATABASE_URL: postgresql://${DB_USER:-chenjiabao_blog}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-chenjiabao_blog}
+      REDIS_URL: redis://redis:6379
+      NUXT_SESSION_PASSWORD: ${NUXT_SESSION_PASSWORD:?请设置至少 32 位的 NUXT_SESSION_PASSWORD}
+      # 站点名称、描述、备案号等改在后台 /admin/settings，这里只是站点地址的回退值
+      NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:13000}
+      ALIBABA_CLOUD_OSS_REGION: ${ALIBABA_CLOUD_OSS_REGION:-}
+      ALIBABA_CLOUD_OSS_ACCESS_KEY_ID: ${ALIBABA_CLOUD_OSS_ACCESS_KEY_ID:-}
+      ALIBABA_CLOUD_OSS_ACCESS_KEY_SECRET: ${ALIBABA_CLOUD_OSS_ACCESS_KEY_SECRET:-}
+      ALIBABA_CLOUD_OSS_BUCKET_NAME: ${ALIBABA_CLOUD_OSS_BUCKET_NAME:-}
+      ALIBABA_CLOUD_OSS_ENDPOINT: ${ALIBABA_CLOUD_OSS_ENDPOINT:-}
+      # 没配 SMTP 生产环境登录不了（验证码发不出去）
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-}
+    ports:
+      - '127.0.0.1:${APP_PORT:-13000}:3000'
+    networks:
+      - chenjiabao_blog_network
+
+networks:
+  chenjiabao_blog_network:
+    name: chenjiabao_blog_network
+    driver: bridge
