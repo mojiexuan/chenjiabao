@@ -57,6 +57,12 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         icon: 'lucide:milestone',
         keywords: ['关于', '节点', 'about', 'timeline'],
       },
+      {
+        to: '/admin/toolbox',
+        label: '工具箱',
+        icon: 'lucide:wrench',
+        keywords: ['工具', '技能', '关于', 'toolbox'],
+      },
     ],
   },
   {

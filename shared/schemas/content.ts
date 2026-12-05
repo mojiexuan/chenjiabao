@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import {
   hexColorSchema,
+  idSchema,
   optionalUrlSchema,
   orderSchema,
   slugSchema,
@@ -102,6 +103,22 @@ export const timelineInputSchema = z.object({
 })
 
 export type TimelineInput = z.infer<typeof timelineInputSchema>
+
+export const toolCategoryInputSchema = z.object({
+  name: z.string().trim().min(1, '分类名不能为空').max(60, '分类名最多 60 个字'),
+  order: orderSchema,
+})
+
+export type ToolCategoryInput = z.infer<typeof toolCategoryInputSchema>
+
+export const toolInputSchema = z.object({
+  name: z.string().trim().min(1, '工具名不能为空').max(100, '工具名最多 100 个字'),
+  categoryId: idSchema,
+  order: orderSchema,
+})
+
+export type ToolInput = z.infer<typeof toolInputSchema>
+
 
 
 export const friendLinkInputSchema = z.object({

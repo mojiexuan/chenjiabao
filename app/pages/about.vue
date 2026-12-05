@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { socialsApi } from '~/api/socials'
 import { timelineApi } from '~/api/timeline'
+import { toolboxApi } from '~/api/toolbox'
 import type { TimelineEntry } from '#shared/types/timeline'
 import type { SocialLinkPublic } from '#shared/types/social'
+import type { ToolboxCategory } from '#shared/types/toolbox'
 
 const settings = useSettings()
 const siteUrl = useSiteUrl()
@@ -16,6 +18,11 @@ const { data: socials } = await useFetch<SocialLinkPublic[]>(socialsApi.path, {
 
 const { data: timeline } = await useFetch<TimelineEntry[]>(timelineApi.path, {
   key: 'about-timeline',
+  default: () => [],
+})
+
+const { data: toolbox } = await useFetch<ToolboxCategory[]>(toolboxApi.path, {
+  key: 'about-toolbox',
   default: () => [],
 })
 
@@ -34,14 +41,8 @@ useJsonLd(() => ({
   sameAs: socials.value.map((s) => s.url),
 }))
 
-const SKILLS = [
-  { group: '前端', items: ['TypeScript', 'Vue 3', 'Nuxt', 'Tailwind CSS', 'GSAP'] },
-  { group: '后端', items: ['Node.js', 'PostgreSQL', 'Redis', 'Drizzle ORM'] },
-  { group: '工程', items: ['Docker', 'Nginx', 'CI/CD', 'Linux'] },
-  { group: '其他', items: ['摄影', '视频剪辑', 'UI 设计'] },
-]
-</script>
-<template>
+
+</script><template>
   <div>
     <SharedPageHeader
       eyebrow="About"
@@ -75,8 +76,8 @@ const SKILLS = [
         </MotionReveal>
       </section>
 
-      <!-- 工具：四栏账簿式，和首页数据行同一种分栏线语言 -->
-      <section>
+      <!-- 工具：分类和条目都来自后台，空分类不下发 -->
+      <section v-if="toolbox.length">
         <SharedSectionHeading :index="1" eyebrow="Toolbox" title="在用的工具" />
         <MotionReveal
           selector="[data-group]"
@@ -85,14 +86,16 @@ const SKILLS = [
         >
           <!-- 每栏自带一条顶线，断点变化时不用重算哪几栏要竖线 -->
           <div
-            v-for="(s, i) in SKILLS"
-            :key="s.group"
+            v-for="(group, i) in toolbox"
+            :key="group.id"
             data-group
             class="gsap-reveal border-t border-[var(--line-strong)] pt-6"
           >
-            <p class="eyebrow">{{ pad2(i + 1) }} · {{ s.group }}</p>
+            <p class="eyebrow">{{ pad2(i + 1) }} · {{ group.name }}</p>
             <ul class="mt-5 space-y-2.5">
-              <li v-for="item in s.items" :key="item" class="font-serif text-xl">{{ item }}</li>
+              <li v-for="tool in group.tools" :key="tool.id" class="font-serif text-xl">
+                {{ tool.name }}
+              </li>
             </ul>
           </div>
         </MotionReveal>
@@ -100,7 +103,11 @@ const SKILLS = [
 
       <!-- 节点：年份做大字放左边，像年表 -->
       <section v-if="timeline.length">
-        <SharedSectionHeading :index="2" eyebrow="Timeline" title="一些节点" />
+        <SharedSectionHeading
+          :index="toolbox.length ? 2 : 1"
+          eyebrow="Timeline"
+          title="一些节点"
+        />
         <MotionReveal selector="[data-item]" :stagger="0.1">
           <ol class="border-t border-[var(--line-strong)]">
             <li
@@ -130,7 +137,7 @@ const SKILLS = [
 
       <section v-if="socials.length">
         <SharedSectionHeading
-          :index="timeline.length ? 3 : 2"
+          :index="1 + (toolbox.length ? 1 : 0) + (timeline.length ? 1 : 0)"
           eyebrow="Elsewhere"
           title="找到我"
           description="下面这些地方我都会看。"

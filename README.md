@@ -138,6 +138,8 @@ docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volume
 
 关于页的「一些节点」在 `/admin/timeline` 配置：每条设置年、月、日、时、分、秒，以及标题和描述，按发生时间倒序展示。没有节点时整段隐藏，不预置任何内容。
 
+关于页的「在用的工具」在 `/admin/toolbox` 配置：先建分类，再给分类添加工具，两者都可以排序。没有工具的分类不会出现在前台；没有分类或工具时整段隐藏。
+
 ## 分享图（OG image）
 
 文章的 `og:image` 按这个优先级取：文章自设 OG 图 → 封面图 → `/og/posts/<slug>.png` 实时生成 → 后台配的默认图。

@@ -23,6 +23,8 @@ export {
   socialInputSchema,
   tagInputSchema,
   timelineInputSchema,
+  toolCategoryInputSchema,
+  toolInputSchema,
   videoInputSchema,
   type PostInput,
   type ProjectInput,
