@@ -6,9 +6,37 @@ type Bucket = { count: number; resetAt: number }
 // 没有 Redis 时的兜底。单实例够用，多实例会各算一份。
 const buckets = new Map<string, Bucket>()
 
+/**
+ * 客户端 IP。
+ *
+ * **不能取 X-Forwarded-For 的最左值** —— 那一段是客户端自己可以填的。
+ * 部署文档要求 Nginx 用 $proxy_add_x_forwarded_for 把真实地址追加到右边，
+ * 所以可信的是最右一段（离我们最近的一层反代写进去的）。
+ * X-Real-IP 由反代用 $remote_addr 覆盖，能拿到就优先用它。
+ *
+ * 两者都没有时退回 socket 地址：本地直连，或者反代没配置这两个头。
+ * 那种情况下所有访客会共用同一个桶，限流会变成全站总闸 —— 属于部署问题，
+ * 不是这里能兜住的，README 的 Nginx 片段里有对应配置。
+ */
+function clientIp(event: H3Event): string {
+  const realIp = getRequestHeader(event, 'x-real-ip')?.trim()
+  if (realIp) return realIp
+
+  const forwardedFor = getRequestHeader(event, 'x-forwarded-for')
+  if (forwardedFor) {
+    const chain = forwardedFor
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+    const nearest = chain.at(-1)
+    if (nearest) return nearest
+  }
+
+  return getRequestIP(event, { xForwardedFor: false }) ?? 'unknown'
+}
+
 export function clientIpHash(event: H3Event): string {
-  const ip = getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
-  return createHash('sha256').update(`${ip}${secretPepper()}`).digest('hex')
+  return createHash('sha256').update(`${clientIp(event)}${secretPepper()}`).digest('hex')
 }
 
 /**

@@ -104,6 +104,14 @@ volumes/chenjiabao_blog/redis/data         Redis（只有限流计数，丢了�
 
 ```nginx
 client_max_body_size 50m;   # 不放开的话大图会被 Nginx 挡在门外
+
+# 限流、会话记录都按客户端 IP 计数，必须让反代把真实地址传进来。
+# X-Real-IP 被覆盖成 $remote_addr，客户端伪造不了；
+# X-Forwarded-For 用 $proxy_add_x_forwarded_for 追加，代码只取最右一段。
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
 备份数据库：
