@@ -69,7 +69,7 @@ const count = computed(() => props.items.length)
           </span>
 
           <h3
-            class="font-serif text-xl leading-snug max-md:col-span-2 transition-[transform,color] duration-500 ease-[var(--ease-out-expo)] group-hover:translate-x-2 md:text-[1.75rem]"
+            class="min-w-0 truncate font-serif text-xl leading-snug max-md:col-span-2 transition-[transform,color] duration-500 ease-[var(--ease-out-expo)] group-hover:translate-x-2 md:text-[1.75rem]"
           >
             {{ p.title }}
           </h3>
