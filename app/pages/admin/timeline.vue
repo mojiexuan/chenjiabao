@@ -21,15 +21,16 @@ const {
 const editing = ref<number | 'new' | null>(null)
 const pending = ref(false)
 
+const two = (n: number) => String(n).padStart(2, '0')
+const dateValue = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+const timeValue = (d: Date) =>
+  `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
+
 function blank() {
   const now = new Date()
   return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-    day: now.getDate(),
-    hour: now.getHours(),
-    minute: now.getMinutes(),
-    second: now.getSeconds(),
+    date: dateValue(now),
+    time: timeValue(now),
     title: '',
     description: '',
   }
@@ -46,22 +47,25 @@ function startNew() {
 function startEdit(entry: TimelineEntry) {
   const date = new Date(entry.occurredAt)
   Object.assign(form, {
-    year: date.getFullYear(),
-    month: date.getMonth() + 1,
-    day: date.getDate(),
-    hour: date.getHours(),
-    minute: date.getMinutes(),
-    second: date.getSeconds(),
+    date: dateValue(date),
+    time: timeValue(date),
     title: entry.title,
     description: entry.description,
   })
   editing.value = entry.id
 }
 
-/** 六个数字拼成本地时间；2 月 30 日这类会被 Date 自动进位，必须拦下来 */
+/** 日期选择器 + 时间选择器拼成本地时间；2 月 30 日这类要拦下来 */
 function toIsoString(): string | null {
-  const { year, month, day, hour, minute, second } = form
-  const date = new Date(year, month - 1, day, hour, minute, second)
+  if (!form.date || !form.time) {
+    toast.error('请选择日期和时间')
+    return null
+  }
+
+  const [year, month, day] = form.date.split('-').map(Number)
+  const [hour, minute, second = 0] = form.time.split(':').map(Number)
+  const date = new Date(year!, month! - 1, day!, hour!, minute!, second)
+
   const invalid =
     Number.isNaN(date.getTime()) ||
     date.getFullYear() !== year ||
@@ -72,7 +76,7 @@ function toIsoString(): string | null {
     date.getSeconds() !== second
 
   if (invalid) {
-    toast.error('日期或时间不存在，请检查年月日时分秒')
+    toast.error('日期或时间不存在，请重新选择')
     return null
   }
   return date.toISOString()
@@ -145,75 +149,32 @@ async function remove(id: number) {
       <form class="space-y-6" @submit.prevent="save">
         <div>
           <p class="field-label">发生时间 *</p>
-          <div class="grid grid-cols-3 gap-4 sm:grid-cols-6">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">年</span>
+              <span class="mb-1 block font-mono text-[11px] text-faint">日期</span>
               <input
-                v-model.number="form.year"
-                type="number"
-                min="1900"
-                max="2100"
+                v-model="form.date"
+                type="date"
+                min="1900-01-01"
+                max="2100-12-31"
                 required
                 :class="inputCls"
               />
             </label>
             <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">月</span>
+              <span class="mb-1 block font-mono text-[11px] text-faint">时间（时:分:秒）</span>
               <input
-                v-model.number="form.month"
-                type="number"
-                min="1"
-                max="12"
-                required
-                :class="inputCls"
-              />
-            </label>
-            <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">日</span>
-              <input
-                v-model.number="form.day"
-                type="number"
-                min="1"
-                max="31"
-                required
-                :class="inputCls"
-              />
-            </label>
-            <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">时</span>
-              <input
-                v-model.number="form.hour"
-                type="number"
-                min="0"
-                max="23"
-                required
-                :class="inputCls"
-              />
-            </label>
-            <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">分</span>
-              <input
-                v-model.number="form.minute"
-                type="number"
-                min="0"
-                max="59"
-                required
-                :class="inputCls"
-              />
-            </label>
-            <label class="block">
-              <span class="mb-1 block font-mono text-[11px] text-faint">秒</span>
-              <input
-                v-model.number="form.second"
-                type="number"
-                min="0"
-                max="59"
+                v-model="form.time"
+                type="time"
+                step="1"
                 required
                 :class="inputCls"
               />
             </label>
           </div>
-          <p class="field-hint">按你当前的本地时间保存，关于页显示同一个时间。</p>
+          <p class="field-hint">
+            点击日期或时间字段打开系统选择器；时间精确到秒，保存的是你当前的本地时间。
+          </p>
         </div>
 
         <label class="block">
