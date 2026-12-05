@@ -37,8 +37,8 @@ const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
     卡片不加边框盒子：图在上、字在下，靠留白和对齐成组 —— 像杂志版面，而不是后台列表。
     交互反馈只有三处：封面轻微放大、标题下划线从左画出、右上角箭头转正。
   -->
-  <article class="group relative">
-    <NuxtLink :to="`/posts/${post.slug}`" class="block">
+  <article class="group relative flex h-full flex-col">
+    <NuxtLink :to="`/posts/${post.slug}`" class="flex h-full flex-1 flex-col">
       <!--
         卡片封面统一 4:3（CARD_COVER_ASPECT）。首页、列表、分类、标签页都用这个组件，
         所以改一处全站一致。compact 变体（相关文章）不显示封面，要的是密度。
@@ -91,7 +91,7 @@ const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
         </span>
       </div>
 
-      <div :class="compact ? 'border-t border-hairline pt-5' : 'pt-5'">
+      <div :class="['flex flex-1 flex-col', compact ? 'border-t border-hairline pt-5' : 'pt-5']">
         <div class="eyebrow flex flex-wrap items-center gap-x-3 gap-y-1">
           <span v-if="post.category" class="inline-flex items-center gap-1.5 text-body">
             <span class="size-1.5 rounded-full" :style="{ backgroundColor: post.category.color }" />
@@ -103,17 +103,17 @@ const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
 
         <h3
           :class="[
-            'mt-3 font-serif leading-snug',
+            'mt-3 truncate font-serif leading-snug',
             large ? 'text-[1.75rem] md:text-[2.125rem]' : compact ? 'text-xl' : 'text-[1.375rem]',
           ]"
         >
           <span class="link-line">{{ post.title }}</span>
         </h3>
 
+        <!-- 摘要固定两行高：不够两行也留空，同一排卡片的底边才能对齐 -->
         <p
-          v-if="post.excerpt"
           :class="[
-            'mt-3 line-clamp-2 leading-relaxed text-muted',
+            'mt-3 line-clamp-2 min-h-[2lh] leading-relaxed text-muted',
             large ? 'max-w-xl text-base' : 'text-[15px]',
           ]"
         >

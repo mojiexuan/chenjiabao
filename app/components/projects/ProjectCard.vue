@@ -39,7 +39,7 @@ const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
 </script>
 
 <template>
-  <article class="group relative">
+  <article class="group relative flex h-full flex-col">
     <div
       :class="[
         'relative overflow-hidden rounded-[var(--radius-media)] bg-subtle',
@@ -80,13 +80,13 @@ const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
       </span>
     </div>
 
-    <div class="pt-5">
+    <div class="flex flex-1 flex-col pt-5">
       <p class="eyebrow flex flex-wrap items-center gap-x-4 gap-y-1">
         <span v-if="project.year" class="tabular-nums">{{ project.year }}</span>
         <span :class="project.year && 'meta-sep'">{{ host }}</span>
       </p>
 
-      <h3 class="mt-3 font-serif text-[1.375rem] leading-snug">
+      <h3 class="mt-3 truncate font-serif text-[1.375rem] leading-snug">
         <a
           :href="project.url"
           target="_blank"
@@ -98,15 +98,17 @@ const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
         </a>
       </h3>
 
-      <p v-if="project.description" class="mt-3 line-clamp-2 text-[15px] leading-relaxed text-muted">
+      <!-- 摘要固定两行高，和文章卡一致；没有摘要也占住两行，卡片底边才齐 -->
+      <p class="mt-3 line-clamp-2 min-h-[2lh] text-[15px] leading-relaxed text-muted">
         {{ project.description }}
       </p>
 
-      <div
-        v-if="stack.length || project.repoUrl"
-        class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2"
-      >
-        <p v-if="stack.length" class="font-mono text-xs text-faint">
+      <!--
+        底部信息固定在卡片最下方（mt-auto）。即使一个项目既没有技术栈也没有源码，
+        这一行也保留高度，保证同一排卡片等高。
+      -->
+      <div class="mt-auto flex min-h-5 items-center justify-between gap-x-6 pt-4">
+        <p v-if="stack.length" class="min-w-0 truncate font-mono text-xs text-faint">
           <span class="sr-only">技术栈：</span>{{ stack.join(' / ') }}
         </p>
         <a
@@ -115,7 +117,7 @@ const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="`${project.name} 的源码（在新标签页打开）`"
-          class="relative z-10 inline-flex items-center gap-1.5 text-xs text-muted transition-colors hover:text-body"
+          class="relative z-10 ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted transition-colors hover:text-body"
         >
           <!-- 不用 link-line：它会跟着 .group:hover 一起画线，看起来像整卡都指向源码 -->
           <Icon name="lucide:code-xml" class="size-3.5" />

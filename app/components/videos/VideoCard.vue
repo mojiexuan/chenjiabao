@@ -17,7 +17,7 @@ const src = computed(() => embedUrl(props.video.provider, props.video.videoUrl))
 
 <template>
   <!-- 和 PostCard 同一套结构：画面在上、字在下，不套卡片盒子 -->
-  <article class="group">
+  <article class="group flex h-full flex-col">
     <div class="relative aspect-video overflow-hidden rounded-[var(--radius-media)] bg-[var(--surface-ink)]">
       <template v-if="playing && src">
         <video
@@ -73,12 +73,13 @@ const src = computed(() => embedUrl(props.video.provider, props.video.videoUrl))
       </button>
     </div>
 
-    <div class="pt-5">
+    <div class="flex flex-1 flex-col pt-5">
       <p class="eyebrow">{{ PROVIDER_LABELS[video.provider] }}</p>
-      <h3 class="mt-3 font-serif text-[1.375rem] leading-snug">
+      <h3 class="mt-3 truncate font-serif text-[1.375rem] leading-snug">
         <span class="link-line">{{ video.title }}</span>
       </h3>
-      <p v-if="video.description" class="mt-3 line-clamp-2 text-[15px] leading-relaxed text-muted">
+      <!-- 摘要固定两行高，和文章卡 / 项目卡一致 -->
+      <p class="mt-3 line-clamp-2 min-h-[2lh] text-[15px] leading-relaxed text-muted">
         {{ video.description }}
       </p>
     </div>
