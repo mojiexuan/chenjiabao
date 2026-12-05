@@ -1,3 +1,10 @@
+import {
+  getAdjacentPosts,
+  getPostBySlug,
+  getRelatedPosts,
+  incrementViews,
+} from '~~/server/modules/posts/posts.repository'
+
 export default defineEventHandler(async (event) => {
   const slug = requireStringParam(event, 'slug')
 

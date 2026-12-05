@@ -1,3 +1,5 @@
+import { createCategory } from '~~/server/modules/taxonomy/taxonomy.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   const input = await validateBody(event, categoryInputSchema)

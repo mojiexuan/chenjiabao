@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { paginationSchema } from '#shared/schemas/common'
+import { getPostIdBySlug } from '~~/server/modules/posts/posts.repository'
 
 /**
  * 分页取某篇文章的评论。滚动加载和「加载更多」都打这个。

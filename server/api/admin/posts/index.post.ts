@@ -1,3 +1,6 @@
+import { createPost, uniquePostSlug } from '~~/server/modules/posts/posts.service'
+import { resolveTags } from '~~/server/modules/taxonomy/taxonomy.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   const input = await validateBody(event, postInputSchema)

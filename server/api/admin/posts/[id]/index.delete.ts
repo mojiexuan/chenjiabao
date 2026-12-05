@@ -1,3 +1,5 @@
+import { deletePost } from '~~/server/modules/posts/posts.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
 

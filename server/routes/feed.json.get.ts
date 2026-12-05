@@ -1,3 +1,5 @@
+import { getPosts } from '~~/server/modules/posts/posts.repository'
+
 export default defineEventHandler(async (event) => {
   const [settings, base, { items }] = await Promise.all([
     getSettings(),

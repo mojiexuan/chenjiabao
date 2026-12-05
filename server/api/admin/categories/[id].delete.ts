@@ -1,3 +1,6 @@
+import { countCategoryPosts } from '~~/server/modules/taxonomy/taxonomy.repository'
+import { deleteCategory } from '~~/server/modules/taxonomy/taxonomy.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
 

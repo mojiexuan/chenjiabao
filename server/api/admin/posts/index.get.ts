@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { getAdminPosts } from '~~/server/modules/posts/posts.admin.repository'
+
 const querySchema = z.object({
   status: z.enum(['draft', 'published']).optional(),
   search: z.string().optional(),

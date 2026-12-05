@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { bulkPostAction } from '~~/server/modules/posts/posts.service'
+
 /*
  * 放在 /api/admin/bulk/ 而不是 /api/admin/posts/batch —— 后者虽然更 REST，
  * 但 `batch` 这个字面段会被 useFetch 的 `/api/admin/posts/${string}` 模板匹配到，

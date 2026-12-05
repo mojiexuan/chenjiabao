@@ -1,3 +1,9 @@
+import { getSitemapPosts } from '~~/server/modules/posts/posts.repository'
+import {
+  getCategoriesWithCount,
+  getTagsWithCount,
+} from '~~/server/modules/taxonomy/taxonomy.repository'
+
 type Entry = { loc: string; lastmod?: string; changefreq: string; priority: string }
 
 export default defineEventHandler(async (event) => {

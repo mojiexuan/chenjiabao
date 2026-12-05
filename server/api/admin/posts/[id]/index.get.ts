@@ -1,3 +1,5 @@
+import { getAdminPost } from '~~/server/modules/posts/posts.admin.repository'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
 

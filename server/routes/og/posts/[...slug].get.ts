@@ -1,3 +1,5 @@
+import { getPostOgMeta } from '~~/server/modules/posts/posts.repository'
+
 /**
  * 文章 OG 图。标题从库里取而不是从查询串取 ——
  * 否则这就是个任意文字渲染接口，谁都能拿去生成图片刷 CPU。
