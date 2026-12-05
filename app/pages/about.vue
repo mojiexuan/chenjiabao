@@ -11,7 +11,7 @@ const siteUrl = useSiteUrl()
 // 作者名没单独配就用站点名
 const authorName = computed(() => settings.value.authorName || settings.value.siteName)
 const aboutDescription = computed(
-  () => settings.value.aboutIntro || settings.value.authorBio || settings.value.siteDescription,
+  () => settings.value.aboutIntro || settings.value.authorBio,
 )
 const prefaceParagraphs = computed(() =>
   settings.value.aboutPreface

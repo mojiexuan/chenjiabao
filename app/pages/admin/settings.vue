@@ -19,6 +19,17 @@ const pending = ref(false)
 const snapshot = ref(JSON.stringify(form))
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value)
 
+const keywordList = computed({
+  get: () =>
+    form.siteKeywords
+      .split(/[,，]/)
+      .map((keyword) => keyword.trim())
+      .filter(Boolean),
+  set: (list: string[]) => {
+    form.siteKeywords = list.join(', ')
+  },
+})
+
 const inputCls =
   'field'
 const areaCls =
@@ -113,7 +124,7 @@ onBeforeRouteLeave(() => {
           :area-cls="areaCls"
         />
 
-        <div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div class="mt-6 max-w-xl">
           <label class="block">
             <span class="field-label">站点地址</span>
             <input
@@ -126,15 +137,14 @@ onBeforeRouteLeave(() => {
               canonical、RSS、站点地图都用它。留空则用环境变量 NUXT_PUBLIC_SITE_URL。
             </span>
           </label>
-          <label class="block">
-            <span class="field-label">关键词</span>
-            <input
-              v-model="form.siteKeywords"
-              maxlength="300"
-              placeholder="逗号分隔，如：前端,Nuxt,摄影"
-              :class="inputCls"
-            />
-          </label>
+        </div>
+
+        <div class="mt-6">
+          <span class="field-label">关键词</span>
+          <AdminKeywordsInput v-model="keywordList" />
+          <span class="field-hint">
+            按 Enter 或「添加」逐个加入，点 × 移除；用于页面 meta keywords。
+          </span>
         </div>
         </div>
       </section>
