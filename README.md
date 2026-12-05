@@ -136,6 +136,8 @@ docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volume
 
 统计代码会原样插入每个前台页面并在访客浏览器里执行，只有超管能写，后台页面不注入。只粘贴信得过的来源。
 
+关于页的「一些节点」在 `/admin/timeline` 配置：每条设置年、月、日、时、分、秒，以及标题和描述，按发生时间倒序展示。没有节点时整段隐藏，不预置任何内容。
+
 ## 分享图（OG image）
 
 文章的 `og:image` 按这个优先级取：文章自设 OG 图 → 封面图 → `/og/posts/<slug>.png` 实时生成 → 后台配的默认图。

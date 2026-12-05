@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { socialsApi } from '~/api/socials'
+import { timelineApi } from '~/api/timeline'
+import type { TimelineEntry } from '#shared/types/timeline'
 import type { SocialLinkPublic } from '#shared/types/social'
 
 const settings = useSettings()
@@ -9,6 +11,11 @@ const authorName = computed(() => settings.value.authorName || settings.value.si
 
 const { data: socials } = await useFetch<SocialLinkPublic[]>(socialsApi.path, {
   key: 'about-socials',
+  default: () => [],
+})
+
+const { data: timeline } = await useFetch<TimelineEntry[]>(timelineApi.path, {
+  key: 'about-timeline',
   default: () => [],
 })
 
@@ -33,14 +40,7 @@ const SKILLS = [
   { group: '工程', items: ['Docker', 'Nginx', 'CI/CD', 'Linux'] },
   { group: '其他', items: ['摄影', '视频剪辑', 'UI 设计'] },
 ]
-
-const TIMELINE = [
-  { year: '现在', title: '继续写代码，继续记录', desc: '在做一些自己想做的东西。' },
-  { year: '2024', title: '开始认真写博客', desc: '把踩过的坑和想明白的事记下来。' },
-  { year: '2022', title: '进入前端领域', desc: '从页面开始，逐渐往全栈走。' },
-]
 </script>
-
 <template>
   <div>
     <SharedPageHeader
@@ -99,22 +99,29 @@ const TIMELINE = [
       </section>
 
       <!-- 节点：年份做大字放左边，像年表 -->
-      <section>
+      <section v-if="timeline.length">
         <SharedSectionHeading :index="2" eyebrow="Timeline" title="一些节点" />
         <MotionReveal selector="[data-item]" :stagger="0.1">
           <ol class="border-t border-[var(--line-strong)]">
             <li
-              v-for="t in TIMELINE"
-              :key="t.year"
+              v-for="t in timeline"
+              :key="t.id"
               data-item
               class="gsap-reveal grid grid-cols-1 gap-3 border-b border-hairline py-8 md:grid-cols-12 md:gap-8 md:py-10"
             >
-              <p class="font-serif text-4xl tabular-nums text-faint md:col-span-3 md:text-5xl">
-                {{ t.year }}
-              </p>
+              <div class="md:col-span-3">
+                <p class="font-serif text-4xl tabular-nums text-faint md:text-5xl">
+                  {{ formatDate(t.occurredAt, 'yyyy') }}
+                </p>
+                <p class="mt-2 font-mono text-xs text-faint">
+                  {{ formatDate(t.occurredAt, 'MM-dd HH:mm:ss') }}
+                </p>
+              </div>
               <div class="md:col-span-9">
                 <p class="font-serif text-2xl">{{ t.title }}</p>
-                <p class="mt-2 leading-relaxed text-muted">{{ t.desc }}</p>
+                <p v-if="t.description" class="mt-2 leading-relaxed text-muted">
+                  {{ t.description }}
+                </p>
               </div>
             </li>
           </ol>
@@ -122,7 +129,12 @@ const TIMELINE = [
       </section>
 
       <section v-if="socials.length">
-        <SharedSectionHeading :index="3" eyebrow="Elsewhere" title="找到我" description="下面这些地方我都会看。" />
+        <SharedSectionHeading
+          :index="timeline.length ? 3 : 2"
+          eyebrow="Elsewhere"
+          title="找到我"
+          description="下面这些地方我都会看。"
+        />
         <ul class="border-t border-[var(--line-strong)]">
           <li v-for="s in socials" :key="s.id" class="border-b border-hairline">
             <a

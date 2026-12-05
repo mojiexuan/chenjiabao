@@ -51,6 +51,12 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         keywords: ['作品', '外部链接', 'project'],
       },
       { to: '/admin/media', label: '媒体库', icon: 'lucide:folder-open', keywords: ['文件', '上传'] },
+      {
+        to: '/admin/timeline',
+        label: '时间线',
+        icon: 'lucide:milestone',
+        keywords: ['关于', '节点', 'about', 'timeline'],
+      },
     ],
   },
   {

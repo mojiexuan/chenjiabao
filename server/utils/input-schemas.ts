@@ -22,9 +22,11 @@ export {
   projectInputSchema,
   socialInputSchema,
   tagInputSchema,
+  timelineInputSchema,
   videoInputSchema,
   type PostInput,
   type ProjectInput,
+  type TimelineInput,
 } from '#shared/schemas/content'
 
 export {

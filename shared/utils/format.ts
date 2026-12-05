@@ -7,7 +7,7 @@ export function pad2(n: number): string {
 }
 
 /**
- * 日期格式化，只认 yyyy / MM / M / dd / d / HH / mm 七个记号，其余字符原样输出。
+ * 日期格式化，只认 yyyy / MM / M / dd / d / HH / mm / ss 八个记号，其余字符原样输出。
  *
  * 不用 date-fns：全站只用到这几个记号，为它多下载几十 KB 不划算。
  * 和 date-fns 一样按运行环境的本地时区取值。
@@ -27,8 +27,9 @@ export function formatDate(
     d: String(d.getDate()),
     HH: pad2(d.getHours()),
     mm: pad2(d.getMinutes()),
+    ss: pad2(d.getSeconds()),
   }
-  return pattern.replace(/yyyy|MM|M|dd|d|HH|mm/g, (token) => parts[token]!)
+  return pattern.replace(/yyyy|MM|M|dd|d|HH|mm|ss/g, (token) => parts[token]!)
 }
 
 /** 中文按字数、英文按词数估算阅读时长 */

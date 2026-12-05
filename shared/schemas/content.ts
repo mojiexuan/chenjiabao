@@ -94,6 +94,16 @@ export const socialInputSchema = z.object({
   order: orderSchema,
 })
 
+/** 关于页时间线：后台把年/月/日/时/分/秒拼成 ISO 时间提交。 */
+export const timelineInputSchema = z.object({
+  occurredAt: z.string().trim().datetime({ offset: true }),
+  title: z.string().trim().min(1, '标题不能为空').max(255, '标题最多 255 个字'),
+  description: z.string().trim().max(1000, '描述最多 1000 个字').default(''),
+})
+
+export type TimelineInput = z.infer<typeof timelineInputSchema>
+
+
 export const friendLinkInputSchema = z.object({
   name: z.string().trim().min(1, '名称不能为空').max(100),
   url: urlSchema(),
