@@ -144,6 +144,13 @@
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
+    /*
+     * 自定义滚动条占 10px（见下方 ::-webkit-scrollbar）。
+     * 不预留的话，长短页切换、或打开锁滚动的浮层时，
+     * 内容会横向跳 10px（居中容器跳 5px，满宽容器直接重排）。
+     * stable 让「有滚动条」和「没有」占用同样宽的槽，宽度不再变。
+     */
+    scrollbar-gutter: stable;
   }
 
   body {
