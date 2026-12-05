@@ -13,6 +13,8 @@ const props = defineProps<{
 
 const playing = ref(false)
 const src = computed(() => embedUrl(props.video.provider, props.video.videoUrl))
+/** OSS 图才有的低清占位；外链缩略图返回 null，组件会退回墨面兜底 */
+const coverBlur = computed(() => blurThumb(props.video.thumbnail))
 </script>
 
 <template>
@@ -48,12 +50,15 @@ const src = computed(() => embedUrl(props.video.provider, props.video.videoUrl))
         class="absolute inset-0 size-full"
         @click="playing = true"
       >
-        <NuxtImg
-          v-if="video.thumbnail"
+        <SharedCoverImage
           :src="video.thumbnail"
           alt=""
           sizes="100vw md:50vw"
-          class="size-full object-cover transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.035]"
+          :blur-src="coverBlur"
+          glyph=""
+          tone="ink"
+          class="size-full"
+          img-class="group-hover:scale-[1.035]"
         />
         <span class="absolute inset-0 bg-black/15 transition-colors duration-500 group-hover:bg-black/30" />
         <!-- 播放键：纸色圆 + 墨色三角，悬停时圆变朱砂 —— 全站唯一一处「按钮变朱砂」以外的强调 -->

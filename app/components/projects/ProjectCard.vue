@@ -36,39 +36,24 @@ const host = computed(() => {
 })
 
 const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
+
+/** OSS 图才有的低清占位；外链返回 null，组件会退回字面封面 */
+const coverBlur = computed(() => blurThumb(props.project.coverImage))
 </script>
 
 <template>
   <article class="group relative flex h-full flex-col">
-    <div
-      :class="[
-        'relative overflow-hidden rounded-[var(--radius-media)] bg-subtle',
-        CARD_COVER_ASPECT,
-      ]"
+    <SharedCoverImage
+      :src="project.coverImage"
+      :alt="project.name"
+      :priority="priority"
+      sizes="100vw md:50vw lg:33vw"
+      :blur-src="coverBlur"
+      :glyph="glyph"
+      accent="var(--accent)"
+      :class="['rounded-[var(--radius-media)]', CARD_COVER_ASPECT]"
+      img-class="group-hover:scale-[1.035]"
     >
-      <NuxtImg
-        v-if="project.coverImage"
-        :src="project.coverImage"
-        :alt="project.name"
-        :loading="priority ? 'eager' : 'lazy'"
-        decoding="async"
-        sizes="100vw md:50vw lg:33vw"
-        class="size-full object-cover transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.035]"
-      />
-      <!-- 没封面时同文章卡的字面封面，左侧色条换成朱砂（项目没有分类色） -->
-      <div
-        v-else
-        class="texture-grain absolute inset-0 grid place-items-center overflow-hidden"
-        aria-hidden="true"
-      >
-        <span
-          class="font-serif text-[clamp(5.5rem,12vw,9rem)] leading-none text-[var(--fg)] opacity-[0.86] transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.06]"
-        >
-          {{ glyph }}
-        </span>
-        <span class="absolute inset-y-0 left-0 w-1 bg-[var(--accent)]" />
-      </div>
-
       <span
         class="absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-[var(--bg)] text-body transition-[background-color,color] duration-300 group-hover:bg-[var(--fg)] group-hover:text-[var(--bg)]"
         aria-hidden="true"
@@ -78,7 +63,7 @@ const glyph = computed(() => Array.from(props.project.name.trim())[0] ?? '·')
           class="size-4 transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:rotate-45"
         />
       </span>
-    </div>
+    </SharedCoverImage>
 
     <div class="flex flex-1 flex-col pt-5">
       <p class="eyebrow flex flex-wrap items-center gap-x-4 gap-y-1">

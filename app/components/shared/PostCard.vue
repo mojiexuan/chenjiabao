@@ -30,6 +30,9 @@ const isoDate = computed(() => {
 
 /** 无封面时的字面封面：取标题第一个字做大字 */
 const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
+
+/** OSS 图才有的低清占位；外链返回 null，组件会退回字面封面 */
+const coverBlur = computed(() => blurThumb(props.post.coverImage))
 </script>
 
 <template>
@@ -43,43 +46,18 @@ const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
         卡片封面统一 4:3（CARD_COVER_ASPECT）。首页、列表、分类、标签页都用这个组件，
         所以改一处全站一致。compact 变体（相关文章）不显示封面，要的是密度。
       -->
-      <div
+      <SharedCoverImage
         v-if="!compact"
-        :class="[
-          'relative overflow-hidden rounded-[var(--radius-media)] bg-subtle',
-          CARD_COVER_ASPECT,
-        ]"
+        :src="post.coverImage"
+        :alt="post.title"
+        sizes="100vw md:50vw lg:33vw"
+        :priority="priority"
+        :blur-src="coverBlur"
+        :glyph="glyph"
+        :accent="post.category?.color ?? 'var(--accent)'"
+        :class="['rounded-[var(--radius-media)]', CARD_COVER_ASPECT]"
+        img-class="group-hover:scale-[1.035]"
       >
-        <NuxtImg
-          v-if="post.coverImage"
-          :src="post.coverImage"
-          :alt="post.title"
-          :loading="priority ? 'eager' : 'lazy'"
-          :fetchpriority="priority ? 'high' : 'auto'"
-          decoding="async"
-          sizes="100vw md:50vw lg:33vw"
-          class="size-full object-cover transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.035]"
-        />
-        <!--
-          没封面不留一块空白，而是做一张「字面封面」：标题首字放大成版心，
-          分类色做左侧细边。网格因此高度一致，不会参差。
-        -->
-        <div
-          v-else
-          class="texture-grain absolute inset-0 grid place-items-center overflow-hidden"
-          aria-hidden="true"
-        >
-          <span
-            class="font-serif text-[clamp(5.5rem,12vw,9rem)] leading-none text-[var(--fg)] opacity-[0.86] transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.06]"
-          >
-            {{ glyph }}
-          </span>
-          <span
-            class="absolute inset-y-0 left-0 w-1"
-            :style="{ backgroundColor: post.category?.color ?? 'var(--accent)' }"
-          />
-        </div>
-
         <span
           class="absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-[var(--bg)] text-body opacity-0 transition-opacity duration-500 group-hover:opacity-100"
           aria-hidden="true"
@@ -89,7 +67,7 @@ const glyph = computed(() => Array.from(props.post.title.trim())[0] ?? '·')
             class="size-4 rotate-45 transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:rotate-0"
           />
         </span>
-      </div>
+      </SharedCoverImage>
 
       <div :class="['flex flex-1 flex-col', compact ? 'border-t border-hairline pt-5' : 'pt-5']">
         <div class="eyebrow flex flex-wrap items-center gap-x-3 gap-y-1">
