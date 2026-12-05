@@ -64,7 +64,10 @@ useJsonLd(() => ({
         自述：左 3 栏放署名（毛笔落款 + 印），右侧正文。
         首段做导语放大，读起来像一本书的扉页。
       -->
-      <section class="grid grid-cols-1 gap-10 md:grid-cols-12">
+      <section
+        v-if="prefaceParagraphs.length"
+        class="grid grid-cols-1 gap-10 md:grid-cols-12"
+      >
         <aside class="flex items-center gap-4 md:col-span-3 md:flex-col md:items-start">
           <SharedSealStamp size="size-16" />
           <div>
