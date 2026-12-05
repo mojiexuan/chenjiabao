@@ -1,7 +1,5 @@
 import { and, count, desc, eq, ilike, or } from 'drizzle-orm'
 
-import type { AdminPostDetail, AdminPostRow } from '#shared/types/post'
-
 import { db } from '../../db'
 import { categories, postCovers, posts, postsToTags, tags } from '../../db/schema'
 
@@ -10,7 +8,7 @@ export async function getAdminPosts(opts?: {
   search?: string
   limit?: number
   offset?: number
-}): Promise<{ items: AdminPostRow[]; total: number }> {
+}) {
   const { status, search, limit = 20, offset = 0 } = opts ?? {}
 
   const where = and(
@@ -46,7 +44,7 @@ export async function getAdminPosts(opts?: {
   return { items, total: totalRows[0]?.n ?? 0 }
 }
 
-export async function getAdminPost(id: number): Promise<AdminPostDetail | null> {
+export async function getAdminPost(id: number) {
   const [post] = await db.select().from(posts).where(eq(posts.id, id)).limit(1)
   if (!post) return null
 

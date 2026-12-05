@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { searchContent } from '~~/server/modules/search/search.service'
+
 const query = z.object({
   q: z.string().trim().max(60).default(''),
 })

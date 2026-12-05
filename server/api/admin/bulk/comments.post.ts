@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { bulkCommentAction } from '~~/server/modules/comments/comments.service'
+
 const schema = z.object({
   ids: idListSchema,
   action: z.enum(['delete', 'approve', 'spam', 'pending'], { message: '不支持这个操作' }),

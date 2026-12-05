@@ -7,7 +7,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 
-export type TocItem = { id: string; text: string; level: number }
+import type { TocItem } from '#shared/types/toc'
 
 const processor = unified()
   .use(remarkParse)

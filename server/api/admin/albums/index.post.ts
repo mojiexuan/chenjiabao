@@ -1,3 +1,5 @@
+import { createAlbum } from '~~/server/modules/media/media.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   const input = await validateBody(event, albumInputSchema)

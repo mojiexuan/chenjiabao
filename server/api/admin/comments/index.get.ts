@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { getAdminComments } from '~~/server/modules/comments/comments.admin.repository'
+
 const querySchema = z.object({
   status: z.enum(['pending', 'approved', 'spam']).optional(),
   search: z.string().optional(),

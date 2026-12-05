@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { addAlbumPhotos, albumExists } from '~~/server/modules/media/media.service'
+
 const schema = z.object({
   items: z.array(photoInputSchema).min(1).max(60),
 })

@@ -1,3 +1,5 @@
+import { getAlbumBySlug } from '~~/server/modules/media/media.repository'
+
 export default defineEventHandler(async (event) => {
   const slug = requireStringParam(event, 'slug')
 

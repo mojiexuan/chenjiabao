@@ -1,3 +1,5 @@
+import { updateAccountProfile } from '~~/server/modules/account/account.service'
+
 export default defineEventHandler(async (event) => {
   const sessionUser = requireUser(event)
   const input = await validateBody(event, profileInputSchema)

@@ -1,3 +1,5 @@
+import { uploadAccountAvatar } from '~~/server/modules/account/account.service'
+
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const
 
@@ -34,7 +36,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 415, statusMessage: '只支持 JPG / PNG / WebP / AVIF' })
   }
 
-  const { url } = await uploadBuffer({
+  const url = await uploadAccountAvatar({
     buffer: file.data,
     filename: file.filename,
     contentType,

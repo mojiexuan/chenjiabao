@@ -1,3 +1,5 @@
+import { updateProject } from '~~/server/modules/projects/projects.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   const id = requireIdParam(event, 'id')

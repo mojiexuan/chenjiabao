@@ -1,3 +1,5 @@
+import { submitFriendLinkApplication } from '~~/server/modules/links/links.service'
+
 export default defineEventHandler(async (event) => {
   const settings = await getSettings()
   if (!settings.linkApplyEnabled) {
@@ -11,7 +13,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: '提交太频繁了，稍后再试' })
   }
 
-  await createFriendLinkApplication(body)
+  await submitFriendLinkApplication(body)
 
   const notifyTo = settings.notifyEmail
   if (notifyTo) {

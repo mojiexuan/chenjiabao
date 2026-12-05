@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { createAuthorReply } from '~~/server/modules/comments/comments.service'
+
 const schema = z.object({
   postId: z.coerce.number().int().positive(),
   parentId: z.coerce.number().int().positive(),
@@ -11,17 +13,14 @@ export default defineEventHandler(async (event) => {
   const user = requireAdmin(event)
   const body = await validateBody(event, schema)
 
-  if (!(await parentCommentExists(body.parentId, body.postId))) {
-    throw createError({ statusCode: 404, statusMessage: '父评论不存在' })
-  }
-
-  await createAuthorReply({
+  const created = await createAuthorReply({
     postId: body.postId,
     parentId: body.parentId,
     authorName: user.name ?? '作者',
     authorEmail: user.email ?? 'author@local',
     content: body.content,
   })
+  if (!created) throw createError({ statusCode: 404, statusMessage: '父评论不存在' })
 
   return { ok: true }
 })

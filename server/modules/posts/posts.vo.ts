@@ -9,5 +9,4 @@ export type {
   PostListItem,
   PostOgMeta,
   PostTag,
-  TocItem,
 } from '#shared/types/post'

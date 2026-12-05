@@ -1,3 +1,5 @@
+import { deleteSocialLink } from '~~/server/modules/socials/socials.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
 

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { getAdminUsers } from '~~/server/modules/users/users.repository'
+
 const querySchema = z.object({
   search: z.string().optional(),
   page: z.coerce.number().int().positive().default(1),

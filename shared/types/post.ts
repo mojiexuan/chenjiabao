@@ -11,7 +11,7 @@ export type PostListItem = {
   title: string
   excerpt: string | null
   coverImage: string | null
-  publishedAt: string | Date | null
+  publishedAt: string | null
   views: number
   readingTime: number
   featured: boolean
@@ -36,8 +36,8 @@ export type PostDetail = {
   title: string
   excerpt: string | null
   coverImage: string | null
-  publishedAt: string | Date | null
-  updatedAt: string | Date
+  publishedAt: string | null
+  updatedAt: string
   views: number
   readingTime: number
   seoTitle: string | null
@@ -58,12 +58,6 @@ export type AdjacentPosts = {
   next: AdjacentPost | null
 }
 
-export type TocItem = {
-  id: string
-  text: string
-  level: number
-}
-
 /** 后台文章列表行。 */
 export type AdminPostRow = {
   id: number
@@ -72,8 +66,8 @@ export type AdminPostRow = {
   status: 'draft' | 'published'
   featured: boolean
   views: number
-  publishedAt: string | Date | null
-  updatedAt: string | Date
+  publishedAt: string | null
+  updatedAt: string
   categoryName: string | null
   categoryColor: string | null
 }
@@ -88,22 +82,22 @@ export type AdminPostDetail = {
   coverImage: string | null
   status: 'draft' | 'published'
   featured: boolean
-  publishedAt: string | Date | null
+  publishedAt: string | null
   categoryId: number | null
   views: number
   readingTime: number
   seoTitle: string | null
   seoDescription: string | null
   ogImage: string | null
-  createdAt: string | Date
-  updatedAt: string | Date
+  createdAt: string
+  updatedAt: string
   tags: { id: number; name: string }[]
   extraCovers: PostCover[]
 }
 
 export type PostOgMeta = {
   title: string
-  publishedAt: string | Date | null
+  publishedAt: string | null
   readingTime: number
   categoryName: string | null
 }

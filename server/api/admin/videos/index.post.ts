@@ -1,3 +1,5 @@
+import { createVideo } from '~~/server/modules/videos/videos.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   const input = await validateBody(event, videoInputSchema)

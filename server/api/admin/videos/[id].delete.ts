@@ -1,3 +1,5 @@
+import { deleteVideo } from '~~/server/modules/videos/videos.service'
+
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
 

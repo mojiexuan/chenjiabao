@@ -1,3 +1,5 @@
+import { createFriendLink } from '~~/server/modules/links/links.service'
+
 /** 站长手动添加的友链直接通过审核 */
 export default defineEventHandler(async (event) => {
   requireAdmin(event)

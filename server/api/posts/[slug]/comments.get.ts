@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { paginationSchema } from '#shared/schemas/common'
+import { getApprovedComments } from '~~/server/modules/comments/comments.repository'
 import { getPostIdBySlug } from '~~/server/modules/posts/posts.repository'
 
 /**

@@ -1,12 +1,6 @@
 import { and, count, desc, eq, ilike, notInArray, or, sql } from 'drizzle-orm'
 
-import type { Paginated } from '#shared/types/api'
-import type {
-  AdjacentPosts,
-  PostDetail,
-  PostListItem,
-  PostOgMeta,
-} from '#shared/types/post'
+import type { AdjacentPosts } from '#shared/types/post'
 
 import { db } from '../../db'
 import { categories, postCovers, posts, postsToTags, tags } from '../../db/schema'
@@ -47,7 +41,7 @@ export async function getPosts(
     q?: string
     featuredOnly?: boolean
   } = {},
-): Promise<Paginated<PostListItem>> {
+) {
   const page = Math.max(1, opts.page ?? 1)
   const perPage = Math.min(100, opts.perPage ?? 10)
   const filters = [livePostFilter()]
@@ -172,7 +166,7 @@ export async function getRelatedPosts(
   postId: number,
   categoryId: number | null,
   limit = 3,
-): Promise<PostListItem[]> {
+) {
   const sameCategory = categoryId
     ? await db
         .select(POST_SELECTION)
@@ -223,7 +217,7 @@ export async function getAdjacentPosts(publishedAt: Date | null): Promise<Adjace
 }
 
 /** OG 图要的元信息；草稿和不存在的文章不给图。 */
-export async function getPostOgMeta(slug: string): Promise<PostOgMeta | null> {
+export async function getPostOgMeta(slug: string) {
   const [post] = await db
     .select({
       title: posts.title,

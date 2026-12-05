@@ -1,3 +1,4 @@
+import { getApprovedComments } from '~~/server/modules/comments/comments.repository'
 import {
   getAdjacentPosts,
   getPostBySlug,

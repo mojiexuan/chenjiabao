@@ -1,3 +1,4 @@
+import { getAlbums } from '~~/server/modules/media/media.repository'
 import { getSitemapPosts } from '~~/server/modules/posts/posts.repository'
 import {
   getCategoriesWithCount,

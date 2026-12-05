@@ -1,3 +1,5 @@
+import { submitComment } from '~~/server/modules/comments/comments.service'
+
 export default defineEventHandler(async (event) => {
   const settings = await getSettings()
   if (!settings.commentsEnabled) {
@@ -19,20 +21,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: '评论太频繁了，等一分钟再试' })
   }
 
-  const post = await getLiveCommentTarget(body.postId)
-  if (!post) throw createError({ statusCode: 404, statusMessage: '文章不存在' })
-
-  // 回复的父评论必须属于同一篇文章且已通过审核
-  if (body.parentId && !(await approvedParentExists(body.parentId, body.postId))) {
-    throw createError({ statusCode: 400, statusMessage: '回复的评论不存在' })
-  }
-
   // 超管自己的评论直接过审并标记为作者
   const isAdmin = sessionUser?.role === 'super_admin'
-  // 关掉审核后普通评论直接显示
-  const autoApprove = isAdmin || !settings.commentsRequireApproval
 
-  await createComment({
+  const result = await submitComment({
     postId: body.postId,
     parentId: body.parentId ?? null,
     userId: sessionUser?.id ?? null,
@@ -40,11 +32,21 @@ export default defineEventHandler(async (event) => {
     authorEmail,
     authorWebsite: body.authorWebsite || null,
     content: body.content,
-    status: autoApprove ? 'approved' : 'pending',
-    isAuthor: isAdmin,
+    isAdmin,
+    // 关掉审核后普通评论直接显示
+    requireApproval: settings.commentsRequireApproval,
     ipHash,
     userAgent: getHeader(event, 'user-agent')?.slice(0, 300) ?? null,
   })
+
+  if (!result.ok) {
+    if (result.reason === 'post-unavailable') {
+      throw createError({ statusCode: 404, statusMessage: '文章不存在' })
+    }
+    throw createError({ statusCode: 400, statusMessage: '回复的评论不存在' })
+  }
+
+  const { post, autoApprove } = result
 
   const notifyTo = settings.notifyEmail
   if (notifyTo && !isAdmin) {
