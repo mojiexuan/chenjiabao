@@ -54,7 +54,6 @@ const coverBlur = computed(() => blurThumb(props.post.coverImage))
         :priority="priority"
         :blur-src="coverBlur"
         :glyph="glyph"
-        :accent="post.category?.color ?? 'var(--accent)'"
         :class="['rounded-[var(--radius-media)]', CARD_COVER_ASPECT]"
         img-class="group-hover:scale-[1.035]"
       >

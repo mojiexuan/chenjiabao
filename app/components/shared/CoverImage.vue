@@ -19,8 +19,6 @@ const props = withDefaults(
     blurSrc?: string | null
     /** 兜底显示的首字，一般传标题首字 */
     glyph?: string
-    /** 兜底左侧色条的颜色 */
-    accent?: string
     /** 纸面 / 墨面，视频封面用墨面 */
     tone?: 'paper' | 'ink'
     /** 附加到 <img> 上的 class，例如 group-hover:scale-[1.035] */
@@ -33,7 +31,6 @@ const props = withDefaults(
     priority: false,
     blurSrc: null,
     glyph: '·',
-    accent: '',
     tone: 'paper',
     imgClass: '',
   },
@@ -92,11 +89,6 @@ watch(
           {{ glyph }}
         </span>
       </slot>
-      <span
-        v-if="accent"
-        class="absolute inset-y-0 left-0 w-1"
-        :style="{ backgroundColor: accent }"
-      />
     </div>
 
     <!-- 低清占位：先给一块放大的模糊色块，再让大图盖上来 -->

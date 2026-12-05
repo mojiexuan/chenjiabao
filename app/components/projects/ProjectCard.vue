@@ -50,7 +50,6 @@ const coverBlur = computed(() => blurThumb(props.project.coverImage))
       sizes="100vw md:50vw lg:33vw"
       :blur-src="coverBlur"
       :glyph="glyph"
-      accent="var(--accent)"
       :class="['rounded-[var(--radius-media)]', CARD_COVER_ASPECT]"
       img-class="group-hover:scale-[1.035]"
     >
