@@ -13,6 +13,16 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     return
   }
 
+  /*
+   * 旧版本把 JWT 存在 localStorage，切到 Cookie-only 后清掉残留：
+   * 那份 token 还有 30 天有效期，留着等于给 XSS 留了一扇门。
+   */
+  try {
+    localStorage.removeItem('mjx_token')
+  } catch {
+    // 隐私模式下 localStorage 可能不可用，忽略
+  }
+
   // 有 SSR 产物说明 payload 里已带上会话（Cookie 在），不用再请求
   if (nuxtApp.payload.serverRendered && ready.value) return
 
