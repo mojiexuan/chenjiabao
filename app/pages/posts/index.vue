@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { postsApi } from '~/api/posts'
+import { taxonomyApi, type TaxonomyPayload } from '~/api/taxonomy'
+import type { Paginated } from '#shared/types/api'
+import type { PostListItem } from '#shared/types/post'
+
 const route = useRoute()
 
 const page = computed(() => Number(route.query.page ?? 1) || 1)
 const q = computed(() => (route.query.q as string) || undefined)
 
-const { data } = await useFetch('/api/posts', {
+const { data } = await useFetch<Paginated<PostListItem>>(postsApi.path, {
   query: { page, q },
   key: () => `posts:${page.value}:${q.value ?? ''}`,
 })
 
-const { data: taxonomy } = await useFetch('/api/taxonomy', { key: 'taxonomy' })
+const { data: taxonomy } = await useFetch<TaxonomyPayload>(taxonomyApi.path, { key: 'taxonomy' })
 
 useSiteSeo(() => ({
   title: q.value ? `搜索「${q.value}」` : '文章',

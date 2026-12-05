@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { galleryApi, type GalleryAlbumDetail } from '~/api/gallery'
+
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
 
-const { data: album } = await useFetch(() => `/api/gallery/${slug.value}`, {
-  key: () => `album:${slug.value}`,
-})
+const { data: album } = await useFetch<GalleryAlbumDetail>(
+  () => galleryApi.detailPath(slug.value),
+  { key: () => `album:${slug.value}` },
+)
 
 if (!album.value) {
   throw createError({ statusCode: 404, statusMessage: '相册不存在', fatal: true })

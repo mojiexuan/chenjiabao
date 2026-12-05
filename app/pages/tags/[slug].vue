@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import { postsApi } from '~/api/posts'
+import { taxonomyApi, type TaxonomyPayload } from '~/api/taxonomy'
+import type { Paginated } from '#shared/types/api'
+import type { PostListItem } from '#shared/types/post'
+
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
 const page = computed(() => Number(route.query.page ?? 1) || 1)
 
-const { data: taxonomy } = await useFetch('/api/taxonomy', { key: 'taxonomy' })
+const { data: taxonomy } = await useFetch<TaxonomyPayload>(taxonomyApi.path, { key: 'taxonomy' })
 const tag = computed(() => taxonomy.value?.tags.find((t) => t.slug === slug.value))
 
 if (!tag.value) {
   throw createError({ statusCode: 404, statusMessage: '标签不存在', fatal: true })
 }
 
-const { data } = await useFetch('/api/posts', {
+const { data } = await useFetch<Paginated<PostListItem>>(postsApi.path, {
   query: { page, tag: slug },
   key: () => `tag:${slug.value}:${page.value}`,
 })

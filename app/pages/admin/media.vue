@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { adminMediaApi, type AdminMediaList } from '~/api/admin/media'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '媒体库 · 管理后台' })
 
@@ -8,7 +10,7 @@ const { upload, uploading } = useUpload()
 const LIMIT = 48
 const page = ref(1)
 
-const { data, refresh, status: fetchStatus } = useFetch('/api/admin/media', {
+const { data, refresh, status: fetchStatus } = useFetch<AdminMediaList>(adminMediaApi.path, {
   query: { page, limit: LIMIT },
   key: 'admin-media',
 })
@@ -35,7 +37,7 @@ async function onUpload(files: FileList | null) {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/media/${id}`, { method: 'DELETE' })
+    await adminMediaApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

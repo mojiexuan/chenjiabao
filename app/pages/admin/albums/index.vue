@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { adminAlbumsApi, type AdminAlbumSummary } from '~/api/admin/albums'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '相册管理 · 管理后台' })
 
 const toast = useToast()
-const { data: albums, refresh, status: fetchStatus } = useFetch('/api/admin/albums', {
-  key: 'admin-albums',
-  default: () => [],
-})
+const { data: albums, refresh, status: fetchStatus } = useFetch<AdminAlbumSummary[]>(
+  adminAlbumsApi.path,
+  {
+    key: 'admin-albums',
+    default: () => [],
+  },
+)
 
 const creating = ref(false)
 const pending = ref(false)
@@ -25,10 +30,7 @@ const inputCls =
 async function create() {
   pending.value = true
   try {
-    const res = await $fetch<{ id: number }>('/api/admin/albums', {
-      method: 'POST',
-      body: { ...form },
-    })
+    const res = await adminAlbumsApi.create({ ...form })
     toast.success('已创建，接着上传照片')
     await navigateTo(`/admin/albums/${res.id}`)
   } catch (err) {
@@ -39,7 +41,7 @@ async function create() {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/albums/${id}`, { method: 'DELETE' })
+    await adminAlbumsApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

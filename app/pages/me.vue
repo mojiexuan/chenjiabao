@@ -1,24 +1,17 @@
 <script setup lang="ts">
+import { meApi, type AccountProfile } from '~/api/me'
+
 definePageMeta({ middleware: 'auth' })
 
 useHead({ title: '个人中心' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 
-type Profile = {
-  id: number
-  email: string
-  name: string
-  avatar: string | null
-  bio: string | null
-  role: 'super_admin' | 'user'
-  createdAt: string
-  lastLoginAt: string | null
-}
-
 const toast = useToast()
 const { refresh: refreshSession, isAdmin } = useAuth()
 
-const { data: profile, refresh } = await useFetch<Profile>('/api/me', { key: 'me' })
+const { data: profile, refresh } = await useFetch<AccountProfile>(meApi.profilePath, {
+  key: 'me',
+})
 
 const form = reactive({
   name: profile.value?.name ?? '',
@@ -33,7 +26,7 @@ const tab = ref<'profile' | 'comments' | 'devices'>('profile')
 
 const uploading = ref(false)
 
-/** 头像走 /api/me/avatar，不是后台那个 upload 接口 */
+/** 头像走个人中心的专用上传接口，不是后台那个 upload 接口 */
 async function onPickAvatar(files: FileList | null) {
   const file = files?.[0]
   if (!file) return
@@ -42,7 +35,7 @@ async function onPickAvatar(files: FileList | null) {
   try {
     const body = new FormData()
     body.append('file', file)
-    const res = await $fetch<{ url: string }>('/api/me/avatar', { method: 'POST', body })
+    const res = await meApi.uploadAvatar(body)
     form.avatar = res.url
     toast.success('头像已上传，别忘了保存')
   } catch (err) {
@@ -55,7 +48,7 @@ async function onPickAvatar(files: FileList | null) {
 async function save() {
   pending.value = true
   try {
-    await $fetch('/api/me', { method: 'PUT', body: { ...form } })
+    await meApi.update({ ...form })
     snapshot.value = JSON.stringify(form)
     // 页头的头像和昵称来自会话，改完要重新拉一次
     await Promise.all([refreshSession(), refresh()])

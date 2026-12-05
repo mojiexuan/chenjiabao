@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ALBUM_COVER_ASPECT } from '#shared/constants/media'
 
-const { data } = await useFetch('/api/gallery', { key: 'gallery' })
+import { galleryApi, type GalleryIndex } from '~/api/gallery'
+
+const { data } = await useFetch<GalleryIndex>(galleryApi.path, { key: 'gallery' })
 
 useSiteSeo({
   title: '影像',

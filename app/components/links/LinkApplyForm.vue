@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { linksApi } from '~/api/links'
+
 const toast = useToast()
 const open = ref(false)
 const pending = ref(false)
@@ -20,10 +22,7 @@ const labelCls = 'eyebrow block'
 async function submit() {
   pending.value = true
   try {
-    const res = await $fetch<{ message?: string }>('/api/links', {
-      method: 'POST',
-      body: { ...form },
-    })
+    const res = await linksApi.apply({ ...form })
     toast.success(res.message ?? '提交成功')
     Object.assign(form, {
       name: '',

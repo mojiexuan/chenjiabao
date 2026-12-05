@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { SiteSettings } from '#shared/utils/settings'
 
+import { adminSettingsApi } from '~/api/admin/settings'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '站点设置 · 管理后台' })
 
 const toast = useToast()
 const settingsState = useSettings()
 
-const { data, refresh } = await useFetch<SiteSettings>('/api/admin/settings', {
+const { data, refresh } = await useFetch<SiteSettings>(adminSettingsApi.path, {
   key: 'admin-settings',
 })
 
@@ -25,7 +27,7 @@ const areaCls =
 async function save() {
   pending.value = true
   try {
-    await $fetch('/api/admin/settings', { method: 'PUT', body: { ...form } })
+    await adminSettingsApi.save({ ...form })
     snapshot.value = JSON.stringify(form)
     // 后台自身的页头、标题也用同一份设置，存完立刻同步
     settingsState.value = pickPublicSettings({ ...form })
@@ -229,70 +231,11 @@ onBeforeRouteLeave(() => {
       </section>
 
       <!-- 功能开关 -->
-      <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">
-        <header class="lg:col-span-3">
-          <p class="index-num">04</p>
-          <h2 class="mt-2 font-serif text-xl">功能开关</h2>
-        </header>
-        <div class="min-w-0 lg:col-span-9">
-
-        <div class="ledger">
-          <label
-            class="flex cursor-pointer items-start gap-4 px-2 py-4 transition-colors hover:bg-subtle"
-          >
-            <input
-              v-model="form.commentsEnabled"
-              type="checkbox"
-              class="mt-0.5 size-4 shrink-0"
-            />
-            <span>
-              <span class="block text-[15px]">开放评论</span>
-              <span class="field-hint">
-                关掉后前台不显示评论框，接口也会拒绝新评论。已有评论仍然展示。
-              </span>
-            </span>
-          </label>
-
-          <label
-            :class="[
-              'flex items-start gap-4 px-2 py-4 transition-colors',
-              form.commentsEnabled
-                ? 'cursor-pointer hover:bg-subtle'
-                : 'cursor-not-allowed opacity-50',
-            ]"
-          >
-            <input
-              v-model="form.commentsRequireApproval"
-              type="checkbox"
-              :disabled="!form.commentsEnabled"
-              class="mt-0.5 size-4 shrink-0"
-            />
-            <span>
-              <span class="block text-[15px]">评论需审核</span>
-              <span class="field-hint">
-                关掉后游客评论直接显示，不再进待审核列表。站长自己的评论一直免审核。
-              </span>
-            </span>
-          </label>
-
-          <label
-            class="flex cursor-pointer items-start gap-4 px-2 py-4 transition-colors hover:bg-subtle"
-          >
-            <input
-              v-model="form.linkApplyEnabled"
-              type="checkbox"
-              class="mt-0.5 size-4 shrink-0"
-            />
-            <span>
-              <span class="block text-[15px]">开放友链申请</span>
-              <span class="field-hint">
-                关掉后友链页不显示申请表单，接口也会拒绝提交。
-              </span>
-            </span>
-          </label>
-        </div>
-        </div>
-      </section>
+      <AdminSettingsFlags
+        v-model:comments-enabled="form.commentsEnabled"
+        v-model:comments-require-approval="form.commentsRequireApproval"
+        v-model:link-apply-enabled="form.linkApplyEnabled"
+      />
 
       <!-- 通知与统计 -->
       <section class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-[var(--line-strong)] pt-8 first:border-t-0 first:pt-0 lg:grid-cols-12">

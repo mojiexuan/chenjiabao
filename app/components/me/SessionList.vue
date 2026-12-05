@@ -1,22 +1,15 @@
 <script setup lang="ts">
+import { meApi, type AccountSessionList } from '~/api/me'
+
 /**
  * 登录设备列表。可以把其他设备单独下线 ——
  * Token 鉴权换掉密封 Cookie 就是为了能做到这件事。
  */
-type Session = {
-  id: number
-  userAgent: string | null
-  lastSeenAt: string
-  expiresAt: string
-  createdAt: string
-  current: boolean
-}
-
 const toast = useToast()
 const revoking = ref<number | null>(null)
 
-const { data, refresh, status, error } = await useFetch<{ sessions: Session[] }>(
-  '/api/me/sessions',
+const { data, refresh, status, error } = await useFetch<AccountSessionList>(
+  meApi.sessionsPath,
   { key: 'me-sessions' },
 )
 
@@ -26,7 +19,7 @@ const others = computed(() => sessions.value.filter((s) => !s.current).length)
 async function revoke(id: number) {
   revoking.value = id
   try {
-    await $fetch(`/api/me/sessions/${id}`, { method: 'DELETE' })
+    await meApi.revokeSession(id)
     toast.success('该设备已下线')
     await refresh()
   } catch (err) {

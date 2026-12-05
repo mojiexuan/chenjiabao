@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import type { ProjectListItem } from '#shared/types/project'
+
+import { projectsApi } from '~/api/projects'
+
 const settings = useSettings()
 const siteUrl = useSiteUrl()
-const { data: projects } = await useFetch('/api/projects', { key: 'projects', default: () => [] })
+const { data: projects } = await useFetch<ProjectListItem[]>(projectsApi.path, {
+  key: 'projects',
+  default: () => [],
+})
 
 useSiteSeo({
   title: '项目',

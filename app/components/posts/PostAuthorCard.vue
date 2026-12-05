@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { SocialLinkPublic } from '#shared/types/social'
+
+import { socialsApi } from '~/api/socials'
+
 /**
  * 文末作者署名。名字、简介、社交外链全部来自站点设置和 social_links 表，
  * 没有任何写死的文案。
@@ -8,7 +12,7 @@
  */
 const settings = useSettings()
 
-const { data: socials } = useFetch('/api/socials', {
+const { data: socials } = useFetch<SocialLinkPublic[]>(socialsApi.path, {
   key: 'socials',
   default: () => [],
 })

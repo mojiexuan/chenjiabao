@@ -1,26 +1,19 @@
 <script setup lang="ts">
+import type { AdminProjectRow } from '#shared/types/project'
+
+import { adminProjectsApi } from '~/api/admin/projects'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '项目 · 管理后台' })
 
-type Project = {
-  id: number
-  name: string
-  description: string | null
-  url: string
-  repoUrl: string | null
-  coverImage: string | null
-  techStack: string | null
-  year: number | null
-  featured: boolean
-  visible: boolean
-  order: number
-}
-
 const toast = useToast()
-const { data: projects, refresh, status: fetchStatus } = useFetch('/api/admin/projects', {
-  key: 'admin-projects',
-  default: () => [] as Project[],
-})
+const { data: projects, refresh, status: fetchStatus } = useFetch<AdminProjectRow[]>(
+  adminProjectsApi.path,
+  {
+    key: 'admin-projects',
+    default: () => [] as AdminProjectRow[],
+  },
+)
 
 const editing = ref<number | 'new' | null>(null)
 const pending = ref(false)
@@ -44,7 +37,7 @@ function startNew() {
   editing.value = 'new'
 }
 
-function startEdit(p: Project) {
+function startEdit(p: AdminProjectRow) {
   Object.assign(form, {
     name: p.name,
     description: p.description ?? '',
@@ -61,15 +54,16 @@ function startEdit(p: Project) {
 }
 
 async function save() {
+  if (editing.value === null) return
   pending.value = true
   // 年份输入框清空后 v-model.number 给的是空串，服务端要的是 null
   const body = { ...form, year: typeof form.year === 'number' ? form.year : null }
   try {
     if (editing.value === 'new') {
-      await $fetch('/api/admin/projects', { method: 'POST', body })
+      await adminProjectsApi.create(body)
       toast.success('已添加')
     } else {
-      await $fetch(`/api/admin/projects/${editing.value}`, { method: 'PUT', body })
+      await adminProjectsApi.update(editing.value, body)
       toast.success('已更新')
     }
     editing.value = null
@@ -83,7 +77,7 @@ async function save() {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/projects/${id}`, { method: 'DELETE' })
+    await adminProjectsApi.remove(id)
     toast.success('已删除')
     if (editing.value === id) editing.value = null
     await refresh()

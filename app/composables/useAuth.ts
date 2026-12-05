@@ -1,4 +1,5 @@
 import type { SessionUser } from '#shared/types/user'
+import { authApi } from '~/api/auth'
 
 /**
  * 会话状态。
@@ -21,9 +22,9 @@ export function useAuth() {
   /** 从服务端重新拉取会话。SSR 阶段把请求的 Cookie 透传给内部接口 */
   async function refresh(): Promise<SessionUser | null> {
     try {
-      const res = await $fetch<{ user: SessionUser | null }>('/api/auth/session', {
-        headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
-      })
+      const res = await authApi.session(
+        import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+      )
       user.value = res.user
     } catch {
       user.value = null
@@ -41,7 +42,7 @@ export function useAuth() {
 
   async function logout(redirectTo = '/') {
     try {
-      await $fetch('/api/auth/logout', { method: 'POST' })
+      await authApi.logout()
     } finally {
       // 接口失败也要清本地状态，否则界面显示已登录但请求全 401
       user.value = null

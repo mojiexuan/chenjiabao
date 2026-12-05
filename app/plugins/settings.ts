@@ -1,4 +1,4 @@
-import type { PublicSiteSettings } from '#shared/utils/settings'
+import { settingsApi } from '~/api/settings'
 
 /**
  * 把站点设置灌进 useState，让组件能同步读。
@@ -14,7 +14,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
 
   if (import.meta.server) {
     try {
-      settings.value = await $fetch<PublicSiteSettings>('/api/settings')
+      settings.value = await settingsApi.get()
     } catch {
       // 数据库连不上时用默认值把页面渲染出来，别整站 500
     }
@@ -24,7 +24,8 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   // 有 SSR 产物说明 payload 里已经带了设置，不用再请求
   if (nuxtApp.payload.serverRendered) return
 
-  $fetch<PublicSiteSettings>('/api/settings')
+  settingsApi
+    .get()
     .then((res) => {
       settings.value = res
     })

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { NAV_ITEMS } from '#shared/constants/site'
+import type { SocialLinkPublic } from '#shared/types/social'
+
+import { socialsApi } from '~/api/socials'
 
 const settings = useSettings()
 const year = new Date().getFullYear()
 
-const { data: socials } = await useFetch('/api/socials', {
+const { data: socials } = await useFetch<SocialLinkPublic[]>(socialsApi.path, {
   key: 'footer-socials',
   default: () => [],
 })

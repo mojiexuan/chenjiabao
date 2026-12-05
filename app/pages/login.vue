@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SessionUser } from '#shared/types/user'
+import { authApi } from '~/api/auth'
 
 definePageMeta({ layout: false })
 
@@ -55,10 +55,7 @@ async function sendCode() {
   pending.value = true
   errorMsg.value = ''
   try {
-    const res = await $fetch<{ message: string }>('/api/auth/send-code', {
-      method: 'POST',
-      body: { email: email.value },
-    })
+    const res = await authApi.sendCode(email.value)
     toast.success(res.message)
     step.value = 'code'
     startCooldown()
@@ -75,14 +72,7 @@ async function verify() {
   pending.value = true
   errorMsg.value = ''
   try {
-    const res = await $fetch<{
-      message: string
-      created: boolean
-      user: SessionUser
-    }>('/api/auth/verify-code', {
-      method: 'POST',
-      body: { email: email.value, code: code.value },
-    })
+    const res = await authApi.verifyCode(email.value, code.value)
     // JWT 由接口响应头写进 HttpOnly Cookie，前端不保存
     // 接口已返回完整用户信息，直接写入状态，省一次 session 往返
     setUser(res.user)

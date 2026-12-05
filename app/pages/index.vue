@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { homeApi, type HomePayload } from '~/api/home'
+
 const settings = useSettings()
 const siteUrl = useSiteUrl()
 
-const { data } = await useFetch('/api/home', { key: 'home' })
+const { data } = await useFetch<HomePayload>(homeApi.path, { key: 'home' })
 
 useSiteSeo({
   title: `${settings.value.siteName} · 个人站点`,

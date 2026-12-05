@@ -1,25 +1,20 @@
 <script setup lang="ts">
+import type { VideoProvider } from '#shared/enums/video'
+import type { AdminVideoRow } from '#shared/types/video'
+
+import { adminVideosApi } from '~/api/admin/videos'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '视频管理 · 管理后台' })
 
-type Video = {
-  id: number
-  title: string
-  slug: string
-  description: string | null
-  provider: 'bilibili' | 'youtube' | 'self'
-  videoUrl: string
-  thumbnail: string | null
-  duration: number | null
-  visible: boolean
-  order: number
-}
-
 const toast = useToast()
-const { data: videos, refresh, status: fetchStatus } = useFetch('/api/admin/videos', {
-  key: 'admin-videos',
-  default: () => [] as Video[],
-})
+const { data: videos, refresh, status: fetchStatus } = useFetch<AdminVideoRow[]>(
+  adminVideosApi.path,
+  {
+    key: 'admin-videos',
+    default: () => [] as AdminVideoRow[],
+  },
+)
 
 const editing = ref<number | 'new' | null>(null)
 const pending = ref(false)
@@ -28,7 +23,7 @@ const blank = () => ({
   title: '',
   slug: '',
   description: '',
-  provider: 'bilibili' as Video['provider'],
+  provider: 'bilibili' as VideoProvider,
   videoUrl: '',
   thumbnail: '',
   duration: null as number | null,
@@ -45,7 +40,7 @@ function startNew() {
   editing.value = 'new'
 }
 
-function startEdit(v: Video) {
+function startEdit(v: AdminVideoRow) {
   Object.assign(form, {
     title: v.title,
     slug: v.slug,
@@ -61,13 +56,14 @@ function startEdit(v: Video) {
 }
 
 async function save() {
+  if (editing.value === null) return
   pending.value = true
   try {
     if (editing.value === 'new') {
-      await $fetch('/api/admin/videos', { method: 'POST', body: { ...form } })
+      await adminVideosApi.create({ ...form })
       toast.success('已添加')
     } else {
-      await $fetch(`/api/admin/videos/${editing.value}`, { method: 'PUT', body: { ...form } })
+      await adminVideosApi.update(editing.value, { ...form })
       toast.success('已更新')
     }
     editing.value = null
@@ -79,21 +75,18 @@ async function save() {
   }
 }
 
-async function toggleVisible(v: Video) {
+async function toggleVisible(v: AdminVideoRow) {
   try {
-    await $fetch(`/api/admin/videos/${v.id}`, {
-      method: 'PUT',
-      body: {
-        title: v.title,
-        slug: v.slug,
-        description: v.description ?? '',
-        provider: v.provider,
-        videoUrl: v.videoUrl,
-        thumbnail: v.thumbnail ?? '',
-        duration: v.duration,
-        visible: !v.visible,
-        order: v.order,
-      },
+    await adminVideosApi.update(v.id, {
+      title: v.title,
+      slug: v.slug,
+      description: v.description ?? '',
+      provider: v.provider,
+      videoUrl: v.videoUrl,
+      thumbnail: v.thumbnail ?? '',
+      duration: v.duration,
+      visible: !v.visible,
+      order: v.order,
     })
     await refresh()
   } catch (err) {
@@ -103,7 +96,7 @@ async function toggleVisible(v: Video) {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/videos/${id}`, { method: 'DELETE' })
+    await adminVideosApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

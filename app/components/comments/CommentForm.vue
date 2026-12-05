@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { commentsApi } from '~/api/comments'
+
 const props = defineProps<{
   postId: number
   parentId?: number
@@ -35,16 +37,13 @@ async function submit() {
       ? {}
       : { authorName: form.authorName, authorEmail: form.authorEmail }
 
-    const res = await $fetch<{ message?: string }>('/api/comments', {
-      method: 'POST',
-      body: {
-        postId: props.postId,
-        parentId: props.parentId ?? null,
-        authorWebsite: form.authorWebsite,
-        content: form.content,
-        nickname: form.nickname,
-        ...identity,
-      },
+    const res = await commentsApi.create({
+      postId: props.postId,
+      parentId: props.parentId ?? null,
+      authorWebsite: form.authorWebsite,
+      content: form.content,
+      nickname: form.nickname,
+      ...identity,
     })
     toast.success(res.message ?? '提交成功')
     Object.assign(form, {

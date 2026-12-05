@@ -1,12 +1,18 @@
 <script setup lang="ts">
+import { taxonomyApi } from '~/api/taxonomy'
+import type { AdminTagRow } from '#shared/types/taxonomy'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '标签管理 · 管理后台' })
 
 const toast = useToast()
-const { data: tags, refresh, status: fetchStatus } = useFetch('/api/admin/tags', {
-  key: 'admin-tags',
-  default: () => [],
-})
+const { data: tags, refresh, status: fetchStatus } = useFetch<AdminTagRow[]>(
+  taxonomyApi.tags.path,
+  {
+    key: 'admin-tags',
+    default: () => [],
+  },
+)
 
 const newName = ref('')
 const editingId = ref<number | null>(null)
@@ -17,7 +23,7 @@ async function create() {
   if (!newName.value.trim()) return
   pending.value = true
   try {
-    await $fetch('/api/admin/tags', { method: 'POST', body: { name: newName.value } })
+    await taxonomyApi.tags.create({ name: newName.value })
     toast.success('已创建')
     newName.value = ''
     await refresh()
@@ -36,10 +42,7 @@ function startRename(id: number, name: string) {
 async function rename() {
   pending.value = true
   try {
-    await $fetch(`/api/admin/tags/${editingId.value}`, {
-      method: 'PUT',
-      body: { name: editName.value },
-    })
+    await taxonomyApi.tags.update(editingId.value as number, { name: editName.value })
     toast.success('已更新')
     editingId.value = null
     await refresh()
@@ -52,7 +55,7 @@ async function rename() {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/tags/${id}`, { method: 'DELETE' })
+    await taxonomyApi.tags.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type TocItem = { id: string; text: string; level: number }
+import type { TocItem } from '#shared/types/toc'
 
 /**
  * 移动端目录。xl 以下侧栏放不下，改成右下角悬浮按钮 + 底部抽屉。

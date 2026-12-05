@@ -1,12 +1,19 @@
 <script setup lang="ts">
+import type { AdminFriendLinkRow } from '#shared/types/link'
+
+import { adminLinksApi } from '~/api/admin/links'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '友链管理 · 管理后台' })
 
 const toast = useToast()
-const { data: links, refresh, status: fetchStatus } = useFetch('/api/admin/links', {
-  key: 'admin-links',
-  default: () => [],
-})
+const { data: links, refresh, status: fetchStatus } = useFetch<AdminFriendLinkRow[]>(
+  adminLinksApi.path,
+  {
+    key: 'admin-links',
+    default: () => [],
+  },
+)
 
 const creating = ref(false)
 const pending = ref(false)
@@ -21,7 +28,7 @@ const otherLinks = computed(() => links.value.filter((l) => l.status !== 'pendin
 async function create() {
   pending.value = true
   try {
-    await $fetch('/api/admin/links', { method: 'POST', body: { ...form } })
+    await adminLinksApi.create({ ...form })
     toast.success('已添加')
     Object.assign(form, { name: '', url: '', avatar: '', description: '', order: 0 })
     creating.value = false
@@ -35,7 +42,7 @@ async function create() {
 
 async function setStatus(id: number, status: 'approved' | 'rejected' | 'pending') {
   try {
-    await $fetch(`/api/admin/links/${id}`, { method: 'PATCH', body: { status } })
+    await adminLinksApi.setStatus(id, status)
     await refresh()
   } catch (err) {
     toast.error(extractError(err, '操作失败'))
@@ -44,7 +51,7 @@ async function setStatus(id: number, status: 'approved' | 'rejected' | 'pending'
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/links/${id}`, { method: 'DELETE' })
+    await adminLinksApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

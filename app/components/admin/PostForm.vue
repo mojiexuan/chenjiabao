@@ -1,28 +1,12 @@
 <script setup lang="ts">
+import { postsApi } from '~/api/posts'
+import type { AdminPostDetail } from '#shared/types/post'
 import type { Cover } from './CoverManager.vue'
 
 type Category = { id: number; name: string }
-type PostData = {
-  id: number
-  title: string
-  slug: string
-  excerpt: string | null
-  content: string
-  coverImage: string | null
-  status: 'draft' | 'published'
-  featured: boolean
-  categoryId: number | null
-  publishedAt: string | null
-  seoTitle: string | null
-  seoDescription: string | null
-  ogImage: string | null
-  updatedAt: string
-  tags: { id: number; name: string }[]
-  extraCovers?: Cover[]
-}
 
 const props = defineProps<{
-  post?: PostData
+  post?: AdminPostDetail
   categories: Category[]
 }>()
 
@@ -73,13 +57,10 @@ async function save() {
   pending.value = true
   try {
     if (props.post) {
-      await $fetch(`/api/admin/posts/${props.post.id}`, { method: 'PUT', body: payload() })
+      await postsApi.admin.update(props.post.id, payload())
       toast.success('已保存')
     } else {
-      const res = await $fetch<{ id: number }>('/api/admin/posts', {
-        method: 'POST',
-        body: payload(),
-      })
+      const res = await postsApi.admin.create(payload())
       editorRef.value?.clearDraft()
       toast.success('已创建')
       await navigateTo(`/admin/posts/${res.id}`)
@@ -95,7 +76,7 @@ async function remove() {
   if (!props.post) return
   deleting.value = true
   try {
-    await $fetch(`/api/admin/posts/${props.post.id}`, { method: 'DELETE' })
+    await postsApi.admin.remove(props.post.id)
     toast.success('已删除')
     await navigateTo('/admin/posts')
   } catch (err) {
@@ -104,7 +85,7 @@ async function remove() {
   }
 }
 
-function toLocalInput(value: string | null | undefined): string {
+function toLocalInput(value: string | Date | null | undefined): string {
   if (!value) return ''
   // datetime-local 要的就是本地时间的 yyyy-MM-ddTHH:mm
   return formatDate(value, 'yyyy-MM-ddTHH:mm')

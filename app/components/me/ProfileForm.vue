@@ -1,11 +1,8 @@
 <script setup lang="ts">
+import type { AccountProfile } from '#shared/types/account'
+
 defineProps<{
-  profile: {
-    email: string
-    role: string
-    createdAt: string
-    lastLoginAt: string | null
-  } | null
+  profile: AccountProfile | null
   isAdmin: boolean
   pending: boolean
   dirty: boolean

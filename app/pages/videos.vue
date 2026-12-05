@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import type { VideoItem } from '#shared/types/video'
+
+import { videosApi } from '~/api/videos'
+
 const settings = useSettings()
-const { data: videos } = await useFetch('/api/videos', { key: 'videos', default: () => [] })
+const { data: videos } = await useFetch<VideoItem[]>(videosApi.path, {
+  key: 'videos',
+  default: () => [],
+})
 
 useSiteSeo({
   title: '视频',

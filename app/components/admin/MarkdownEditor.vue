@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { previewApi } from '~/api/admin/preview'
+
 /**
  * Markdown 编辑器：工具栏 + CodeMirror + 实时预览。
  *
@@ -66,10 +68,7 @@ const renderPreview = useDebounceFn(async () => {
   if (!showPreview.value) return
   rendering.value = true
   try {
-    const { html } = await $fetch<{ html: string }>('/api/admin/preview', {
-      method: 'POST',
-      body: { content: props.modelValue },
-    })
+    const { html } = await previewApi.render(props.modelValue)
     previewHtml.value = html
   } catch {
     previewHtml.value = '<p style="color: var(--danger)">预览渲染失败</p>'

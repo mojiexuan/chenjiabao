@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { socialsApi } from '~/api/socials'
+import type { SocialLinkPublic } from '#shared/types/social'
+
 const settings = useSettings()
 const siteUrl = useSiteUrl()
 // 作者名没单独配就用站点名
 const authorName = computed(() => settings.value.authorName || settings.value.siteName)
 
-const { data: socials } = await useFetch('/api/socials', {
+const { data: socials } = await useFetch<SocialLinkPublic[]>(socialsApi.path, {
   key: 'about-socials',
   default: () => [],
 })

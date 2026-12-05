@@ -12,6 +12,7 @@
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
     "check:components": "node scripts/check-components.mjs",
+    "check:structure": "node scripts/check-structure.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

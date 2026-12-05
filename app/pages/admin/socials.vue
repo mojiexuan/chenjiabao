@@ -1,22 +1,19 @@
 <script setup lang="ts">
+import type { AdminSocialLinkRow } from '#shared/types/social'
+
+import { adminSocialsApi } from '~/api/admin/socials'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '社交账号 · 管理后台' })
 
-type Social = {
-  id: number
-  platform: string
-  label: string
-  url: string
-  icon: string
-  visible: boolean
-  order: number
-}
-
 const toast = useToast()
-const { data: socials, refresh, status: fetchStatus } = useFetch('/api/admin/socials', {
-  key: 'admin-socials',
-  default: () => [] as Social[],
-})
+const { data: socials, refresh, status: fetchStatus } = useFetch<AdminSocialLinkRow[]>(
+  adminSocialsApi.path,
+  {
+    key: 'admin-socials',
+    default: () => [] as AdminSocialLinkRow[],
+  },
+)
 
 const editing = ref<number | 'new' | null>(null)
 const pending = ref(false)
@@ -57,7 +54,7 @@ function startNew() {
   editing.value = 'new'
 }
 
-function startEdit(s: Social) {
+function startEdit(s: AdminSocialLinkRow) {
   Object.assign(form, {
     platform: s.platform,
     label: s.label,
@@ -70,13 +67,14 @@ function startEdit(s: Social) {
 }
 
 async function save() {
+  if (editing.value === null) return
   pending.value = true
   try {
     if (editing.value === 'new') {
-      await $fetch('/api/admin/socials', { method: 'POST', body: { ...form } })
+      await adminSocialsApi.create({ ...form })
       toast.success('已添加')
     } else {
-      await $fetch(`/api/admin/socials/${editing.value}`, { method: 'PUT', body: { ...form } })
+      await adminSocialsApi.update(editing.value, { ...form })
       toast.success('已更新')
     }
     editing.value = null
@@ -90,7 +88,7 @@ async function save() {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/socials/${id}`, { method: 'DELETE' })
+    await adminSocialsApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { adminAlbumsApi, type AdminAlbumDetail } from '~/api/admin/albums'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 
 const route = useRoute()
@@ -7,9 +9,10 @@ const { upload } = useUpload()
 
 const id = computed(() => route.params.id as string)
 
-const { data: album, refresh } = await useFetch(() => `/api/admin/albums/${id.value}`, {
-  key: () => `admin-album:${id.value}`,
-})
+const { data: album, refresh } = await useFetch<AdminAlbumDetail>(
+  () => adminAlbumsApi.detailPath(id.value),
+  { key: () => `admin-album:${id.value}` },
+)
 
 if (!album.value) {
   throw createError({ statusCode: 404, statusMessage: '相册不存在', fatal: true })
@@ -37,7 +40,7 @@ const inputCls =
 async function saveMeta() {
   savingMeta.value = true
   try {
-    await $fetch(`/api/admin/albums/${id.value}`, { method: 'PUT', body: { ...meta } })
+    await adminAlbumsApi.update(id.value, { ...meta })
     toast.success('已保存')
     await refresh()
   } catch (err) {
@@ -66,10 +69,7 @@ async function addPhotos(files: FileList | null) {
     }
 
     if (uploaded.length) {
-      await $fetch(`/api/admin/albums/${id.value}/photos`, {
-        method: 'POST',
-        body: { items: uploaded },
-      })
+      await adminAlbumsApi.addPhotos(id.value, uploaded)
       toast.success(`已添加 ${uploaded.length} 张照片`)
       await refresh()
     }
@@ -83,7 +83,7 @@ async function addPhotos(files: FileList | null) {
 
 async function removePhoto(photoId: number) {
   try {
-    await $fetch(`/api/admin/photos/${photoId}`, { method: 'DELETE' })
+    await adminAlbumsApi.removePhoto(photoId)
     await refresh()
   } catch (err) {
     toast.error(extractError(err, '删除失败'))
@@ -92,10 +92,7 @@ async function removePhoto(photoId: number) {
 
 async function saveCaption(photoId: number, caption: string, location: string) {
   try {
-    await $fetch(`/api/admin/photos/${photoId}`, {
-      method: 'PATCH',
-      body: { caption, location },
-    })
+    await adminAlbumsApi.updatePhoto(photoId, { caption, location })
     toast.success('已保存')
   } catch (err) {
     toast.error(extractError(err, '保存失败'))

@@ -1,27 +1,16 @@
 <script setup lang="ts">
-type MyComment = {
-  id: number
-  content: string
-  status: 'pending' | 'approved' | 'spam'
-  createdAt: string
-  postSlug: string
-  postTitle: string
-  postStatus: 'draft' | 'published'
-}
+import type { UserCommentPage, UserCommentRow } from '#shared/types/comment'
+
+import { meApi } from '~/api/me'
 
 const page = ref(1)
 
-const { data, status } = await useFetch<{
-  items: MyComment[]
-  page: number
-  totalPages: number
-  total: number
-}>('/api/me/comments', {
+const { data, status } = await useFetch<UserCommentPage>(meApi.commentsPath, {
   key: 'me-comments',
   query: { page },
 })
 
-const STATUS_STYLE: Record<MyComment['status'], { label: string; cls: string }> = {
+const STATUS_STYLE: Record<UserCommentRow['status'], { label: string; cls: string }> = {
   approved: { label: '已显示', cls: 'status-ok' },
   pending: { label: '待审核', cls: 'status-wait' },
   spam: { label: '未通过', cls: 'status-bad' },

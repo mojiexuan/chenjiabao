@@ -15,6 +15,7 @@ Nuxt 4 个人博客。
 ## 校验命令
 
 - `pnpm lint`
-- `pnpm typecheck`
 - `pnpm check:components`
+- `pnpm check:structure`
+- `pnpm typecheck`
 - `pnpm build`

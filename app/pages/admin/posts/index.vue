@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { postsApi } from '~/api/posts'
+import type { AdminPostRow } from '#shared/types/post'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '文章管理 · 管理后台' })
 
@@ -15,7 +18,10 @@ const search = ref(typeof route.query.search === 'string' ? route.query.search :
 const page = ref(Number(route.query.page) || 1)
 
 // 不 await：后台是 ssr:false，await 会让整页白屏等接口，改成骨架屏先出结构
-const { data, refresh, status: fetchStatus, error } = useFetch('/api/admin/posts', {
+const { data, refresh, status: fetchStatus, error } = useFetch<{
+  items: AdminPostRow[]
+  total: number
+}>(postsApi.admin.path, {
   query: { status, search, page, limit: LIMIT },
   key: 'admin-posts',
 })
@@ -78,10 +84,7 @@ function toggle(id: number) {
 async function batch(action: 'delete' | 'publish' | 'draft' | 'feature' | 'unfeature') {
   if (!selected.value.length) return
   try {
-    const { affected } = await $fetch('/api/admin/bulk/posts', {
-      method: 'POST',
-      body: { ids: selected.value, action },
-    })
+    const { affected } = await postsApi.admin.bulk(selected.value, action)
     toast.success(`已处理 ${affected} 篇`)
     selected.value = []
     await refresh()
@@ -94,7 +97,7 @@ async function batch(action: 'delete' | 'publish' | 'draft' | 'feature' | 'unfea
 
 async function toggleField(id: number, field: 'status' | 'featured') {
   try {
-    await $fetch(`/api/admin/posts/${id}/toggle`, { method: 'POST', body: { field } })
+    await postsApi.admin.toggle(id, field)
     await refresh()
   } catch (err) {
     toast.error(extractError(err, '操作失败'))
@@ -103,7 +106,7 @@ async function toggleField(id: number, field: 'status' | 'featured') {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/posts/${id}`, { method: 'DELETE' })
+    await postsApi.admin.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

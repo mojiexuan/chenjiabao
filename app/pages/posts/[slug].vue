@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { postsApi, type PostDetailResponse } from '~/api/posts'
+
 const route = useRoute()
 const settings = useSettings()
 const siteUrl = useSiteUrl()
 const authorName = computed(() => settings.value.authorName || settings.value.siteName)
 const slug = computed(() => route.params.slug as string)
 
-const { data, refresh } = await useFetch(() => `/api/posts/${slug.value}`, {
-  key: () => `post:${slug.value}`,
-})
+const { data, refresh } = await useFetch<PostDetailResponse>(
+  () => postsApi.detailPath(slug.value),
+  { key: () => `post:${slug.value}` },
+)
 
 if (!data.value) {
   throw createError({ statusCode: 404, statusMessage: '文章不存在', fatal: true })

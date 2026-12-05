@@ -171,31 +171,42 @@ client_max_body_size 50m;
 ## 常用命令
 
 ```bash
-pnpm dev          # 开发
-pnpm build        # 构建
-pnpm lint         # 代码规范检查
-pnpm typecheck    # 类型检查
-pnpm db:generate  # 改了 schema 后生成迁移
-pnpm db:studio    # 可视化查库
+pnpm dev             # 开发
+pnpm build           # 构建
+pnpm lint            # 代码规范检查
+pnpm check:structure # 模块边界、文件行数、接口路径检查
+pnpm typecheck       # 类型检查
+pnpm db:generate     # 改了 schema 后生成迁移
+pnpm db:studio       # 可视化查库
 ```
 
 ## 目录结构
 
 ```
-app/           前台 + 后台页面、组件、composables
-  components/  motion 动效原语、shared 通用、admin 后台、me 个人中心
-  pages/       文件路由
+app/
+  api/          前端唯一的数据访问层，一个业务域一个文件
+  components/   展示组件（按业务域分目录）
+  pages/        文件路由，只做页面编排
+  composables/  跨组件状态与副作用
 server/
-  api/         接口，admin/ 下经 requireAdmin，me/ 下经 requireUser
-  assets/      字体等随构建内联的资源
-  db/          schema、迁移、种子
-  routes/      rss.xml、sitemap.xml、robots.txt、feed.json、og/ 分享图
-  utils/       查询、Markdown 管线、存储、限流、设置、OG 渲染
-shared/utils/  前后端共用的格式化、解析、设置模型
+  modules/      业务模块：repository / service / vo，按域拆分
+  api/          薄 adapter，鉴权后转给模块
+  assets/       字体等随构建内联的资源
+  db/schema/    一张表一个文件
+  routes/       rss.xml、sitemap.xml、robots.txt、feed.json、og/ 分享图
+  utils/        跨域基础设施：env、redis、mail、oss、限流、auth/session、settings
+shared/
+  constants/    常量与默认值
+  enums/        封闭集合
+  types/        实体/输出契约
+  schemas/      zod 输入校验
+  utils/        纯函数
 ```
+
+更细的依赖方向、模块分层与文件上限见 [docs/architecture.md](docs/architecture.md)。
 
 ## 设计令牌
 
-色板和字体都收在 `app/assets/css/main.css` 的 `@theme` 里，改一处全站生效。暗色模式在 `.dark` 下覆盖同名变量，首屏由 `nuxt.config.ts` 里的内联脚本同步应用，不会闪白屏。
+色板和字体收在 `app/assets/css/tokens.css` 的 `@theme` 里（`main.css` 只负责按顺序 import 各层），改一处全站生效。暗色模式在 `.dark` 下覆盖同名变量，首屏由 `nuxt.config.ts` 里的内联脚本同步应用，不会闪白屏。
 
 所有动画都过 `prefers-reduced-motion` 检测，关了动效偏好只保留透明度渐变。

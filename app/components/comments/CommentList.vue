@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { commentsApi } from '~/api/comments'
+
 import { buildCommentTree, type CommentFlat } from './types'
 
 /**
  * 评论区。顶层评论分页，滚到底自动加载下一页。
  *
- * 首屏第一页随文章接口一起下发（省一次往返），后续页走
- * /api/posts/[slug]/comments。
+ * 首屏第一页随文章接口一起下发（省一次往返），后续页走文章评论分页接口。
  */
 const props = defineProps<{
   postId: number
@@ -48,10 +49,10 @@ async function loadMore() {
   if (loading.value || !hasMore.value) return
   loading.value = true
   try {
-    const res = await $fetch<{ items: CommentFlat[] }>(
-      `/api/posts/${encodeURIComponent(props.slug)}/comments`,
-      { query: { page: page.value + 1, limit: props.perPage } },
-    )
+    const res = await commentsApi.postComments(props.slug, {
+      page: page.value + 1,
+      limit: props.perPage,
+    })
     // 按 id 去重 —— 加载期间有人发了新评论会导致分页错位重复
     const seen = new Set(items.value.map((c) => c.id))
     items.value = [...items.value, ...res.items.filter((c) => !seen.has(c.id))]

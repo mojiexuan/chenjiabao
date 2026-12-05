@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import type { FriendLinkPublic } from '#shared/types/link'
+
+import { linksApi } from '~/api/links'
+
 const settings = useSettings()
-const { data: links } = await useFetch('/api/links', { key: 'links', default: () => [] })
+const { data: links } = await useFetch<FriendLinkPublic[]>(linksApi.path, {
+  key: 'links',
+  default: () => [],
+})
 
 useSiteSeo({
   title: '友链',

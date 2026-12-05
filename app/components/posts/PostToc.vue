@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type TocItem = { id: string; text: string; level: number }
+import type { TocItem } from '#shared/types/toc'
 
 const props = withDefaults(
   defineProps<{

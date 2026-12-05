@@ -1,0 +1,61 @@
+/*
+ * 设计规范见 docs/design-system.md —— 改令牌前先读它。
+ * 这里只放「原子值」，语义变量（--bg / --fg / --accent …）在下方 @layer base 里按明暗主题映射。
+ */
+@theme {
+  /* ---------- 色板：宣纸 + 墨 + 朱砂 ---------- */
+  --color-paper: #f7f5ef;
+  --color-paper-2: #efebe2;
+  --color-manilla: #e6dcc6;
+  /* 朱砂两档：clay 只给大面积装饰（圆相、印章底），文字和按钮一律走 cinnabar（AA 达标） */
+  --color-clay: #d97757;
+  --color-cinnabar: #b4532f;
+  --color-cinnabar-deep: #9c4526;
+  --color-kraft: #d4a27f;
+  --color-slate-ink: #141413;
+  --color-ink-2: #55524c;
+  --color-ink-3: #736f67;
+  --color-hairline: #e2ddd1;
+
+  /* ---------- 字体 ---------- */
+  /* 拉丁字形先走 Newsreader，中文落到思源宋体 —— 两者在同一行混排时字重接近 */
+  --font-serif: 'Newsreader', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
+  --font-sans:
+    'Inter Tight', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+
+  /* ---------- 缓动 ---------- */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+
+  /*
+   * 吸顶页头的高度。SiteHeader 用它定高，
+   * 页头上下文条（useHeaderContextOn）和目录滚动定位（PostToc）都要按它算偏移 ——
+   * 之前这个 64 在三处各写一遍，改页头高度就会漏掉其中一处。
+   */
+  --header-h: 4rem;
+
+  /*
+   * 圆角只有三档：媒体（图片/封面）、面板（表单/卡片容器）、胶囊（按钮/标签）。
+   * 不要在组件里写 rounded-xl/2xl 之类的散值。
+   */
+  --radius-media: 0.75rem;
+  --radius-panel: 1rem;
+}
+
+/*
+ * 个性层。色板和字体不动，个性来自版式：更大的字号跨度、编号系统、
+ * 手写体点缀、装饰几何。这些是「加强」而不是「替换」上面的令牌。
+ */
+@theme {
+  /*
+   * 展示字号。梯级刻意很陡：hero → 页面标题 → 章节标题，相邻两级至少差 1.6 倍，
+   * 层级靠字号对比建立，而不是靠颜色和粗细。
+   */
+  --text-hero: clamp(2.6rem, 7.4vw, 7.25rem);
+  --text-display: clamp(2.5rem, 6vw, 5rem);
+  --text-display-sm: clamp(1.875rem, 3.6vw, 3rem);
+
+  /* 署名、批注用毛笔字，只下载用到的那几个字的切片 */
+  --font-hand: 'Ma Shan Zheng', 'Kaiti SC', 'KaiTi', cursive;
+}

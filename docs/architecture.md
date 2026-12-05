@@ -46,7 +46,7 @@ server/
     <domain>.constants.ts   # 仅该域使用的常量
   api/**                    # 薄 adapter，默认 export controller
   db/schema/<table>.ts      # 一张表一个文件，index.ts 汇总
-  utils/                    # 真正的平台能力：env/redis/mail/oss/rate-limit...
+  utils/                    # 跨域基础设施：env/redis/mail/oss/rate-limit/auth/session/settings
   plugins/ middleware/ routes/
 
 app/

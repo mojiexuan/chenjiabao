@@ -1,5 +1,7 @@
 import { ADMIN_NAV_FLAT, findAdminNavItem } from '#shared/utils/admin-nav'
 
+import { adminDashboardApi, type DashboardData } from '~/api/admin/dashboard'
+
 export type Crumb = { label: string; to?: string }
 
 /** 当前页面自定义的面包屑尾节点（如文章标题），由页面通过 setPageCrumb 提供 */
@@ -20,13 +22,16 @@ export function useAdminShell() {
   const route = useRoute()
 
   /** 待处理数量。共享同一个 key，侧栏和仪表盘不会各请求一次 */
-  const { data: stats, refresh: refreshStats } = useFetch('/api/admin/dashboard', {
-    key: 'admin-dashboard',
-    // 后台是 ssr:false，server:false 免得多一次无意义的服务端请求
-    server: false,
-    // 切页面时不重复拉，由 refreshStats 显式刷新
-    dedupe: 'defer',
-  })
+  const { data: stats, refresh: refreshStats } = useFetch<DashboardData>(
+    adminDashboardApi.path,
+    {
+      key: 'admin-dashboard',
+      // 后台是 ssr:false，server:false 免得多一次无意义的服务端请求
+      server: false,
+      // 切页面时不重复拉，由 refreshStats 显式刷新
+      dedupe: 'defer',
+    },
+  )
 
   function badgeCount(key?: 'comments' | 'links'): number {
     if (!key) return 0

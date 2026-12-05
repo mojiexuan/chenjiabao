@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { NAV_ITEMS } from '#shared/constants/site'
 
-type Item = {
-  id: string
-  group: string
-  label: string
-  sub?: string
-  icon: string
-  run: () => void | Promise<void>
-}
+import { useCommandSearch } from '~/composables/useCommandSearch'
+
+import type { CommandItem } from './command-palette.types'
 
 const { open, hide } = useCommandPalette()
 const { loggedIn, isAdmin } = useAuth()
@@ -19,36 +14,9 @@ const route = useRoute()
 const q = ref('')
 const active = ref(0)
 const inputEl = ref<HTMLInputElement | null>(null)
-const listEl = ref<HTMLElement | null>(null)
+const listRef = ref<{ scrollTo: (index: number) => void } | null>(null)
 
-type SearchResult = {
-  posts: { slug: string; title: string; excerpt: string | null }[]
-  videos: { slug: string; title: string }[]
-  albums: { slug: string; title: string }[]
-}
-const results = ref<SearchResult>({ posts: [], videos: [], albums: [] })
-const searching = ref(false)
-
-// 每次按键都打接口太吵，等手停下来再发
-const runSearch = useDebounceFn(async (term: string) => {
-  if (!term.trim()) {
-    results.value = { posts: [], videos: [], albums: [] }
-    searching.value = false
-    return
-  }
-  try {
-    results.value = await $fetch<SearchResult>('/api/search', { query: { q: term } })
-  } catch {
-    results.value = { posts: [], videos: [], albums: [] }
-  } finally {
-    searching.value = false
-  }
-}, 220)
-
-watch(q, (term) => {
-  searching.value = Boolean(term.trim())
-  runSearch(term)
-})
+const { results, searching } = useCommandSearch(q)
 
 /** router.push 的返回值带 NavigationFailure，这里吞掉只暴露 void */
 async function go(to: string): Promise<void> {
@@ -57,8 +25,8 @@ async function go(to: string): Promise<void> {
 }
 
 /** 静态导航项。有输入时按标签做本地模糊过滤，没输入时全列出来。 */
-const navItems = computed<Item[]>(() => {
-  const base: Item[] = NAV_ITEMS.map((n) => ({
+const navItems = computed<CommandItem[]>(() => {
+  const base: CommandItem[] = NAV_ITEMS.map((n) => ({
     id: `nav:${n.to}`,
     group: '前往',
     label: n.label,
@@ -77,8 +45,8 @@ const navItems = computed<Item[]>(() => {
   return term ? base.filter((i) => i.label.toLowerCase().includes(term)) : base
 })
 
-const actionItems = computed<Item[]>(() => {
-  const list: Item[] = [
+const actionItems = computed<CommandItem[]>(() => {
+  const list: CommandItem[] = [
     {
       id: 'act:theme',
       group: '操作',
@@ -137,7 +105,7 @@ const actionItems = computed<Item[]>(() => {
  * 后台页面也进搜索。只对超管可见 —— 普通用户搜到了也进不去，
  * 列出来只是暴露站点结构。导航树来自 shared/utils/admin-nav。
  */
-const adminItems = computed<Item[]>(() => {
+const adminItems = computed<CommandItem[]>(() => {
   if (!isAdmin.value) return []
 
   const term = q.value.trim().toLowerCase()
@@ -157,7 +125,7 @@ const adminItems = computed<Item[]>(() => {
     }))
 })
 
-const contentItems = computed<Item[]>(() => [
+const contentItems = computed<CommandItem[]>(() => [
   ...results.value.posts.map((p) => ({
     id: `post:${p.slug}`,
     group: '文章',
@@ -183,7 +151,7 @@ const contentItems = computed<Item[]>(() => [
 ])
 
 // 内容排在前面：有输入时用户大概率是在找内容而不是找导航
-const items = computed<Item[]>(() => [
+const items = computed<CommandItem[]>(() => [
   ...contentItems.value,
   ...navItems.value,
   ...adminItems.value,
@@ -192,7 +160,7 @@ const items = computed<Item[]>(() => [
 
 /** 渲染用：把扁平列表按 group 切成段，同时保留全局下标供高亮比对 */
 const sections = computed(() => {
-  const out: { group: string; items: { item: Item; index: number }[] }[] = []
+  const out: { group: string; items: { item: CommandItem; index: number }[] }[] = []
   items.value.forEach((item, index) => {
     const last = out.at(-1)
     if (last?.group === item.group) last.items.push({ item, index })
@@ -215,11 +183,7 @@ function move(delta: number) {
 }
 
 function scrollActiveIntoView() {
-  nextTick(() => {
-    listEl.value
-      ?.querySelector<HTMLElement>(`[data-index="${active.value}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
-  })
+  listRef.value?.scrollTo(active.value)
 }
 
 async function runActive() {
@@ -313,62 +277,15 @@ onBeforeUnmount(() => {
               </kbd>
             </div>
 
-            <div
-              v-if="!items.length"
-              class="px-4 py-14 text-center text-sm text-muted"
-            >
-              {{ searching ? '搜索中…' : `没有匹配「${q}」的结果` }}
-            </div>
-
-            <div v-else id="cmdk-list" ref="listEl" role="listbox" class="max-h-[52vh] overflow-y-auto p-2">
-              <div v-for="section in sections" :key="section.group">
-                <p class="eyebrow px-3 pb-1.5 pt-3">
-                  {{ section.group }}
-                </p>
-                <button
-                  v-for="{ item, index } in section.items"
-                  :id="`cmdk-item-${index}`"
-                  :key="item.id"
-                  type="button"
-                  role="option"
-                  :aria-selected="active === index"
-                  :data-index="index"
-                  :class="[
-                    'flex w-full items-center gap-3 rounded-[var(--radius-media)] px-3 py-2.5 text-left transition-colors',
-                    active === index ? 'bg-subtle text-body' : 'text-muted hover:bg-subtle/60',
-                  ]"
-                  @click="item.run()"
-                  @mouseenter="active = index"
-                >
-                  <Icon :name="item.icon" class="size-4 shrink-0 text-faint" />
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm">{{ item.label }}</span>
-                    <span v-if="item.sub" class="mt-0.5 block truncate text-xs text-faint">
-                      {{ item.sub }}
-                    </span>
-                  </span>
-                  <Icon
-                    v-if="active === index"
-                    name="lucide:corner-down-left"
-                    class="size-3.5 shrink-0 text-faint"
-                  />
-                </button>
-              </div>
-            </div>
-
-            <div
-              class="flex items-center gap-5 border-t border-hairline px-5 py-3 font-mono text-xs text-faint"
-            >
-              <span class="flex items-center gap-1">
-                <Icon name="lucide:arrow-up" class="size-3" />
-                <Icon name="lucide:arrow-down" class="size-3" />
-                选择
-              </span>
-              <span class="flex items-center gap-1">
-                <Icon name="lucide:corner-down-left" class="size-3" />
-                打开
-              </span>
-            </div>
+            <SharedCommandPaletteList
+              ref="listRef"
+              :sections="sections"
+              :active="active"
+              :searching="searching"
+              :term="q"
+              @update:active="active = $event"
+              @run="(item) => item.run()"
+            />
           </div>
         </div>
       </Transition>

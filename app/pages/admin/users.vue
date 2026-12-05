@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { adminUsersApi, type AdminUserList } from '~/api/admin/users'
+
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '用户管理 · 管理后台' })
 
@@ -11,7 +13,7 @@ const LIMIT = 20
 const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const page = ref(Number(route.query.page) || 1)
 
-const { data, refresh, status, error } = useFetch('/api/admin/users', {
+const { data, refresh, status, error } = useFetch<AdminUserList>(adminUsersApi.path, {
   query: { search, page, limit: LIMIT },
   key: 'admin-users',
 })
@@ -52,7 +54,7 @@ async function saveName(id: number) {
   const name = editName.value.trim()
   if (!name) return
   try {
-    await $fetch(`/api/admin/users/${id}`, { method: 'PATCH', body: { name } })
+    await adminUsersApi.rename(id, name)
     toast.success('已保存')
     editingId.value = null
     await refresh()
@@ -63,7 +65,7 @@ async function saveName(id: number) {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/users/${id}`, { method: 'DELETE' })
+    await adminUsersApi.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

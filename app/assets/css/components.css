@@ -1,0 +1,85 @@
+/* CodeMirror 融进设计令牌 */
+.cm-editor {
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  height: 100%;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-content {
+  line-height: 1.8;
+  caret-color: var(--accent);
+}
+.cm-editor .cm-cursor {
+  border-left-color: var(--accent);
+  border-left-width: 2px;
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background: color-mix(in oklab, var(--accent) 22%, transparent) !important;
+}
+
+/* 行号栏。写长文时定位段落靠它，别再 display:none 掉 */
+.cm-editor .cm-gutters {
+  background: transparent;
+  border-right: none;
+  color: var(--fg-3);
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding: 0 0.5rem 0 0.75rem;
+  font-size: 0.75rem;
+}
+.cm-editor .cm-activeLineGutter {
+  background: transparent;
+  color: var(--accent);
+}
+/* 当前行轻微提亮，长文里不容易看错行 */
+.cm-editor .cm-activeLine {
+  background: color-mix(in oklab, var(--accent) 5%, transparent);
+}
+.cm-editor .cm-placeholder {
+  color: var(--fg-3);
+}
+
+/*
+ * SplitText 拆出的行。字符入场时从下方滑入，需要遮住越界部分，
+ * 但直接 overflow:hidden 会切掉中文的下沉笔画（「墨」「河」的下半部）。
+ * 用 padding-bottom 把可视区往下扩，再用等量负 margin 抵消它对布局的影响。
+ */
+.split-line {
+  overflow: hidden;
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+}
+
+/* 命令面板入场：轻微上浮 + 缩放，克制为主 */
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 用户关闭动效时，只保留最基本的过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .gsap-reveal,
+  .gsap-split {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+  }
+}

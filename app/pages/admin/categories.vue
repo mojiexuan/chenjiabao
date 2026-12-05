@@ -1,23 +1,15 @@
 <script setup lang="ts">
 import { DEFAULT_CATEGORY_COLOR } from '#shared/constants/site'
+import { taxonomyApi } from '~/api/taxonomy'
+import type { AdminCategoryRow } from '#shared/types/taxonomy'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: '分类管理 · 管理后台' })
 
-type Category = {
-  id: number
-  slug: string
-  name: string
-  description: string | null
-  color: string
-  order: number
-  postCount: number
-}
-
 const toast = useToast()
-const { data: categories, refresh } = useFetch('/api/admin/categories', {
+const { data: categories, refresh } = useFetch<AdminCategoryRow[]>(taxonomyApi.categories.path, {
   key: 'admin-categories',
-  default: () => [] as Category[],
+  default: () => [],
 })
 
 const editing = ref<number | 'new' | null>(null)
@@ -37,7 +29,7 @@ function startNew() {
   editing.value = 'new'
 }
 
-function startEdit(c: Category) {
+function startEdit(c: AdminCategoryRow) {
   Object.assign(form, {
     name: c.name,
     slug: c.slug,
@@ -55,13 +47,10 @@ async function save() {
   pending.value = true
   try {
     if (editing.value === 'new') {
-      await $fetch('/api/admin/categories', { method: 'POST', body: { ...form } })
+      await taxonomyApi.categories.create({ ...form })
       toast.success('已创建')
     } else {
-      await $fetch(`/api/admin/categories/${editing.value}`, {
-        method: 'PUT',
-        body: { ...form },
-      })
+      await taxonomyApi.categories.update(editing.value as number, { ...form })
       toast.success('已更新')
     }
     editing.value = null
@@ -75,7 +64,7 @@ async function save() {
 
 async function remove(id: number) {
   try {
-    await $fetch(`/api/admin/categories/${id}`, { method: 'DELETE' })
+    await taxonomyApi.categories.remove(id)
     toast.success('已删除')
     await refresh()
   } catch (err) {

@@ -1,4 +1,4 @@
-type UploadResult = { url: string; key: string; width?: number; height?: number }
+import { adminMediaApi, type UploadResult } from '~/api/admin/media'
 
 /**
  * 文件 POST 到 /api/admin/upload，服务端转发到 OSS。
@@ -21,10 +21,7 @@ export function useUpload() {
         }
       }
 
-      return await $fetch<UploadResult>('/api/admin/upload', {
-        method: 'POST',
-        body: form,
-      })
+      return await adminMediaApi.upload(form)
     } finally {
       uploading.value = false
     }
