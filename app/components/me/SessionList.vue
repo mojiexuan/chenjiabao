@@ -45,7 +45,7 @@ async function revoke(id: number) {
       </div>
       <button
         type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-3.5 text-xs text-muted transition-colors hover:border-[var(--fg)] hover:text-body"
+        class="capsule capsule--xs border border-[var(--line-strong)] text-xs text-muted transition-colors hover:border-[var(--fg)] hover:text-body"
         @click="refresh()"
       >
         <Icon name="lucide:refresh-cw" :class="['size-3.5', status === 'pending' && 'animate-spin']" />
@@ -87,7 +87,7 @@ async function revoke(id: number) {
           v-if="!s.current"
           type="button"
           :disabled="revoking === s.id"
-          class="h-8 shrink-0 rounded-full border border-[var(--line-strong)] px-3.5 text-xs text-muted transition-colors hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
+          class="capsule capsule--xs border border-[var(--line-strong)] text-xs text-muted transition-colors hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
           @click="revoke(s.id)"
         >
           {{ revoking === s.id ? '处理中…' : '下线' }}

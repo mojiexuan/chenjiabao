@@ -57,7 +57,7 @@ const items = computed(() => [
         :to="it.to"
         :aria-current="it.active ? 'page' : undefined"
         :class="[
-          'inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm transition-colors duration-300',
+          'capsule capsule--sm text-sm transition-colors duration-300',
           it.active
             ? 'bg-[var(--fg)] text-[var(--bg)]'
             : 'text-muted hover:bg-subtle hover:text-body',

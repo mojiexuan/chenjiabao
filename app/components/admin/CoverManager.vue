@@ -176,7 +176,7 @@ function makePrimary(i: number) {
       <button
         type="button"
         :disabled="!pasted.trim()"
-        class="h-8 shrink-0 rounded-full border border-[var(--line-strong)] px-3.5 text-xs text-muted transition-colors hover:border-[var(--fg)] hover:text-body disabled:opacity-40"
+        class="capsule capsule--xs shrink-0 border border-[var(--line-strong)] text-xs text-muted transition-colors hover:border-[var(--fg)] hover:text-body disabled:opacity-40"
         @click="addByUrl"
       >
         添加

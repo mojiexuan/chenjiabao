@@ -56,8 +56,8 @@ function onNavigate() {
               :title="showLabel ? undefined : item.label"
               :aria-current="isActive(item.to) ? 'page' : undefined"
               :class="[
-                'group relative flex items-center rounded-full text-sm transition-colors duration-300',
-                showLabel ? 'gap-2.5 py-2 pl-3 pr-2.5' : 'justify-center py-2.5',
+                'group relative capsule capsule--sm text-sm transition-colors duration-300',
+                showLabel ? 'capsule--leading w-full justify-start' : 'capsule--icon mx-auto',
                 isActive(item.to)
                   ? 'bg-subtle font-medium text-body'
                   : 'text-muted hover:text-body',

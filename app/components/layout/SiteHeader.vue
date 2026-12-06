@@ -99,7 +99,7 @@ const scrolled = computed(() => y.value > 8)
         <button
           type="button"
           :aria-label="`搜索（${shortcutHint}）`"
-          class="inline-flex h-9 items-center gap-2 rounded-full border border-hairline pl-3.5 pr-2 text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body max-sm:w-9 max-sm:justify-center max-sm:p-0"
+          class="capsule capsule--sm capsule--collapse-sm border border-hairline text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body"
           @click="showPalette()"
         >
           <Icon name="lucide:search" class="size-4" />

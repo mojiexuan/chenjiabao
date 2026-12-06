@@ -75,7 +75,7 @@ const STATUS_STYLE: Record<UserCommentRow['status'], { label: string; cls: strin
         <button
           type="button"
           :disabled="page <= 1"
-          class="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30"
+          class="capsule capsule--sm text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30"
           @click="page = Math.max(1, page - 1)"
         >
           <Icon name="lucide:arrow-left" class="size-4" />
@@ -89,7 +89,7 @@ const STATUS_STYLE: Record<UserCommentRow['status'], { label: string; cls: strin
         <button
           type="button"
           :disabled="page >= data.totalPages"
-          class="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30"
+          class="capsule capsule--sm text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30"
           @click="page = Math.min(data.totalPages, page + 1)"
         >
           下一页

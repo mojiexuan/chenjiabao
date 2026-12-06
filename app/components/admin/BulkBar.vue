@@ -37,7 +37,7 @@ defineSlots<{
         </UiAppButton>
         <button
           type="button"
-          class="h-8 rounded-full px-3 text-xs text-muted transition-colors hover:text-body"
+          class="capsule capsule--xs text-xs text-muted transition-colors hover:text-body"
           @click="$emit('cancel')"
         >
           取消

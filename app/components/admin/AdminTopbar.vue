@@ -26,7 +26,7 @@ const { show: openPalette } = useCommandPalette()
     <!-- 搜索：复用前台命令面板，后台页面也在索引里 -->
     <button
       type="button"
-      class="hidden h-9 items-center gap-2 rounded-full border border-hairline pl-3.5 pr-2 text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body sm:flex"
+      class="capsule capsule--sm hidden border border-hairline text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body sm:flex"
       @click="openPalette()"
     >
       <Icon name="lucide:search" class="size-4" />

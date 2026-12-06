@@ -22,7 +22,7 @@ const avatarHue = computed(() => {
   <NuxtLink
     v-if="!loggedIn"
     :to="{ path: '/login', query: route.path === '/login' ? {} : { from: route.fullPath } }"
-    class="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline px-3 text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body max-sm:w-9 max-sm:justify-center max-sm:px-0"
+    class="capsule capsule--sm capsule--collapse-sm border border-hairline text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body"
   >
     <Icon name="lucide:log-in" class="size-4" />
     <span class="max-sm:hidden">登录</span>
@@ -71,7 +71,7 @@ const avatarHue = computed(() => {
         <NuxtLink
           to="/me"
           role="menuitem"
-          class="flex items-center gap-2.5 rounded-full px-3 py-2 text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
+          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
         >
           <Icon name="lucide:user" class="size-4" />
           个人中心
@@ -81,7 +81,7 @@ const avatarHue = computed(() => {
           v-if="isAdmin"
           to="/admin"
           role="menuitem"
-          class="flex items-center gap-2.5 rounded-full px-3 py-2 text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
+          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
         >
           <Icon name="lucide:layout-dashboard" class="size-4" />
           管理后台
@@ -90,7 +90,7 @@ const avatarHue = computed(() => {
         <button
           type="button"
           role="menuitem"
-          class="flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-sm text-muted transition-colors hover:bg-subtle hover:text-[var(--danger)]"
+          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-[var(--danger)]"
           @click="logout()"
         >
           <Icon name="lucide:log-out" class="size-4" />

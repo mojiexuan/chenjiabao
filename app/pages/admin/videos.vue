@@ -228,7 +228,7 @@ async function remove(id: number) {
           type="button"
           :title="v.visible ? '点击隐藏' : '点击显示'"
           :class="[
-            'status h-8 rounded-full px-3 transition-colors hover:bg-subtle',
+            'status capsule capsule--xs transition-colors hover:bg-subtle',
             v.visible ? 'status-ok' : 'status-off',
           ]"
           @click="toggleVisible(v)"

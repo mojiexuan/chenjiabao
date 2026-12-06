@@ -85,7 +85,7 @@ const statusLabel = computed(() => (props.post.status === 'published' ? '已发�
       type="button"
       :title="`切换为${post.status === 'published' ? '草稿' : '发布'}`"
       :class="[
-        'status h-8 w-20 justify-center rounded-full transition-colors hover:bg-subtle hover:text-body',
+        'status capsule capsule--xs w-20 justify-center transition-colors hover:bg-subtle hover:text-body',
         post.status === 'published' ? 'status-ok' : 'status-off',
       ]"
       @click="emit('toggleField', 'status')"

@@ -36,7 +36,7 @@ function go(p: number | string) {
 }
 
 const edge =
-  'inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30'
+  'capsule capsule--sm text-sm text-muted transition-colors hover:text-body disabled:pointer-events-none disabled:opacity-30'
 </script>
 
 <template>

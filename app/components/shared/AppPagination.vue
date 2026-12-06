@@ -31,7 +31,7 @@ const pages = computed<(number | '…')[]>(() => {
 })
 
 const step =
-  'group inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm transition-colors hover:bg-subtle'
+  'capsule capsule--md group text-sm transition-colors hover:bg-subtle'
 </script>
 
 <template>

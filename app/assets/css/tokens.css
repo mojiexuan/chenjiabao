@@ -36,11 +36,25 @@
   --header-h: 4rem;
 
   /*
-   * 圆角只有三档：媒体（图片/封面）、面板（表单/卡片容器）、胶囊（按钮/标签）。
-   * 不要在组件里写 rounded-xl/2xl 之类的散值。
+   * 圆角阶梯按 iOS 的「固定尺度 + 同心嵌套」思路：
+   * 4 / 8 / 12 / 16 / 20 / 28 / 36，越大的容器用越大的半径；
+   * 嵌套时不要手填内层值，用「外层半径 − 间距」计算（见 docs/capsule-alignment.md）。
+   * 胶囊永远是 height / 2，不再用固定像素。
+   *
+   * 命名加 ui- 前缀，避免覆盖 Tailwind 自己的 --radius-sm/md/lg 主题。
    */
-  --radius-media: 0.75rem;
-  --radius-panel: 1rem;
+  --radius-ui-2xs: 0.25rem;
+  --radius-ui-xs: 0.5rem;
+  --radius-ui-sm: 0.75rem;
+  --radius-ui-md: 1rem;
+  --radius-ui-lg: 1.25rem;
+  --radius-ui-xl: 1.75rem;
+  --radius-ui-2xl: 2.25rem;
+  --radius-media: var(--radius-ui-sm);
+  --radius-panel: var(--radius-ui-lg);
+  --radius-modal: var(--radius-ui-xl);
+  --radius-control: var(--radius-ui-sm);
+  --radius-capsule: 999px;
 }
 
 /*

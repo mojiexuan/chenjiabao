@@ -70,7 +70,7 @@ onBeforeRouteLeave(() => {
           <button
             v-if="dirty"
             type="button"
-            class="h-10 rounded-full px-4 text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
+            class="capsule capsule--md text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
             @click="reset"
           >
             放弃修改

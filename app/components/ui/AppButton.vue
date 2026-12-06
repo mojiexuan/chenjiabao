@@ -28,14 +28,14 @@ const VARIANTS: Record<Variant, string> = {
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3.5 text-[13px] gap-1.5',
-  md: 'h-10 px-5 text-sm gap-2',
-  lg: 'h-12 px-7 text-[15px] gap-2.5',
+  sm: 'capsule--xs text-[13px]',
+  md: 'capsule--md text-sm',
+  lg: 'capsule--lg text-[15px]',
 }
 
 const classes = computed(() => [
-  'inline-flex items-center justify-center rounded-full font-medium transition-[background-color,color,border-color,transform] duration-300 ease-[var(--ease-out-expo)]',
-  'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97] whitespace-nowrap',
+  'capsule inline-flex items-center justify-center font-medium transition-[background-color,color,border-color,transform] duration-300 ease-[var(--ease-out-expo)]',
+  'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97]',
   VARIANTS[props.variant],
   SIZES[props.size],
 ])

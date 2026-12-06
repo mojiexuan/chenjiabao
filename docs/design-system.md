@@ -85,13 +85,22 @@
 
 ## 5. 圆角
 
-只有三档，不写散值：
+圆角按 iOS 的「固定尺度 + 同心嵌套」重做，不再只有三档：
 
-- `rounded-[var(--radius-media)]`（12px）：图片、封面、代码块。
-- `rounded-[var(--radius-panel)]`（16px）：浮层面板（命令面板、下拉菜单）。
-- `rounded-full`：按钮、标签、图标按钮、页码、头像。
+- `--radius-ui-2xs` 4px：行内代码、极小徽标
+- `--radius-ui-xs` 8px：小图标容器、缩略图
+- `--radius-ui-sm` 12px：`--radius-media`，图片、封面
+- `--radius-ui-md` 16px：中卡片、输入容器
+- `--radius-ui-lg` 20px：`--radius-panel`，面板、浮层
+- `--radius-ui-xl` 28px：`--radius-modal`，模态、抽屉
+- `--radius-ui-2xl` 36px：全屏浮层/特殊容器
+- `--radius-capsule` 999px：胶囊、圆形
 
-全站（包括后台和个人中心）不再出现 `rounded-lg`、`rounded-xl`、`rounded-2xl`。
+嵌套时内半径按 `max(外层半径 − 间距, 最小值)` 计算，不要内外写同一个值。
+`corner-shape: squircle` 作为连续圆角的渐进增强，不支持的浏览器自动退回普通圆角。
+完整的几何公式、CSS 原语和自检清单见 [capsule-alignment.md](capsule-alignment.md)。
+
+全站（包括后台和个人中心）不再出现 `rounded-lg`、`rounded-xl`、`rounded-2xl` 或 `rounded-[13px]` 这类散值。
 
 ## 6. 组件模式
 
@@ -108,7 +117,9 @@
 
 ### 胶囊筛选 / 标签
 
-`h-9 rounded-full px-4`。选中态是墨底纸字，加 `aria-current`，未选中是 `text-muted`。计数用等宽的 `<sup>`。参考 `PostFilters.vue`。
+统一走 `.capsule` 原语：文字侧加光学补偿，图标侧按端部圆弧圆心定位。
+典型写法是 `capsule capsule--sm`，选中态是墨底纸字，加 `aria-current`，计数用等宽的 `<sup>`。
+不要再手拼 `h-9 rounded-full px-4`。参考 `PostFilters.vue` 和 [capsule-alignment.md](capsule-alignment.md)。
 
 ### 输入框
 
@@ -127,7 +138,7 @@
 
 - 眉标格式统一为「中文 / English」，例如 `目录 / Contents`、`作者 / Author`。只写英文时用单词，例如 `Writing`。
 - 章节编号两位补零，朱砂色，后面跟一段 `h-px w-6` 短线再接眉标。见 `SharedSectionHeading :index`。补零一律用 `pad2()`（`shared/utils/format.ts`），不要再手写 `padStart`。
-- 日期一律 `formatDate(x, DATE_DOT)`，即 `2026.07.29`，用等宽字体加 `tabular-nums`。`formatDate` 是自写的轻量版，只认 `yyyy MM M dd d HH mm` 七个记号。
+- 日期一律 `formatDate(x, DATE_DOT)`，即 `2026.07.29`，用等宽字体加 `tabular-nums`。`formatDate` 是自写的轻量版，只认 `yyyy MM M dd d HH mm ss` 八个记号。
 - 元信息行的分隔竖线用 `.meta-sep`（竖线是每项的前缀），不要单独放 `<span class="w-px">`，否则折行时会挂出孤立的竖线。
 
 ### 列表与卡片
@@ -248,7 +259,8 @@
 | `.ledger` | 账目式列表：顶部一条强线，行间是发丝线，没有外框。行内边距用 `px-2 py-4 md:px-3` |
 | `.ledger-empty` | 空列表和出错态，和 ledger 同一对线 |
 | `.sheet` | 表单分区：一条强线切开，不套卡片 |
-| `.chip` | 筛选页签。选中态用 `aria-current` 或 `aria-pressed`，墨底；计数放在 `<sup>` 里 |
+| `.chip` | 筛选页签。选中态用 `aria-current` 或 `aria-pressed`，墨底；计数放在 `<sup>` 里；几何和 `.capsule` 同一套 |
+| `.capsule` + `.capsule--xs/sm/md/lg` | 胶囊按钮/标签/操作；图标和文字自动做光学对齐，详见 [capsule-alignment.md](capsule-alignment.md) |
 | `.icon-btn` / `.icon-btn-danger` | 行内 32px 圆形图标按钮 / 悬停泛红的删除按钮 |
 | `.overlay-btn` | 叠在图片上的图标按钮（配合 `.icon-btn`），半透明纸色圆片 |
 | `.status` + `status-ok/wait/bad/off` | 状态：一个色点加等宽小字。`off` 是空心圈（草稿、已隐藏） |

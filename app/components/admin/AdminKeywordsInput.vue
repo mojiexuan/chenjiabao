@@ -75,7 +75,7 @@ function remove(index: number) {
 
       <button
         type="button"
-        class="shrink-0 rounded-full border border-hairline px-3 py-1 text-xs text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body disabled:opacity-40"
+        class="capsule capsule--xs shrink-0 border border-hairline text-xs text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body disabled:opacity-40"
         :disabled="!draft.trim()"
         @click="add"
       >

@@ -192,7 +192,7 @@ const STATUS_LABELS = { pending: '待审核', approved: '已通过', rejected: '
 
         <button
           type="button"
-          :class="['status h-8 rounded-full px-3 transition-colors hover:bg-subtle', STATUS_CLASS[l.status]]"
+          :class="['status capsule capsule--xs transition-colors hover:bg-subtle', STATUS_CLASS[l.status]]"
           :title="l.status === 'approved' ? '点击改为拒绝' : '点击通过'"
           @click="setStatus(l.id, l.status === 'approved' ? 'rejected' : 'approved')"
         >

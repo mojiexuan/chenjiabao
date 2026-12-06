@@ -196,7 +196,7 @@ const showUpdated = computed(() => {
                     <li v-for="t in post.tags" :key="t.slug">
                       <NuxtLink
                         :to="`/tags/${t.slug}`"
-                        class="inline-flex h-8 items-center rounded-full bg-subtle px-3.5 text-[13px] text-muted transition-colors hover:bg-[var(--fg)] hover:text-[var(--bg)]"
+                        class="capsule capsule--xs bg-subtle text-[13px] text-muted transition-colors hover:bg-[var(--fg)] hover:text-[var(--bg)]"
                       >
                         <span class="mr-0.5 opacity-50">#</span>{{ t.name }}
                       </NuxtLink>

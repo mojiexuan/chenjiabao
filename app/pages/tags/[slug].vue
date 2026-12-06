@@ -48,7 +48,7 @@ useSiteSeo(() => ({
           :to="`/tags/${t.slug}`"
           :aria-current="t.slug === slug ? 'page' : undefined"
           :class="[
-            'inline-flex h-9 items-center rounded-full px-4 text-sm transition-colors duration-300',
+            'capsule capsule--sm text-sm transition-colors duration-300',
             t.slug === slug
               ? 'bg-[var(--fg)] text-[var(--bg)]'
               : 'text-muted hover:bg-subtle hover:text-body',

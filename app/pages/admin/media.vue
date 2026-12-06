@@ -66,7 +66,7 @@ function formatSize(bytes: number): string {
     <AdminPageTitle title="媒体库" :description="`共 ${total} 个文件`">
       <template #action>
         <label
-          class="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--fg)] px-5 text-sm font-medium whitespace-nowrap text-[var(--bg)] transition-[background-color,color,transform] duration-300 ease-[var(--ease-out-expo)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] active:scale-[0.97]"
+          class="capsule capsule--md cursor-pointer bg-[var(--fg)] text-sm font-medium text-[var(--bg)] transition-[background-color,color,transform] duration-300 ease-[var(--ease-out-expo)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] active:scale-[0.97]"
         >
           <Icon
             :name="uploading ? 'lucide:loader-2' : 'lucide:upload'"

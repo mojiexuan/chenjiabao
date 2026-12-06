@@ -214,7 +214,7 @@
   background: var(--bg-2);
   border: 1px solid var(--line);
   padding: 0.1em 0.38em;
-  border-radius: 0.3rem;
+  border-radius: var(--radius-ui-2xs);
   word-break: break-word;
 }
 

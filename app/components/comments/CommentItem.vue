@@ -59,7 +59,7 @@ const avatarBg = computed(() => {
               <!-- 作者标识：一个小朱印，比彩色胶囊标签安静 -->
               <span
                 v-if="node.isAuthor"
-                class="inline-grid h-[18px] place-items-center rounded-[3px] bg-[var(--accent-bright)] px-1 font-serif text-[11px] leading-none text-[var(--color-paper)]"
+                class="inline-grid h-[18px] place-items-center rounded-[var(--radius-ui-2xs)] bg-[var(--accent-bright)] px-1 font-serif text-[11px] leading-none text-[var(--color-paper)]"
               >
                 作者
               </span>
@@ -74,7 +74,7 @@ const avatarBg = computed(() => {
           v-if="settings.commentsEnabled"
           type="button"
           :aria-expanded="isReplying"
-          class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-faint transition-colors hover:bg-subtle hover:text-body"
+          class="capsule capsule--xs text-xs text-faint transition-colors hover:bg-subtle hover:text-body"
           @click="emit('reply', isReplying ? null : node.id)"
         >
           <Icon name="lucide:corner-down-right" class="size-3.5" />

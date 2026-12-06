@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         :disabled="loading"
-        class="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--line-strong)] px-5 text-sm text-muted transition-colors hover:border-[var(--fg)] hover:text-body disabled:opacity-60"
+        class="capsule capsule--md border border-[var(--line-strong)] text-sm text-muted transition-colors hover:border-[var(--fg)] hover:text-body disabled:opacity-60"
         @click="loadMore"
       >
         <Icon
