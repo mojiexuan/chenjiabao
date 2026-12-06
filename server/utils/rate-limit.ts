@@ -40,7 +40,7 @@ export function clientIpHash(event: H3Event): string {
 }
 
 /**
- * 固定窗口计数限流。配了 REDIS_URL 就走 Redis，多实例共享同一份计数。
+ * 固定窗口计数限流。配置 Redis 后走 Redis，多实例共享计数。
  *
  * @returns true 表示放行，false 表示已超限
  */

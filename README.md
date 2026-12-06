@@ -40,7 +40,7 @@ pnpm dev                         # http://localhost:3000
 
 第一个登录成功的邮箱自动成为超管。
 
-端口都在 1xxxx 段，避免和别的项目撞：Postgres `15432`、Redis `16379`、应用容器 `13000`。三个都只绑 `127.0.0.1`。
+端口固定：Postgres `15432`、Redis `16379`，应用跑 `3000`。数据库和 Redis 只绑 `127.0.0.1`。
 
 `NUXT_SESSION_PASSWORD` 至少 32 位，用 `openssl rand -base64 32` 生成。它同时作为验证码哈希的 pepper，改了会让所有在途验证码失效。
 
@@ -66,9 +66,7 @@ pnpm dev                         # http://localhost:3000
   JS 读不到 token，前端不往 localStorage 里放任何东西。
 - 登录接口响应体里还会返回一份 token，那是给脚本/冒烟测试用
   `Authorization: Bearer` 调接口的，前端不保存。
-- `sessions` 表**只存 jti 的 SHA-256**，不再参与登录校验，只做「登录设备列表 + 吊销名单」。
-  所以清掉会话表也不会掉登录；退出登录、个人中心下线、删号会吊销对应 jti 并立刻生效。
-  换掉 `NUXT_SESSION_PASSWORD` 会让所有已签发的 token 立刻失效。
+- `sessions` 表只存 jti 的 SHA-256，用于登录设备列表和吊销名单；退出登录、个人中心下线、删号会吊销对应 jti 并立刻生效。换掉 `NUXT_SESSION_PASSWORD` 会让所有已签发的 token 立刻失效。
 
 鉴权在**请求入口统一拦截**，不依赖各个 handler 自己记得校验：
 
@@ -77,8 +75,6 @@ pnpm dev                         # http://localhost:3000
 - handler 里的 `requireAdmin()` / `requireUser()` 作为第二道防线保留
 
 角色每次从 `users` 表读，不缓存在 JWT 里，所以后台改了权限立刻生效。
-前台页面不做整页 SWR：页头、评论表单都带登录态，整页缓存会把某个用户的 HTML
-复用给其他访客。需要性能时在 service / 查询层缓存公共数据，而不是缓存整页。
 前端所有入参在服务端**独立重新校验一遍**（`shared/schemas` 那份 zod），
 登录用户的昵称邮箱一律取会话值，不接受前端传入。
 
@@ -86,17 +82,24 @@ pnpm dev                         # http://localhost:3000
 
 ## 部署
 
+只把数据库和 Redis 交给 Docker，应用在宿主机上跑：
+
 ```bash
-cp .env.example .env      # 补全生产配置：DB_PASSWORD、NUXT_SESSION_PASSWORD、OSS、SMTP
-docker compose up -d --build
-docker compose exec app pnpm db:migrate
+cp .env.example .env      # 填写 DB_PASSWORD、NUXT_SESSION_PASSWORD、OSS、SMTP
+docker compose up -d postgres redis
+pnpm install --frozen-lockfile
+pnpm db:migrate
+pnpm build
+NODE_ENV=production node .output/server/index.mjs
 ```
+
+用 systemd、pm2 或你习惯的进程管理器守护 `node .output/server/index.mjs` 即可。应用默认监听 `3000`，需要改端口时用 `PORT` 环境变量。
 
 起来之后用你自己的邮箱访问 `/login` 完成第一次登录，那个邮箱就是超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
 
 上线前确认 `NUXT_PUBLIC_SITE_URL` 或后台「站点设置 → 站点地址」填的是正式域名。它决定 canonical、sitemap、RSS、OG 图和 JSON-LD 里的绝对地址；留成 localhost 会让搜索引擎和 AI 抓取器拿到本地地址。
 
-compose 编排叫 `chenjiabao_blog`，三个容器 `chenjiabao_blog_postgres` / `_redis` / `_app`，网络 `chenjiabao_blog_network`。镜像走毫秒镜像加速（`docker.1ms.run/`），想用官方源就把 `.env` 里的 `REGISTRY` 设为空。
+compose 编排叫 `chenjiabao_blog`，两个容器 `chenjiabao_blog_postgres` / `_redis`，网络 `chenjiabao_blog_network`。镜像前缀写在 compose 文件里，换源直接改 `image`。
 
 数据用**本地目录绑定挂载**而不是 Docker 命名卷，方便打包移植：
 
@@ -108,14 +111,11 @@ volumes/chenjiabao_blog/redis/data         Redis（只有限流计数，丢了�
 
 迁移机器直接把 `volumes/` 整个目录拷过去即可。这个目录已在 `.gitignore` 里。
 
-三个服务都只绑 `127.0.0.1`，不暴露公网。前面挂 Nginx 反代到 `127.0.0.1:13000` 并配 HTTPS：
+数据库和 Redis 只绑 `127.0.0.1`，不暴露公网。前面挂 Nginx 反代到 `127.0.0.1:3000` 并配 HTTPS：
 
 ```nginx
-client_max_body_size 50m;   # 不放开的话大图会被 Nginx 挡在门外
+client_max_body_size 50m;
 
-# 限流、会话记录都按客户端 IP 计数，必须让反代把真实地址传进来。
-# X-Real-IP 被覆盖成 $remote_addr，客户端伪造不了；
-# X-Forwarded-For 用 $proxy_add_x_forwarded_for 追加，代码只取最右一段。
 proxy_set_header Host $host;
 proxy_set_header X-Real-IP $remote_addr;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -168,9 +168,9 @@ docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volume
 
 ## 限流
 
-配了 `REDIS_URL` 就用 Redis 计数，多实例共享同一份阈值；没配则退回单机内存。
+配了 `REDIS_HOST` / `REDIS_PORT` 就用 Redis 计数，多实例共享同一份阈值；没配则退回单机内存。
 
-Redis 不可用时自动降级到内存计数并熔断 10 秒，不会把接口一起拖挂。计数用 Lua 脚本保证 INCR 和设置过期是原子的 —— 分两条命令发的话，进程在中间挂掉会留下永不过期的键，那个 IP 就被永久封住了。
+Redis 不可用时自动降级到内存计数并熔断 10 秒。
 
 ## 对象存储
 

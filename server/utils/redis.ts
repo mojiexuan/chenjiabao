@@ -1,10 +1,8 @@
 import Redis from 'ioredis'
 
 /**
- * Redis 连接。没配 REDIS_URL 就返回 null，调用方回退到单机实现。
- *
- * 开发和单实例部署可以不装 Redis；多实例必须配，
- * 否则限流是每个实例各算一份，等于把阈值乘以实例数。
+ * Redis 连接。未配置 REDIS_HOST / REDIS_PORT 时返回 null，限流回退到内存。
+ * 多实例部署需要配置，否则每个实例各算一份限流。
  */
 const globalForRedis = globalThis as unknown as { redis?: Redis | null }
 
