@@ -63,6 +63,12 @@
   --capsule-icon: 1rem;
   --capsule-gap: 0.375rem;
 }
+
+/* 菜单行是整宽列表项，不是独立胶囊：内容左对齐，不做光学居中 */
+.capsule--menu {
+  justify-content: flex-start;
+  padding-inline: 0.75rem;
+}
 .capsule--md {
   --capsule-height: 2.5rem;
   --capsule-pad: 1.25rem;

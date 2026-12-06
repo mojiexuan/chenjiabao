@@ -71,7 +71,7 @@ const avatarHue = computed(() => {
         <NuxtLink
           to="/me"
           role="menuitem"
-          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
+          class="capsule capsule--sm capsule--menu w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
         >
           <Icon name="lucide:user" class="size-4" />
           个人中心
@@ -81,7 +81,7 @@ const avatarHue = computed(() => {
           v-if="isAdmin"
           to="/admin"
           role="menuitem"
-          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
+          class="capsule capsule--sm capsule--menu w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-body"
         >
           <Icon name="lucide:layout-dashboard" class="size-4" />
           管理后台
@@ -90,7 +90,7 @@ const avatarHue = computed(() => {
         <button
           type="button"
           role="menuitem"
-          class="capsule capsule--sm w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-[var(--danger)]"
+          class="capsule capsule--sm capsule--menu w-full text-sm text-muted transition-colors hover:bg-subtle hover:text-[var(--danger)]"
           @click="logout()"
         >
           <Icon name="lucide:log-out" class="size-4" />
