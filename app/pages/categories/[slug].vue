@@ -28,6 +28,7 @@ useSiteSeo(() => ({
   description: category.value!.description || `「${category.value!.name}」分类下的全部文章。`,
   path: `/categories/${slug.value}`,
   page: page.value,
+  noindex: (data.value?.total ?? 0) === 0,
 }))
 </script>
 

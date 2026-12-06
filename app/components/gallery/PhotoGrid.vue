@@ -45,7 +45,7 @@ useGsapContext(root, ({ self }) => {
       >
         <NuxtImg
           :src="photo.url"
-          :alt="photo.caption ?? ''"
+          :alt="photo.caption || `照片 ${i + 1}`"
           :width="photo.width"
           :height="photo.height"
           sizes="50vw md:33vw"

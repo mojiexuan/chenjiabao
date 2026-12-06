@@ -58,6 +58,9 @@ export const postsApi = {
   list: (query: PostListQuery = {}) => request<Paginated<PostListItem>>(POSTS_PATH, { query }),
   detailPath: (slug: string) => `${POSTS_PATH}/${encodeURIComponent(slug)}`,
   detail: (slug: string) => request<PostDetailResponse>(postsApi.detailPath(slug)),
+  exportPath: (slug: string) => `${postsApi.detailPath(slug)}/export`,
+  exportText: (slug: string) =>
+    request<{ markdown: string; llm: string }>(postsApi.exportPath(slug)),
   commentsPath: (slug: string) => `${postsApi.detailPath(slug)}/comments`,
 
   admin: {

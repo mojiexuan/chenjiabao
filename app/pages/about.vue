@@ -47,7 +47,8 @@ useJsonLd(() => ({
   name: authorName.value,
   url: siteUrl.value,
   description: aboutDescription.value,
-  sameAs: socials.value.map((s) => s.url),
+  sameAs: socials.value.map((s) => s.url).filter((url) => /^https?:\/\//.test(url)),
+  email: socials.value.find((s) => s.url.startsWith('mailto:'))?.url.replace(/^mailto:/, ''),
 }))
 
 

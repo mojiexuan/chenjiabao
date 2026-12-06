@@ -71,7 +71,7 @@ export default defineNuxtConfig({
       // 在 HTML 解析阶段就打上 dark class，避免暗色模式闪白屏
       script: [
         {
-          innerHTML: `(function(){try{var s=localStorage.getItem('theme');var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark')}catch(e){}})();`,
+          innerHTML: `document.documentElement.classList.add('js');(function(){try{var s=localStorage.getItem('theme');var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark')}catch(e){}})();`,
         },
       ],
       link: [

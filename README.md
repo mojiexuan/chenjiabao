@@ -94,6 +94,8 @@ docker compose exec app pnpm db:migrate
 
 起来之后用你自己的邮箱访问 `/login` 完成第一次登录，那个邮箱就是超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
 
+上线前确认 `NUXT_PUBLIC_SITE_URL` 或后台「站点设置 → 站点地址」填的是正式域名。它决定 canonical、sitemap、RSS、OG 图和 JSON-LD 里的绝对地址；留成 localhost 会让搜索引擎和 AI 抓取器拿到本地地址。
+
 compose 编排叫 `chenjiabao_blog`，三个容器 `chenjiabao_blog_postgres` / `_redis` / `_app`，网络 `chenjiabao_blog_network`。镜像走毫秒镜像加速（`docker.1ms.run/`），想用官方源就把 `.env` 里的 `REGISTRY` 设为空。
 
 数据用**本地目录绑定挂载**而不是 Docker 命名卷，方便打包移植：
@@ -143,6 +145,14 @@ docker compose exec postgres pg_dump -U chenjiabao_blog chenjiabao_blog > volume
 关于页的「一些节点」在 `/admin/timeline` 配置：每条设置年、月、日、时、分、秒，以及标题和描述，按发生时间倒序展示。没有节点时整段隐藏，不预置任何内容。
 
 关于页的「在用的工具」在 `/admin/toolbox` 配置：先建分类，再给分类添加工具，两者都可以排序。没有工具的分类不会出现在前台；没有分类或工具时整段隐藏。
+
+## SEO / GEO
+
+- `/sitemap.xml`、`/robots.txt`、`/rss.xml`、`/feed.json` 由服务端动态生成。
+- `/llms.txt` 给 AI 检索/回答引擎提供站点简介、核心页面、最近文章和订阅入口。
+- 前台页面统一输出 canonical、OG、Twitter Card；文章页额外输出 `BlogPosting`、`BreadcrumbList`，关于页输出 `Person`，项目/视频/相册输出对应的 `ItemList` / `ImageGallery`。
+- 文章阅读页末尾的「导出」提供两个按钮：`Markdown` 复制带元信息的 Markdown 全文，`LLM` 复制适合直接投喂给大模型的上下文文本（标题、作者、时间、摘要、正文、原文链接）。
+- 空分类/空标签页会输出 `noindex`，搜索页和登录/个人中心则始终不收录。
 
 ## 分享图（OG image）
 

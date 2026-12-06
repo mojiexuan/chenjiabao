@@ -9,6 +9,8 @@ const { data: album } = await useFetch<GalleryAlbumDetail>(
   { key: () => `album:${slug.value}` },
 )
 
+const siteUrl = useSiteUrl()
+
 if (!album.value) {
   throw createError({ statusCode: 404, statusMessage: '相册不存在', fatal: true })
 }
@@ -18,6 +20,21 @@ useSiteSeo(() => ({
   description: album.value!.description || `相册「${album.value!.title}」`,
   path: `/gallery/${slug.value}`,
   image: album.value!.coverImage,
+}))
+
+useJsonLd(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'ImageGallery',
+  name: album.value!.title,
+  description: album.value!.description || undefined,
+  url: `${siteUrl.value}/gallery/${slug.value}`,
+  image: album.value!.photos.map((photo) => ({
+    '@type': 'ImageObject',
+    contentUrl: absoluteUrl(photo.url, siteUrl.value),
+    name: photo.caption || undefined,
+    width: photo.width,
+    height: photo.height,
+  })),
 }))
 </script>
 

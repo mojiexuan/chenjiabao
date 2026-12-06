@@ -7,6 +7,16 @@ import { db } from '../../db'
 import { postCovers, posts, postsToTags } from '../../db/schema'
 import { resolveTags } from '../taxonomy/taxonomy.service'
 
+/** OG 渲染依赖 satori/resvg；只在写操作时动态加载，别拖慢普通查询 */
+async function invalidateOgImages() {
+  try {
+    const { clearOgCache } = await import('../../utils/og-image')
+    await clearOgCache()
+  } catch {
+    // OG 缓存清不掉不该让文章保存失败，最多是分享图旧一会儿
+  }
+}
+
 /** 保证 slug 唯一；冲突时追加 -2、-3…… */
 export async function uniquePostSlug(base: string, excludeId?: number): Promise<string> {
   let candidate = base
@@ -83,6 +93,7 @@ export async function createPost(input: PostInput, slug: string, tagIds: number[
   }
 
   await syncPostCovers(created!.id, input.extraCovers)
+  await invalidateOgImages()
   return created!
 }
 
@@ -111,11 +122,13 @@ export async function updatePost(
   }
 
   await syncPostCovers(id, input.extraCovers)
+  await invalidateOgImages()
 }
 
 /** 返回被删文章的 slug（接口层拿去清缓存），没命中返回 null */
 export async function deletePost(id: number) {
   const [deleted] = await db.delete(posts).where(eq(posts.id, id)).returning({ slug: posts.slug })
+  await invalidateOgImages()
   return deleted?.slug ?? null
 }
 
@@ -144,6 +157,7 @@ export async function togglePostField(
       publishedAt: next === 'published' ? (row.publishedAt ?? new Date()) : null,
     })
     .where(eq(posts.id, id))
+  await invalidateOgImages()
   return { status: next }
 }
 
@@ -164,4 +178,5 @@ export async function bulkPostAction(
       .set({ featured: action === 'feature', updatedAt: new Date() })
       .where(inArray(posts.id, ids))
   }
+  await invalidateOgImages()
 }

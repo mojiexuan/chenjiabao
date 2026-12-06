@@ -62,7 +62,19 @@ useJsonLd(() => ({
     name: authorName.value,
     url: `${siteUrl.value}/about`,
   },
-  publisher: { '@type': 'Person', name: authorName.value, url: siteUrl.value },
+  publisher: {
+    '@type': 'Organization',
+    name: settings.value.siteName,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${siteUrl.value}/favicon.ico`,
+    },
+  },
+  isPartOf: {
+    '@type': 'WebSite',
+    name: settings.value.siteName,
+    url: siteUrl.value,
+  },
   inLanguage: 'zh-CN',
   mainEntityOfPage: `${siteUrl.value}/posts/${post.value.slug}`,
   articleSection: post.value.category?.name,
@@ -202,7 +214,10 @@ const showUpdated = computed(() => {
                       </NuxtLink>
                     </li>
                   </ul>
-                  <PostsPostShare :title="post.title" :path="`/posts/${post.slug}`" />
+                  <div class="flex flex-wrap items-center gap-6">
+                    <PostsPostCopy :slug="post.slug" />
+                    <PostsPostShare :title="post.title" :path="`/posts/${post.slug}`" />
+                  </div>
                 </div>
               </div>
 

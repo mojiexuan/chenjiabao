@@ -6,6 +6,7 @@ const props = defineProps<{ error: NuxtError }>()
 const is404 = computed(() => props.error.statusCode === 404)
 
 useHead({ title: is404.value ? '页面不存在' : '出错了' })
+useSeoMeta({ robots: 'noindex, nofollow' })
 
 function goHome() {
   clearError({ redirect: '/' })

@@ -52,7 +52,7 @@ const coverBlur = computed(() => blurThumb(props.video.thumbnail))
       >
         <SharedCoverImage
           :src="video.thumbnail"
-          alt=""
+          :alt="video.title"
           sizes="100vw md:50vw"
           :blur-src="coverBlur"
           glyph=""

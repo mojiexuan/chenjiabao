@@ -42,6 +42,7 @@ export function useSiteSeo(input: MaybeRefOrGetter<SeoInput>) {
     title: () => resolved.value.title,
     description: () => resolved.value.description,
     keywords: () => settings.value.siteKeywords || undefined,
+    author: () => settings.value.authorName || settings.value.siteName,
     ogTitle: () => resolved.value.title,
     ogDescription: () => resolved.value.description,
     ogUrl: () => resolved.value.url,

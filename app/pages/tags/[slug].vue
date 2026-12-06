@@ -25,6 +25,7 @@ useSiteSeo(() => ({
   description: `所有带「${tag.value!.name}」标签的文章。`,
   path: `/tags/${slug.value}`,
   page: page.value,
+  noindex: (data.value?.total ?? 0) === 0,
 }))
 </script>
 

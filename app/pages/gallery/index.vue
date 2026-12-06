@@ -5,11 +5,21 @@ import { galleryApi, type GalleryIndex } from '~/api/gallery'
 
 const { data } = await useFetch<GalleryIndex>(galleryApi.path, { key: 'gallery' })
 
+const siteUrl = useSiteUrl()
+
 useSiteSeo({
   title: '影像',
   description: '一些光影，一些日常。相册和随手拍都在这里。',
   path: '/gallery',
 })
+
+useJsonLd(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'ImageGallery',
+  name: '影像',
+  url: `${siteUrl.value}/gallery`,
+  image: (data.value?.photos ?? []).map((photo) => absoluteUrl(photo.url, siteUrl.value)),
+}))
 </script>
 
 <template>
@@ -48,7 +58,7 @@ useSiteSeo({
               <NuxtImg
                 v-if="a.coverImage"
                 :src="a.coverImage"
-                alt=""
+                :alt="a.title"
                 sizes="100vw md:33vw"
                 class="size-full object-cover transition-transform duration-[1200ms] ease-[var(--ease-out-expo)] group-hover:scale-[1.035]"
               />

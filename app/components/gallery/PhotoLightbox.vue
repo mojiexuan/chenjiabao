@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
       <NuxtImg
         :key="photo.id"
         :src="photo.url"
-        :alt="photo.caption ?? ''"
+        :alt="photo.caption || '照片'"
         :width="photo.width"
         :height="photo.height"
         sizes="92vw"
