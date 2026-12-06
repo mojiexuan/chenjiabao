@@ -104,22 +104,24 @@ async function remove(id: number) {
 
         <div class="min-w-0 flex-1">
           <!-- 编辑态:只改昵称,邮箱是登录凭据不给改 -->
-          <div v-if="editingId === u.id" class="flex items-center gap-2">
+          <div v-if="editingId === u.id" class="flex flex-wrap items-center gap-2">
             <input
               v-model="editName"
               maxlength="100"
-              class="field !h-8 w-40"
+              class="field !h-8 min-w-0 flex-1 sm:max-w-xs"
               @keydown.enter="saveName(u.id)"
               @keydown.esc="editingId = null"
             />
-            <UiAppButton size="sm" @click="saveName(u.id)">保存</UiAppButton>
-            <button
-              type="button"
-              class="link-line text-xs text-muted hover:text-body"
-              @click="editingId = null"
-            >
-              取消
-            </button>
+            <div class="flex shrink-0 items-center gap-2 sm:ml-auto">
+              <UiAppButton size="sm" @click="saveName(u.id)">保存</UiAppButton>
+              <button
+                type="button"
+                class="link-line whitespace-nowrap text-xs text-muted hover:text-body"
+                @click="editingId = null"
+              >
+                取消
+              </button>
+            </div>
           </div>
 
           <p v-else class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -154,7 +156,7 @@ async function remove(id: number) {
           </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1">
+        <div v-if="editingId !== u.id" class="flex shrink-0 items-center gap-1">
           <button
             type="button"
             title="改昵称"
