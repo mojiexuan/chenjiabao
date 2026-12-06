@@ -46,6 +46,7 @@ export const posts = pgTable(
     uniqueIndex('posts_slug_idx').on(t.slug),
     index('posts_status_published_idx').on(t.status, t.publishedAt),
     index('posts_category_idx').on(t.categoryId),
+    index('posts_updated_idx').on(t.updatedAt),
   ],
 )
 
@@ -78,7 +79,10 @@ export const postsToTags = pgTable(
       .notNull()
       .references(() => tags.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.tagId] })],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.tagId] }),
+    index('posts_to_tags_tag_idx').on(t.tagId),
+  ],
 )
 
 export type Post = typeof posts.$inferSelect

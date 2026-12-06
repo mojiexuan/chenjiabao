@@ -26,7 +26,7 @@ Claude 官网风格的个人站点：文章、视频、图片墙、友链，配�
 
 ```bash
 pnpm install
-cp .env.example .env             # 填 DB_PASSWORD、NUXT_SESSION_PASSWORD，OSS/SMTP 可先留空
+cp .env.example .env             # 填 DB_PASSWORD、NUXT_SESSION_PASSWORD、ADMIN_EMAIL，OSS/SMTP 可先留空
 docker compose up -d postgres redis
 pnpm db:migrate                  # 建表
 pnpm dev                         # http://localhost:3000
@@ -38,7 +38,7 @@ pnpm dev                         # http://localhost:3000
   [auth] your@email.com 的登录验证码：217748
 ```
 
-第一个登录成功的邮箱自动成为超管。
+配置 `ADMIN_EMAIL` 时只有这个邮箱能成为超管；不配置则沿用兼容规则：第一个登录成功的邮箱成为超管。
 
 端口固定：Postgres `15432`、Redis `16379`，应用跑 `3000`。数据库和 Redis 只绑 `127.0.0.1`。
 
@@ -50,7 +50,7 @@ pnpm dev                         # http://localhost:3000
 
 1. 打开 `/login`，填邮箱 → 收到 6 位验证码
 2. 输入验证码 → 没注册过就自动建号
-3. **系统内第一个登录成功的邮箱自动成为超级管理员**，之后注册的都是普通用户
+3. 配了 `ADMIN_EMAIL` 时只有该邮箱获得超管；未配置时第一个登录的邮箱获得超管
 
 超管能进 `/admin` 管理全站；普通用户能在 `/me` 改昵称头像简介、看自己的评论记录（含待审核的），评论时不用重复填昵称邮箱。
 
@@ -85,7 +85,7 @@ pnpm dev                         # http://localhost:3000
 只把数据库和 Redis 交给 Docker，应用在宿主机上跑：
 
 ```bash
-cp .env.example .env      # 填写 DB_PASSWORD、NUXT_SESSION_PASSWORD、OSS、SMTP
+cp .env.example .env      # 填写 DB_PASSWORD、NUXT_SESSION_PASSWORD、ADMIN_EMAIL、OSS、SMTP
 docker compose up -d postgres redis
 pnpm install --frozen-lockfile
 pnpm db:migrate
@@ -95,7 +95,7 @@ NODE_ENV=production node .output/server/index.mjs
 
 用 systemd、pm2 或你习惯的进程管理器守护 `node .output/server/index.mjs` 即可。应用默认监听 `3000`，需要改端口时用 `PORT` 环境变量。
 
-起来之后用你自己的邮箱访问 `/login` 完成第一次登录，那个邮箱就是超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
+起来之后用你自己的邮箱访问 `/login` 完成第一次登录。建议在 `.env` 配好 `ADMIN_EMAIL`，只有这个邮箱能获得超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
 
 上线前确认 `NUXT_PUBLIC_SITE_URL` 或后台「站点设置 → 站点地址」填的是正式域名。它决定 canonical、sitemap、RSS、OG 图和 JSON-LD 里的绝对地址；留成 localhost 会让搜索引擎和 AI 抓取器拿到本地地址。
 

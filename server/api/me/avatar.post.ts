@@ -3,12 +3,7 @@ import { uploadAccountAvatar } from '~~/server/modules/account/account.service'
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const
 
-/**
- * 头像上传。不复用 /api/admin/upload —— 那个要超管权限，
- * 而且限额 50MB、允许视频，给普通用户开太宽。
- *
- * 也不写 media 表：媒体库是站长的素材管理，不该被用户头像灌进去。
- */
+/** 头像上传：独立限额，普通用户可用 */
 export default defineEventHandler(async (event) => {
   const user = requireUser(event)
 

@@ -1,18 +1,28 @@
+import { z } from 'zod'
+
 import { storeUploadedMedia } from '~~/server/modules/media/media.service'
 
+const dimensionsSchema = z.object({
+  width: z.coerce.number().int().positive().max(20_000).nullable(),
+  height: z.coerce.number().int().positive().max(20_000).nullable(),
+})
+
 /**
- * 文件经服务端转发到 OSS。
- * 相比预签名直传多一跳带宽，但省掉存储桶跨域配置，
- * 而且 AccessKey 完全不出服务端。
+ * 文件经服务端转发到 OSS，AccessKey 不出服务端。
  */
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  const user = requireAdmin(event)
 
   if (!ossReady()) {
     throw createError({
       statusCode: 503,
       statusMessage: 'OSS 未配置，请补全 ALIBABA_CLOUD_OSS_* 环境变量',
     })
+  }
+
+  const ipHash = clientIpHash(event)
+  if (!(await checkRateLimit(`upload:${user.id}:${ipHash}`, 30, 10 * 60_000))) {
+    throw createError({ statusCode: 429, statusMessage: '上传太频繁了，稍后再试' })
   }
 
   const parts = await readMultipartFormData(event)
@@ -33,17 +43,23 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 415, statusMessage: `不支持的文件类型：${contentType}` })
   }
 
-  // 尺寸由前端读取后回传，服务端不引入 sharp
-  const width = Number(parts?.find((p) => p.name === 'width')?.data?.toString()) || null
-  const height = Number(parts?.find((p) => p.name === 'height')?.data?.toString()) || null
+  const widthRaw = parts?.find((p) => p.name === 'width')?.data?.toString().trim()
+  const heightRaw = parts?.find((p) => p.name === 'height')?.data?.toString().trim()
+  const dimensions = dimensionsSchema.safeParse({
+    width: widthRaw || null,
+    height: heightRaw || null,
+  })
+  if (!dimensions.success) {
+    throw createError({ statusCode: 400, statusMessage: '图片尺寸不合法' })
+  }
 
   const { url, key } = await storeUploadedMedia({
     buffer: file.data,
     filename: file.filename,
     contentType,
-    width,
-    height,
+    width: dimensions.data.width,
+    height: dimensions.data.height,
   })
 
-  return { ok: true, url, key, width, height }
+  return { ok: true, url, key, width: dimensions.data.width, height: dimensions.data.height }
 })

@@ -24,7 +24,10 @@ export const albums = pgTable(
     order: integer('order').default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('albums_slug_idx').on(t.slug)],
+  (t) => [
+    uniqueIndex('albums_slug_idx').on(t.slug),
+    index('albums_visible_order_idx').on(t.visible, t.order),
+  ],
 )
 
 export const photos = pgTable(
@@ -42,7 +45,10 @@ export const photos = pgTable(
     order: integer('order').default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index('photos_album_idx').on(t.albumId, t.order)],
+  (t) => [
+    index('photos_album_idx').on(t.albumId, t.order),
+    index('photos_taken_idx').on(t.takenAt),
+  ],
 )
 
 export type Album = typeof albums.$inferSelect

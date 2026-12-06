@@ -98,7 +98,7 @@ export async function getTopPosts(limit = 5) {
   return db
     .select({ id: posts.id, title: posts.title, slug: posts.slug, views: posts.views })
     .from(posts)
-    .where(eq(posts.status, 'published'))
+    .where(livePostFilter())
     .orderBy(desc(posts.views))
     .limit(limit)
 }

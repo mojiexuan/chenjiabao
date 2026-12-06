@@ -6,6 +6,7 @@ import {
   optionalUrlSchema,
   orderSchema,
   slugSchema,
+  socialUrlSchema,
   urlSchema,
 } from './common'
 import { DEFAULT_CATEGORY_COLOR } from '../constants/site'
@@ -16,19 +17,14 @@ export const postInputSchema = z.object({
   title: z.string().trim().min(1, '标题不能为空').max(255, '标题最多 255 个字'),
   slug: slugSchema.optional(),
   excerpt: z.string().trim().max(500, '摘要最多 500 个字').optional(),
-  content: z.string().min(1, '内容不能为空'),
-  /** 主封面。卡片、OG 图、RSS 都用它，所以单独存在 posts 表上 */
-  coverImage: z.string().trim().max(500).optional(),
-  /**
-   * 详情页横幅的附加封面（第二张起）。
-   * 上限 8 张 —— 横幅是轮播，再多也没人看得完，而且每张都要下载。
-   */
+  content: z.string().min(1, '内容不能为空').max(2_000_000, '正文太长了'),
+  coverImage: optionalUrlSchema(500),
   extraCovers: z
     .array(
       z.object({
-        url: z.string().trim().min(1).max(500),
-        width: z.coerce.number().int().positive().nullish(),
-        height: z.coerce.number().int().positive().nullish(),
+        url: urlSchema(500),
+        width: z.coerce.number().int().positive().max(20_000).nullish(),
+        height: z.coerce.number().int().positive().max(20_000).nullish(),
       }),
     )
     .max(8, '附加封面最多 8 张')
@@ -39,8 +35,15 @@ export const postInputSchema = z.object({
   publishedAt: z.string().datetime({ offset: true }).nullish().or(z.literal('')),
   seoTitle: z.string().trim().max(255).optional(),
   seoDescription: z.string().trim().max(500).optional(),
-  ogImage: z.string().trim().max(500).optional(),
-  tagNames: z.string().max(500, '标签太多了').optional(),
+  ogImage: optionalUrlSchema(500),
+  tagNames: z
+    .string()
+    .max(500, '标签太多了')
+    .refine(
+      (v) => v.split(/[,，]/).every((name) => name.trim().length <= 60),
+      '单个标签最多 60 个字',
+    )
+    .optional(),
 })
 
 export type PostInput = z.infer<typeof postInputSchema>
@@ -62,8 +65,8 @@ export const videoInputSchema = z.object({
   slug: slugSchema.optional(),
   description: z.string().trim().max(2000).optional(),
   provider: z.enum(['bilibili', 'youtube', 'self'], { message: '来源不合法' }),
-  videoUrl: z.string().trim().min(1, '视频地址不能为空').max(500),
-  thumbnail: z.string().trim().max(500).optional(),
+  videoUrl: urlSchema(500),
+  thumbnail: optionalUrlSchema(500),
   duration: z.coerce.number().int().min(0).max(86400).nullish(),
   visible: z.boolean().default(true),
   order: orderSchema,
@@ -73,15 +76,15 @@ export const albumInputSchema = z.object({
   title: z.string().trim().min(1, '标题不能为空').max(255),
   slug: slugSchema.optional(),
   description: z.string().trim().max(2000).optional(),
-  coverImage: z.string().trim().max(500).optional(),
+  coverImage: optionalUrlSchema(500),
   visible: z.boolean().default(true),
   order: orderSchema,
 })
 
 export const photoInputSchema = z.object({
-  url: urlSchema(),
-  width: z.coerce.number().int().positive(),
-  height: z.coerce.number().int().positive(),
+  url: urlSchema(500),
+  width: z.coerce.number().int().positive().max(20_000),
+  height: z.coerce.number().int().positive().max(20_000),
   caption: z.string().trim().max(300).optional(),
   location: z.string().trim().max(120).optional(),
 })
@@ -89,7 +92,7 @@ export const photoInputSchema = z.object({
 export const socialInputSchema = z.object({
   platform: z.string().trim().min(1, '平台标识不能为空').max(60),
   label: z.string().trim().min(1, '显示名称不能为空').max(100),
-  url: z.string().trim().min(1, '链接不能为空').max(500),
+  url: socialUrlSchema(500),
   icon: z.string().trim().min(1, '图标不能为空').max(60),
   visible: z.boolean().default(true),
   order: orderSchema,

@@ -31,9 +31,23 @@ export const hexColorSchema = z
   .trim()
   .regex(/^#[0-9a-fA-F]{6}$/, '颜色格式应为 #RRGGBB')
 
-/** 必填的绝对地址 */
+/** 必填的绝对地址：只允许 http(s)，避免 javascript:/data: 入库 */
 export const urlSchema = (max = 500) =>
-  z.string().trim().min(1, '链接不能为空').max(max).url('网址格式不对')
+  z
+    .string()
+    .trim()
+    .min(1, '链接不能为空')
+    .max(max)
+    .refine((v) => /^https?:\/\//i.test(v), '需要以 http:// 或 https:// 开头')
+
+/** 社交账号可以是 http(s) 或 mailto */
+export const socialUrlSchema = (max = 500) =>
+  z
+    .string()
+    .trim()
+    .min(1, '链接不能为空')
+    .max(max)
+    .refine((v) => /^(https?:\/\/|mailto:)/i.test(v), '需要 http(s) 或 mailto 链接')
 
 /** 可选的绝对地址：允许留空，填了就必须是合法 http(s) 链接 */
 export const optionalUrlSchema = (max = 500) =>

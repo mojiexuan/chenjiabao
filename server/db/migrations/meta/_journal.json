@@ -43,6 +43,20 @@
       "when": 1796487350370,
       "tag": "0005_lame_senator_kelly",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796560348401,
+      "tag": "0006_stiff_cannonball",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796560950563,
+      "tag": "0007_melted_morgan_stark",
+      "breakpoints": true
     }
   ]
 }

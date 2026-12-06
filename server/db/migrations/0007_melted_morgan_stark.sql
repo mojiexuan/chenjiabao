@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "email_codes_active_email_idx" ON "email_codes" USING btree ("email") WHERE "email_codes"."consumed_at" IS NULL;

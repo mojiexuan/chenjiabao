@@ -1,5 +1,6 @@
 import rehypeShiki from '@shikijs/rehype'
 import rehypeAutolinkHeadings from 'rehype-autolink-headings'
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
 import rehypeStringify from 'rehype-stringify'
 import remarkGfm from 'remark-gfm'
@@ -9,10 +10,20 @@ import { unified } from 'unified'
 
 import type { TocItem } from '#shared/types/toc'
 
+const sanitizeSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    code: [...(defaultSchema.attributes?.code ?? []), 'className'],
+  },
+}
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
+  // 先清掉正文里的原始 HTML，再交给受信任的 slug/高亮插件加工
+  .use(rehypeSanitize, sanitizeSchema)
   .use(rehypeSlug)
   // 标题外面套一层 <a class="heading-anchor">，hover 显示锚点
   .use(rehypeAutolinkHeadings, {

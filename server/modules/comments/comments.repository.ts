@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto'
+
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import type {
@@ -8,6 +10,7 @@ import type {
 
 import { db } from '../../db'
 import { comments, posts } from '../../db/schema'
+import { secretPepper } from '../../utils/env'
 import { livePostFilter } from '../posts/posts.repository'
 import type { NewComment } from './comments.types'
 
@@ -31,10 +34,9 @@ function stripEmail<T extends { authorEmail: string }>({
 }
 
 function hashForAvatar(email: string): string {
-  let h = 0
-  const s = email.trim().toLowerCase()
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return Math.abs(h).toString(16)
+  return createHmac('sha256', secretPepper())
+    .update(email.trim().toLowerCase())
+    .digest('hex')
 }
 
 /**

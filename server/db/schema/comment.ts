@@ -8,6 +8,7 @@ import {
   text,
   timestamp,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 import { COMMENT_STATUSES } from '../../../shared/enums/comment'
@@ -25,7 +26,9 @@ export const comments = pgTable(
     postId: integer('post_id')
       .notNull()
       .references(() => posts.id, { onDelete: 'cascade' }),
-    parentId: integer('parent_id'),
+    parentId: integer('parent_id').references((): AnyPgColumn => comments.id, {
+      onDelete: 'cascade',
+    }),
     // 登录用户留言时关联账号；游客评论为 null
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     authorName: varchar('author_name', { length: 60 }).notNull(),
@@ -41,6 +44,8 @@ export const comments = pgTable(
   (t) => [
     index('comments_post_status_idx').on(t.postId, t.status),
     index('comments_parent_idx').on(t.parentId),
+    index('comments_user_created_idx').on(t.userId, t.createdAt),
+    index('comments_status_created_idx').on(t.status, t.createdAt),
   ],
 )
 

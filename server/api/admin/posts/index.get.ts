@@ -4,7 +4,7 @@ import { getAdminPosts } from '~~/server/modules/posts/posts.admin.repository'
 
 const querySchema = z.object({
   status: z.enum(['draft', 'published']).optional(),
-  search: z.string().optional(),
+  search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 })

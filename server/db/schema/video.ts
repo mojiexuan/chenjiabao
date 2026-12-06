@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -32,7 +33,10 @@ export const videos = pgTable(
     publishedAt: timestamp('published_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('videos_slug_idx').on(t.slug)],
+  (t) => [
+    uniqueIndex('videos_slug_idx').on(t.slug),
+    index('videos_visible_order_idx').on(t.visible, t.order),
+  ],
 )
 
 export type Video = typeof videos.$inferSelect

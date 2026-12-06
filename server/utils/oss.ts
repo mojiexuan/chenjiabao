@@ -3,6 +3,8 @@ import path from 'node:path'
 
 import OSS from 'ali-oss'
 
+import { logError, logWarn } from './logger'
+
 // @types/ali-oss 还没补上 authorizationV4，运行时（6.22+）是支持的
 type OssOptions = OSS.Options & { authorizationV4?: boolean }
 
@@ -58,14 +60,25 @@ export function getFullUrl(filePath: string | null): string | null {
   return `${endpoint}/${filePath.replace(/^\/+/, '')}`
 }
 
+/** 只使用服务端认可的扩展名，不把用户文件名的后缀直接拼进 key */
+const EXTENSION_BY_TYPE: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/avif': '.avif',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+}
+
 /** chenjiabao/blog/20260808/20260808143022_A3F9K1.jpg */
-export function buildObjectName(filename: string): string {
+export function buildObjectName(filename: string, contentType: string): string {
   const now = new Date()
   const p = (n: number) => String(n).padStart(2, '0')
   const datePath = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`
   const compact = `${datePath}${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
   const rand = randomBytes(4).toString('hex').toUpperCase().slice(0, 6)
-  const ext = path.extname(filename).toLowerCase() || '.png'
+  const ext = EXTENSION_BY_TYPE[contentType] ?? (path.extname(filename).toLowerCase() || '.bin')
   return `${OSS_KEY_PREFIX}/${datePath}/${compact}_${rand}${ext}`
 }
 
@@ -74,7 +87,7 @@ export async function uploadBuffer(params: {
   filename: string
   contentType: string
 }): Promise<{ url: string; key: string }> {
-  const objectName = buildObjectName(params.filename)
+  const objectName = buildObjectName(params.filename, params.contentType)
 
   try {
     const res = await getClient().put(objectName, params.buffer, {
@@ -89,7 +102,7 @@ export async function uploadBuffer(params: {
     })
     return { url: getFullUrl(res.name) ?? res.url, key: res.name }
   } catch (err) {
-    console.error('[oss] 上传失败:', err)
+    logError('oss', '上传失败', err)
     throw createError({ statusCode: 502, statusMessage: '上传到 OSS 失败' })
   }
 }
@@ -107,14 +120,14 @@ export async function deleteObject(urlOrKey: string | null): Promise<void> {
 
   // 只允许删自己前缀下的对象，避免传入任意 key 误删桶内其他文件
   if (!objectName.startsWith(`${OSS_KEY_PREFIX}/`)) {
-    console.warn('[oss] 跳过前缀外的删除请求:', objectName)
+    logWarn('oss', '跳过前缀外的删除请求')
     return
   }
 
   try {
     await getClient().delete(objectName)
   } catch (err) {
-    console.error('[oss] 删除失败:', err)
+    logError('oss', '删除失败', err)
     throw createError({ statusCode: 502, statusMessage: '从 OSS 删除失败' })
   }
 }

@@ -1,3 +1,5 @@
+import { isUniqueViolation } from '~~/server/utils/db-errors'
+
 export default defineEventHandler(async (event) => {
   const { email } = await validateBody(event, sendCodeSchema)
 
@@ -16,23 +18,30 @@ export default defineEventHandler(async (event) => {
   const { siteName } = await getSettings()
 
   // 发信成功才落库，失败就当这次请求没发生过，用户可以立刻重试
-  await issueCode(email, ipHash, async (code) => {
-    // 开发环境且没配 SMTP：打到控制台就算送达，本地不装邮件服务也能登录。
-    // 生产环境不走这条 —— 没配 SMTP 就该明确报错，而不是静默地让人登不进来。
-    if (import.meta.dev && !mailReady()) {
-      console.log(`\n  [auth] ${email} 的登录验证码：${code}\n`)
-      return
-    }
+  try {
+    await issueCode(email, ipHash, async (code) => {
+      // 开发环境且没配 SMTP：打到控制台就算送达，本地不装邮件服务也能登录。
+      // 生产环境不走这条 —— 没配 SMTP 就该明确报错，而不是静默地让人登不进来。
+      if (import.meta.dev && !mailReady()) {
+        logInfo('auth', `${email} 的登录验证码：${code}`)
+        return
+      }
 
-    await sendMailStrict({
-      to: email,
-      subject: `${code} 是你的登录验证码 · ${siteName}`,
-      html: codeTemplate({ code, siteName, minutes: CODE_TTL_MINUTES }),
+      await sendMailStrict({
+        to: email,
+        subject: `${code} 是你的登录验证码 · ${siteName}`,
+        html: codeTemplate({ code, siteName, minutes: CODE_TTL_MINUTES }),
+      })
+      if (import.meta.dev) logInfo('auth', `${email} 的验证码：${code}`)
     })
-    if (import.meta.dev) console.log(`[auth] ${email} 的验证码：${code}`)
-  })
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw createError({ statusCode: 429, statusMessage: '验证码已发送，请稍后再试' })
+    }
+    throw error
+  }
 
-  event.waitUntil(pruneExpiredCodes())
+  event.waitUntil(pruneExpiredCodes().catch(() => {}))
 
   return { ok: true, message: '验证码已发送，10 分钟内有效', expiresInMinutes: CODE_TTL_MINUTES }
 })

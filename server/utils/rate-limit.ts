@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 
+import { logError } from './logger'
+
 type Bucket = { count: number; resetAt: number }
 
 // 没有 Redis 时的兜底。单实例够用，多实例会各算一份。
@@ -53,7 +55,7 @@ export async function checkRateLimit(key: string, limit = 3, windowMs = 60_000):
     } catch (err) {
       // Redis 挂了不能把接口一起带下去，退回内存计数
       markRedisFailure()
-      console.error('[rate-limit] Redis 不可用，回退内存计数:', (err as Error).message)
+      logError('rate-limit', 'Redis 不可用，回退内存计数', err)
     }
   }
 
@@ -87,6 +89,13 @@ function checkInMemory(key: string, limit: number, windowMs: number): boolean {
   const bucket = buckets.get(key)
 
   if (!bucket || now > bucket.resetAt) {
+    if (buckets.size >= 10_000) {
+      // 极端情况下按插入顺序淘汰最旧的一批，避免 Map 无上限增长
+      for (const oldest of buckets.keys()) {
+        buckets.delete(oldest)
+        if (buckets.size <= 8_000) break
+      }
+    }
     buckets.set(key, { count: 1, resetAt: now + windowMs })
     cleanup(now)
     return true

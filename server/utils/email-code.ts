@@ -51,17 +51,19 @@ export async function issueCode(
   const code = generateCode()
   await deliver(code)
 
-  // 同邮箱的旧码全部作废，避免多封邮件同时有效
-  await db
-    .update(emailCodes)
-    .set({ consumedAt: new Date() })
-    .where(and(eq(emailCodes.email, email), isNull(emailCodes.consumedAt)))
+  // 旧码作废和新码写入放在同一事务，避免只成功一半
+  await db.transaction(async (tx) => {
+    await tx
+      .update(emailCodes)
+      .set({ consumedAt: new Date() })
+      .where(and(eq(emailCodes.email, email), isNull(emailCodes.consumedAt)))
 
-  await db.insert(emailCodes).values({
-    email,
-    codeHash: hashCode(email, code),
-    expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
-    ipHash,
+    await tx.insert(emailCodes).values({
+      email,
+      codeHash: hashCode(email, code),
+      expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
+      ipHash,
+    })
   })
 }
 
@@ -86,19 +88,22 @@ export async function verifyCode(email: string, code: string): Promise<VerifyRes
   const matched = expected.length === actual.length && timingSafeEqual(expected, actual)
 
   if (!matched) {
-    // 累加失败次数，够 5 次这条码就废了
+    // 条件更新，避免并发请求把尝试次数刷过上限
     await db
       .update(emailCodes)
       .set({ attempts: sql`${emailCodes.attempts} + 1` })
-      .where(eq(emailCodes.id, row.id))
+      .where(and(eq(emailCodes.id, row.id), sql`${emailCodes.attempts} < ${MAX_CODE_ATTEMPTS}`))
     return { ok: false, reason: 'mismatch' }
   }
 
-  // 一次性消费，防止同一个码重复登录
-  await db
+  // 原子消费：并发请求里只有一个能把未消费改成已消费
+  const [consumed] = await db
     .update(emailCodes)
     .set({ consumedAt: new Date() })
-    .where(eq(emailCodes.id, row.id))
+    .where(and(eq(emailCodes.id, row.id), isNull(emailCodes.consumedAt)))
+    .returning({ id: emailCodes.id })
+
+  if (!consumed) return { ok: false, reason: 'not_found' }
 
   return { ok: true }
 }

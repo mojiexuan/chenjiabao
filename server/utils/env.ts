@@ -16,6 +16,9 @@ const schema = z.object({
   /* 会话密钥 */
   NUXT_SESSION_PASSWORD: z.string().min(32),
 
+  /* 首个超管白名单；不配置时沿用旧规则（第一个注册用户） */
+  ADMIN_EMAIL: z.string().trim().email().optional(),
+
   /* 邮件可选 */
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(465),

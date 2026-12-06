@@ -156,13 +156,12 @@ export async function updatePhotoMeta(
   id: number,
   meta: { caption?: string; location?: string },
 ) {
-  await db
-    .update(photos)
-    .set({
-      caption: meta.caption?.trim() || null,
-      location: meta.location?.trim() || null,
-    })
-    .where(eq(photos.id, id))
+  const patch: { caption?: string | null; location?: string | null } = {}
+  if (meta.caption !== undefined) patch.caption = meta.caption.trim() || null
+  if (meta.location !== undefined) patch.location = meta.location.trim() || null
+  if (!Object.keys(patch).length) return
+
+  await db.update(photos).set(patch).where(eq(photos.id, id))
 }
 
 export async function deletePhoto(id: number) {

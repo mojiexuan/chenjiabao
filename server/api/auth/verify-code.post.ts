@@ -22,8 +22,8 @@ export default defineEventHandler(async (event) => {
   const { user, created } = await findOrCreateUser(email)
 
   const { token, expiresAt } = await issueSession(event, user.id)
-  // 顺手清掉过期会话，省一个定时任务
-  await pruneSessions()
+  // 清理过期会话失败不影响登录
+  await pruneSessions().catch(() => {})
 
   return {
     ok: true,
@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     },
     message: created
       ? user.role === 'super_admin'
-        ? '欢迎，你是这个站点的第一个用户，已获得超级管理员权限'
+        ? '欢迎，你已获得超级管理员权限'
         : '注册成功，欢迎'
       : '登录成功',
   }

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const sessionUser = getOptionalUser(event)
 
   // 登录用户的昵称邮箱一律取会话里的，忽略前端传值 —— 否则能顶着别人的名字发言
-  const authorName = sessionUser?.name ?? body.authorName
+  const authorName = (sessionUser?.name ?? body.authorName ?? '').slice(0, 60)
   const authorEmail = sessionUser?.email ?? body.authorEmail
   if (!authorName || !authorEmail) {
     throw createError({ statusCode: 400, statusMessage: '请填写昵称和邮箱，或先登录' })

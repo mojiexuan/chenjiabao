@@ -16,8 +16,8 @@ export default defineEventHandler(async (event) => {
   const created = await createAuthorReply({
     postId: body.postId,
     parentId: body.parentId,
-    authorName: user.name ?? '作者',
-    authorEmail: user.email ?? 'author@local',
+    authorName: user.name.slice(0, 60),
+    authorEmail: user.email,
     content: body.content,
   })
   if (!created) throw createError({ statusCode: 404, statusMessage: '父评论不存在' })

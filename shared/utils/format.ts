@@ -6,11 +6,20 @@ export function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
+/** 站点统一按东八区展示，避免 SSR（UTC）与浏览器水合出两个日期 */
+const DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
 /**
  * 日期格式化，只认 yyyy / MM / M / dd / d / HH / mm / ss 八个记号，其余字符原样输出。
- *
- * 不用 date-fns：全站只用到这几个记号，为它多下载几十 KB 不划算。
- * 和 date-fns 一样按运行环境的本地时区取值。
  */
 export function formatDate(
   date: Date | string | null | undefined,
@@ -19,17 +28,21 @@ export function formatDate(
   if (!date) return ''
   const d = new Date(date)
   if (Number.isNaN(d.getTime())) return ''
-  const parts: Record<string, string> = {
-    yyyy: String(d.getFullYear()),
-    MM: pad2(d.getMonth() + 1),
-    M: String(d.getMonth() + 1),
-    dd: pad2(d.getDate()),
-    d: String(d.getDate()),
-    HH: pad2(d.getHours()),
-    mm: pad2(d.getMinutes()),
-    ss: pad2(d.getSeconds()),
+
+  const parts = Object.fromEntries(
+    DATE_TIME_FORMATTER.formatToParts(d).map((part) => [part.type, part.value]),
+  )
+  const values: Record<string, string> = {
+    yyyy: parts.year!,
+    MM: parts.month!,
+    M: String(Number(parts.month)),
+    dd: parts.day!,
+    d: String(Number(parts.day)),
+    HH: parts.hour!,
+    mm: parts.minute!,
+    ss: parts.second!,
   }
-  return pattern.replace(/yyyy|MM|M|dd|d|HH|mm|ss/g, (token) => parts[token]!)
+  return pattern.replace(/yyyy|MM|M|dd|d|HH|mm|ss/g, (token) => values[token]!)
 }
 
 /** 中文按字数、英文按词数估算阅读时长 */

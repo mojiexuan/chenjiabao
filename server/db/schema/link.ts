@@ -1,4 +1,13 @@
-import { boolean, integer, pgEnum, pgTable, serial, timestamp, varchar } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  serial,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core'
 
 import { LINK_STATUSES } from '../../../shared/enums/link'
 
@@ -16,7 +25,7 @@ export const friendLinks = pgTable('friend_links', {
   status: linkStatus('status').default('pending').notNull(),
   order: integer('order').default(0).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
+}, (t) => [index('friend_links_status_order_idx').on(t.status, t.order)])
 
 export const socialLinks = pgTable('social_links', {
   id: serial('id').primaryKey(),
@@ -27,7 +36,7 @@ export const socialLinks = pgTable('social_links', {
   qrcode: varchar('qrcode', { length: 500 }),
   visible: boolean('visible').default(true).notNull(),
   order: integer('order').default(0).notNull(),
-})
+}, (t) => [index('social_links_visible_order_idx').on(t.visible, t.order)])
 
 export type FriendLink = typeof friendLinks.$inferSelect
 export type SocialLink = typeof socialLinks.$inferSelect

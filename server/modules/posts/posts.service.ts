@@ -1,10 +1,11 @@
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 
 import type { PostInput } from '#shared/schemas/content'
 import { excerptFrom, readingTime } from '#shared/utils/format'
 
 import { db } from '../../db'
 import { postCovers, posts, postsToTags } from '../../db/schema'
+import { isUniqueViolation } from '../../utils/db-errors'
 import { resolveTags } from '../taxonomy/taxonomy.service'
 
 /** OG 渲染依赖 satori/resvg；只在写操作时动态加载，别拖慢普通查询 */
@@ -36,15 +37,14 @@ export async function uniquePostSlug(base: string, excludeId?: number): Promise<
   return `${base}-${Date.now()}`
 }
 
-/**
- * 附加封面整体重建，不做逐条 diff。
- * 这张表每篇文章最多 8 行，整删整插比处理排序 bug 便宜。
- */
-export async function syncPostCovers(postId: number, covers: PostInput['extraCovers']) {
-  await db.delete(postCovers).where(eq(postCovers.postId, postId))
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/** 附加封面整体重建；调用方负责事务边界 */
+async function syncPostCovers(tx: Tx, postId: number, covers: PostInput['extraCovers']) {
+  await tx.delete(postCovers).where(eq(postCovers.postId, postId))
   if (!covers.length) return
 
-  await db.insert(postCovers).values(
+  await tx.insert(postCovers).values(
     covers.map((c, i) => ({
       postId,
       url: c.url,
@@ -83,18 +83,31 @@ export function buildPostValues(input: PostInput, slug: string, fallbackPublishe
 }
 
 export async function createPost(input: PostInput, slug: string, tagIds: number[]) {
-  const [created] = await db
-    .insert(posts)
-    .values(buildPostValues(input, slug))
-    .returning({ id: posts.id, slug: posts.slug })
+  let created
+  try {
+    created = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(posts)
+        .values(buildPostValues(input, slug))
+        .returning({ id: posts.id, slug: posts.slug })
 
-  if (created && tagIds.length) {
-    await db.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: created.id, tagId })))
+      if (!row) throw new Error('文章创建失败')
+
+      if (tagIds.length) {
+        await tx.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: row.id, tagId })))
+      }
+      await syncPostCovers(tx, row.id, input.extraCovers)
+      return row
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw createError({ statusCode: 409, statusMessage: 'slug 或标签冲突，请重试' })
+    }
+    throw error
   }
 
-  await syncPostCovers(created!.id, input.extraCovers)
   await invalidateOgImages()
-  return created!
+  return created
 }
 
 /** 更新前要拿旧 slug 判断是否改名、拿旧 publishedAt 保留首发时间 */
@@ -113,15 +126,26 @@ export async function updatePost(
   slug: string,
   publishedAt: Date | null,
 ) {
-  await db.update(posts).set(buildPostValues(input, slug, publishedAt)).where(eq(posts.id, id))
-
   const tagIds = await resolveTags(input.tagNames)
-  await db.delete(postsToTags).where(eq(postsToTags.postId, id))
-  if (tagIds.length) {
-    await db.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: id, tagId })))
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(posts).set(buildPostValues(input, slug, publishedAt)).where(eq(posts.id, id))
+
+      await tx.delete(postsToTags).where(eq(postsToTags.postId, id))
+      if (tagIds.length) {
+        await tx.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: id, tagId })))
+      }
+
+      await syncPostCovers(tx, id, input.extraCovers)
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw createError({ statusCode: 409, statusMessage: 'slug 或标签冲突，请重试' })
+    }
+    throw error
   }
 
-  await syncPostCovers(id, input.extraCovers)
   await invalidateOgImages()
 }
 
@@ -170,7 +194,14 @@ export async function bulkPostAction(
   } else if (action === 'publish' || action === 'draft') {
     await db
       .update(posts)
-      .set({ status: action === 'publish' ? 'published' : 'draft', updatedAt: new Date() })
+      .set({
+        status: action === 'publish' ? 'published' : 'draft',
+        publishedAt:
+          action === 'publish'
+            ? sql`COALESCE(${posts.publishedAt}, NOW())`
+            : null,
+        updatedAt: new Date(),
+      })
       .where(inArray(posts.id, ids))
   } else {
     await db

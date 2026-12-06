@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { getAdminUsers } from '~~/server/modules/users/users.repository'
 
 const querySchema = z.object({
-  search: z.string().optional(),
+  search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 })

@@ -54,7 +54,14 @@ export const emailCodes = pgTable(
     ipHash: varchar('ip_hash', { length: 64 }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index('email_codes_email_idx').on(t.email, t.createdAt)],
+  (t) => [
+    index('email_codes_email_idx').on(t.email, t.createdAt),
+    index('email_codes_expires_idx').on(t.expiresAt),
+    // 同一邮箱只能有一封未消费的验证码，避免并发发码留下多个有效码
+    uniqueIndex('email_codes_active_email_idx')
+      .on(t.email)
+      .where(sql`${t.consumedAt} IS NULL`),
+  ],
 )
 
 /**
@@ -79,6 +86,7 @@ export const sessions = pgTable(
   (t) => [
     uniqueIndex('sessions_token_idx').on(t.tokenHash),
     index('sessions_user_idx').on(t.userId, t.expiresAt),
+    index('sessions_expires_idx').on(t.expiresAt),
   ],
 )
 

@@ -7,20 +7,44 @@ import { categories, tags } from '../../db/schema'
 
 /** 标签名 → id 列表；不存在的标签顺手创建。一次最多 12 个。 */
 export async function resolveTags(input?: string | null): Promise<number[]> {
-  const names = (input ?? '')
-    .split(/[,，]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 12)
+  const names = [
+    ...new Set(
+      (input ?? '')
+        .split(/[,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 12)
   if (!names.length) return []
+
+  for (const name of names) {
+    if (name.length > 60) {
+      throw createError({ statusCode: 400, statusMessage: '单个标签最多 60 个字' })
+    }
+  }
 
   const existing = await db.select().from(tags).where(inArray(tags.name, names))
   const found = new Map(existing.map((t) => [t.name, t.id]))
 
   for (const name of names.filter((n) => !found.has(n))) {
     const slug = await uniqueTagSlug(slugify(name))
-    const [row] = await db.insert(tags).values({ name, slug }).returning({ id: tags.id })
-    found.set(name, row!.id)
+    const [row] = await db
+      .insert(tags)
+      .values({ name, slug })
+      .onConflictDoNothing({ target: tags.name })
+      .returning({ id: tags.id })
+
+    if (row) {
+      found.set(name, row.id)
+      continue
+    }
+
+    const [existingTag] = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(eq(tags.name, name))
+      .limit(1)
+    if (existingTag) found.set(name, existingTag.id)
   }
 
   return names.map((name) => found.get(name)!)

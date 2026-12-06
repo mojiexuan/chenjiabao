@@ -1,4 +1,5 @@
 import { deleteObject, uploadBuffer } from '../../utils/oss'
+import { logError } from '../../utils/logger'
 import {
   albumExists as albumExistsInDb,
   deleteAlbum as deleteAlbumInDb,
@@ -71,7 +72,7 @@ export async function deleteMedia(id: number): Promise<boolean> {
   try {
     await deleteObject(row.key)
   } catch (err) {
-    console.error('[media] 删除对象失败:', err)
+    logError('media', '删除对象失败', err)
   }
 
   await deleteMediaRecord(id)
@@ -92,15 +93,21 @@ export async function storeUploadedMedia(params: {
     contentType: params.contentType,
   })
 
-  await insertMediaRecord({
-    url,
-    key,
-    filename: params.filename.slice(0, 255),
-    mimeType: params.contentType,
-    size: params.buffer.length,
-    width: params.width,
-    height: params.height,
-  })
+  try {
+    await insertMediaRecord({
+      url,
+      key,
+      filename: params.filename.slice(0, 255),
+      mimeType: params.contentType,
+      size: params.buffer.length,
+      width: params.width,
+      height: params.height,
+    })
+  } catch (error) {
+    // 记录写失败就回收刚上传的对象，避免 OSS 留孤儿
+    await deleteObject(key).catch(() => {})
+    throw error
+  }
 
   return { url, key }
 }

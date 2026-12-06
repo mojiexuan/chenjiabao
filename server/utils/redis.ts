@@ -1,5 +1,7 @@
 import Redis from 'ioredis'
 
+import { logError } from './logger'
+
 /**
  * Redis 连接。未配置 REDIS_HOST / REDIS_PORT 时返回 null，限流回退到内存。
  * 多实例部署需要配置，否则每个实例各算一份限流。
@@ -22,7 +24,7 @@ function createClient(): Redis | null {
 
   client.on('error', (err) => {
     // ioredis 会自己重连，这里只是别让未捕获的 error 事件把进程带崩
-    console.error('[redis] 连接错误:', err.message)
+    logError('redis', '连接错误', err)
   })
 
   return client

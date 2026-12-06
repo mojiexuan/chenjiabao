@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
-import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 
 import { db } from '../db'
@@ -177,7 +177,11 @@ export async function resolveSession(event: H3Event): Promise<SessionUser | null
 /** 设备列表的「最近活动」：一天最多更新一次，避免每个请求都写库 */
 async function touchSession(sessionId: number, lastSeenAt: Date) {
   if (Date.now() - lastSeenAt.getTime() < TOUCH_AFTER_MS) return
-  await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, sessionId))
+  try {
+    await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, sessionId))
+  } catch {
+    // 最近活动写失败不影响本次请求
+  }
 }
 
 /** 当前设备下线：吊销对应 jti，并清 Cookie */
@@ -205,12 +209,9 @@ export async function revokeUserSessions(userId: number): Promise<void> {
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
 }
 
-/** 清理过期/已吊销超过一天的记录 */
+/** 清理过期会话；已吊销的行保留到 JWT 自然过期，避免旧 token 复活 */
 export async function pruneSessions(): Promise<void> {
-  const cutoff = new Date(Date.now() - 24 * 60 * 60_000)
-  await db
-    .delete(sessions)
-    .where(or(lt(sessions.expiresAt, cutoff), lt(sessions.revokedAt, cutoff)))
+  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()))
 }
 
 /** 供个人中心展示登录设备列表 */

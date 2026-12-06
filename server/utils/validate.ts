@@ -57,10 +57,10 @@ export function requireIdParam(event: H3Event, name = 'id'): number {
   return result.data
 }
 
-/** 取路由参数里的字符串（slug 一类），做长度与字符兜底 */
+/** 取路由参数里的字符串（slug 一类），做长度兜底 */
 export function requireStringParam(event: H3Event, name: string, max = 191): string {
   const raw = getRouterParam(event, name)
-  const value = typeof raw === 'string' ? decodeURIComponent(raw).trim() : ''
+  const value = typeof raw === 'string' ? raw.trim() : ''
   if (!value || value.length > max) {
     throw createError({ statusCode: 400, statusMessage: `参数 ${name} 不合法` })
   }

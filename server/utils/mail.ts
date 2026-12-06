@@ -1,5 +1,7 @@
 import nodemailer, { type Transporter } from 'nodemailer'
 
+import { logError } from './logger'
+
 let transporter: Transporter | null = null
 let initialized = false
 
@@ -31,7 +33,7 @@ export async function sendMail(opts: { to: string; subject: string; html: string
     const c = mailConfig()!
     await t.sendMail({ from: c.user, ...opts })
   } catch (err) {
-    console.error('[mail] 发送失败:', err)
+    logError('mail', '发送失败', err)
   }
 }
 
@@ -44,7 +46,7 @@ export async function sendMailStrict(opts: { to: string; subject: string; html: 
   try {
     await t.sendMail({ from: mailConfig()!.user, ...opts })
   } catch (err) {
-    console.error('[mail] 验证码发送失败:', err)
+    logError('mail', '验证码发送失败', err)
     throw createError({ statusCode: 502, statusMessage: '验证码发送失败，请稍后重试' })
   }
 }

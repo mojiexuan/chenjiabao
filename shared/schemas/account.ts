@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { codeSchema, emailSchema, optionalUrlSchema } from './common'
+import { codeSchema, emailSchema, optionalUrlSchema, urlSchema } from './common'
 
 /** 账号与站点设置相关的输入校验 */
 
@@ -64,13 +64,7 @@ export const commentInputSchema = z.object({
   parentId: z.coerce.number().int().positive().nullish(),
   authorName: z.string().trim().min(1, '请填写昵称').max(30, '昵称最多 30 个字').optional(),
   authorEmail: z.string().trim().email('邮箱格式不对').max(191).optional(),
-  authorWebsite: z
-    .string()
-    .trim()
-    .url('网址格式不对')
-    .max(300)
-    .optional()
-    .or(z.literal('')),
+  authorWebsite: optionalUrlSchema(300).optional().or(z.literal('')),
   content: z.string().trim().min(2, '内容太短了').max(2000, '内容超过 2000 字了'),
   nickname: honeypot,
 })
@@ -78,8 +72,8 @@ export const commentInputSchema = z.object({
 /** 友链申请 */
 export const linkApplySchema = z.object({
   name: z.string().trim().min(1, '请填写站点名称').max(50),
-  url: z.string().trim().url('网址格式不对').max(300),
-  avatar: z.string().trim().url('头像地址格式不对').max(300).optional().or(z.literal('')),
+  url: urlSchema(300),
+  avatar: optionalUrlSchema(300),
   description: z.string().trim().min(2, '介绍太短了').max(120, '介绍控制在 120 字以内'),
   contactEmail: z.string().trim().email('邮箱格式不对').max(191),
   nickname: honeypot,
