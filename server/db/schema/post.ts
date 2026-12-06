@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -47,6 +48,8 @@ export const posts = pgTable(
     index('posts_status_published_idx').on(t.status, t.publishedAt),
     index('posts_category_idx').on(t.categoryId),
     index('posts_updated_idx').on(t.updatedAt),
+    index('posts_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
+    index('posts_excerpt_trgm_idx').using('gin', sql`${t.excerpt} gin_trgm_ops`),
   ],
 )
 

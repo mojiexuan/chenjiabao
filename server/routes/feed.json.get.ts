@@ -4,7 +4,7 @@ export default defineEventHandler(async (event) => {
   const [settings, base, { items }] = await Promise.all([
     getSettings(),
     resolveSiteUrl(),
-    getPosts({ perPage: 50 }),
+    getPosts({ perPage: 50, withTotal: false }),
   ])
 
   setHeader(event, 'cache-control', 'public, max-age=3600, s-maxage=3600')

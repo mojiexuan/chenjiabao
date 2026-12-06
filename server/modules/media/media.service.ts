@@ -5,7 +5,9 @@ import {
   deleteAlbum as deleteAlbumInDb,
   deleteMediaRecord,
   deletePhoto as deletePhotoInDb,
+  getAlbumMediaForDelete,
   getMediaRecord,
+  getPhotoUrl,
   insertAlbum,
   insertAlbumPhotos,
   insertMediaRecord,
@@ -13,6 +15,14 @@ import {
   updatePhotoMeta as updatePhotoMetaInDb,
 } from './media.repository'
 import type { AlbumInput, AlbumWriteValues, PhotoInput } from './media.types'
+
+async function deleteOssObjects(urls: Array<string | null | undefined>) {
+  const unique = [...new Set(urls.filter((url): url is string => Boolean(url)))]
+  const results = await Promise.allSettled(unique.map((url) => deleteObject(url)))
+  for (const result of results) {
+    if (result.status === 'rejected') logError('media', '删除对象失败', result.reason)
+  }
+}
 
 /**
  * 写入时把空串收成 null：表单里「没填」是空串，库里「没有」是 null，
@@ -37,9 +47,11 @@ export async function updateAlbum(id: number, input: AlbumInput, slug: string) {
   await updateAlbumInDb(id, albumValues(input, slug))
 }
 
-/** photos 有级联删除，删相册时照片记录一起走 */
+/** 删相册时把封面和照片对象一起从 OSS 回收；回收失败只记日志 */
 export async function deleteAlbum(id: number) {
+  const media = await getAlbumMediaForDelete(id)
   await deleteAlbumInDb(id)
+  await deleteOssObjects([media?.coverImage, ...(media?.urls ?? [])])
 }
 
 export async function albumExists(id: number) {
@@ -58,7 +70,9 @@ export async function updatePhotoMeta(
 }
 
 export async function deletePhoto(id: number) {
+  const url = await getPhotoUrl(id)
   await deletePhotoInDb(id)
+  await deleteOssObjects([url])
 }
 
 /**

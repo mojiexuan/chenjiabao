@@ -31,26 +31,36 @@ export async function getLinkStatusCounts(): Promise<StatusCount[]> {
     .groupBy(friendLinks.status)
 }
 
-/** 后台内容总量（不套可见性过滤，后台要看真实家底） */
+/** 后台内容总量（不套可见性过滤，后台要看真实家底）；用子查询一次取回 */
 export async function getContentCounts() {
-  const [videoN, photoN, albumN, mediaN, viewSum, userN, adminN] = await Promise.all([
-    db.select({ n: count() }).from(videos),
-    db.select({ n: count() }).from(photos),
-    db.select({ n: count() }).from(albums),
-    db.select({ n: count() }).from(media),
-    db.select({ n: sql<string>`COALESCE(SUM(${posts.views}), 0)` }).from(posts),
-    db.select({ n: count() }).from(users),
-    db.select({ n: count() }).from(users).where(eq(users.role, 'super_admin')),
-  ])
+  const result = await db.execute<{
+    videos: number
+    photos: number
+    albums: number
+    media: number
+    views: string
+    users: number
+    admins: number
+  }>(sql`
+    SELECT
+      (SELECT count(*) FROM ${videos})::int AS videos,
+      (SELECT count(*) FROM ${photos})::int AS photos,
+      (SELECT count(*) FROM ${albums})::int AS albums,
+      (SELECT count(*) FROM ${media})::int AS media,
+      (SELECT COALESCE(SUM(${posts.views}), 0) FROM ${posts})::bigint AS views,
+      (SELECT count(*) FROM ${users})::int AS users,
+      (SELECT count(*) FROM ${users} WHERE role = 'super_admin')::int AS admins
+  `)
+  const row = result.rows[0]
 
   return {
-    videos: videoN[0]?.n ?? 0,
-    photos: photoN[0]?.n ?? 0,
-    albums: albumN[0]?.n ?? 0,
-    media: mediaN[0]?.n ?? 0,
-    views: Number(viewSum[0]?.n ?? 0),
-    users: userN[0]?.n ?? 0,
-    admins: adminN[0]?.n ?? 0,
+    videos: row?.videos ?? 0,
+    photos: row?.photos ?? 0,
+    albums: row?.albums ?? 0,
+    media: row?.media ?? 0,
+    views: Number(row?.views ?? 0),
+    users: row?.users ?? 0,
+    admins: row?.admins ?? 0,
   }
 }
 

@@ -1,4 +1,7 @@
 import { uploadAccountAvatar } from '~~/server/modules/account/account.service'
+import { deleteObject } from '~~/server/utils/oss'
+import { logError } from '~~/server/utils/logger'
+import { detectMediaType } from '~~/server/utils/media-type'
 
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const
@@ -31,11 +34,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 415, statusMessage: '只支持 JPG / PNG / WebP / AVIF' })
   }
 
+  if (detectMediaType(file.data) !== contentType) {
+    throw createError({ statusCode: 415, statusMessage: '文件内容与声明的类型不符' })
+  }
+
+  const oldAvatar = user.avatar
   const url = await uploadAccountAvatar({
     buffer: file.data,
     filename: file.filename,
     contentType,
   })
+
+  if (oldAvatar && oldAvatar !== url) {
+    await deleteObject(oldAvatar).catch((error) => logError('avatar', '删除旧头像失败', error))
+  }
 
   return { ok: true, url }
 })

@@ -1,7 +1,8 @@
+import { addCspNonce } from '../utils/csp'
+
 /**
  * 把后台配的统计代码注入前台页面 </body> 前。
  *
- * 这是原样注入的 HTML 片段（第三方统计商都是给一段 <script>），
  * 只有超管能写入，且不注入 /admin 与接口路径。
  */
 export default defineNitroPlugin((nitro) => {
@@ -11,7 +12,9 @@ export default defineNitroPlugin((nitro) => {
 
     try {
       const { analyticsScript } = await getSettings()
-      if (analyticsScript.trim()) html.bodyAppend.push(analyticsScript)
+      if (!analyticsScript.trim()) return
+      const nonce = event.context.cspNonce
+      html.bodyAppend.push(nonce ? addCspNonce(analyticsScript, nonce) : analyticsScript)
     } catch {
       // 取不到设置就不注入，不影响页面渲染
     }

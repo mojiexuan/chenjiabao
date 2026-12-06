@@ -131,6 +131,22 @@ export async function deleteAlbum(id: number) {
   await db.delete(albums).where(eq(albums.id, id))
 }
 
+/** 删除前收集 OSS 对象；相册封面和照片可能指向同一对象，由调用方去重 */
+export async function getAlbumMediaForDelete(id: number): Promise<{
+  coverImage: string | null
+  urls: string[]
+} | null> {
+  const [album] = await db
+    .select({ coverImage: albums.coverImage })
+    .from(albums)
+    .where(eq(albums.id, id))
+    .limit(1)
+  if (!album) return null
+
+  const rows = await db.select({ url: photos.url }).from(photos).where(eq(photos.albumId, id))
+  return { coverImage: album.coverImage, urls: rows.map((row) => row.url) }
+}
+
 export async function insertAlbumPhotos(albumId: number, items: PhotoInput[]) {
   // 接在现有照片后面排序
   const [existing] = await db
@@ -166,6 +182,12 @@ export async function updatePhotoMeta(
 
 export async function deletePhoto(id: number) {
   await db.delete(photos).where(eq(photos.id, id))
+}
+
+/** 删除照片前取 OSS 地址 */
+export async function getPhotoUrl(id: number): Promise<string | null> {
+  const [row] = await db.select({ url: photos.url }).from(photos).where(eq(photos.id, id)).limit(1)
+  return row?.url ?? null
 }
 
 /* --------------------------------- 媒体库 --------------------------------- */

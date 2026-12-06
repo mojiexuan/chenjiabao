@@ -32,7 +32,8 @@ export const comments = pgTable(
     // 登录用户留言时关联账号；游客评论为 null
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     authorName: varchar('author_name', { length: 60 }).notNull(),
-    authorEmail: varchar('author_email', { length: 191 }).notNull(),
+    authorEmail: text('author_email').notNull(),
+    authorEmailHash: varchar('author_email_hash', { length: 64 }),
     authorWebsite: varchar('author_website', { length: 300 }),
     content: text('content').notNull(),
     status: commentStatus('status').default('pending').notNull(),
@@ -46,6 +47,7 @@ export const comments = pgTable(
     index('comments_parent_idx').on(t.parentId),
     index('comments_user_created_idx').on(t.userId, t.createdAt),
     index('comments_status_created_idx').on(t.status, t.createdAt),
+    index('comments_email_hash_idx').on(t.authorEmailHash),
   ],
 )
 

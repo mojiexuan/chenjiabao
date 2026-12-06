@@ -12,8 +12,8 @@ import { getCategoriesWithCount } from '../taxonomy/taxonomy.repository'
  */
 export async function getHomeData() {
   const [featured, latest, stats, categories, projects] = await Promise.all([
-    getPosts({ featuredOnly: true, perPage: 2 }),
-    getPosts({ perPage: 6 }),
+    getPosts({ featuredOnly: true, perPage: 2, withTotal: false }),
+    getPosts({ perPage: 6, withTotal: false }),
     getSiteStats(),
     getCategoriesWithCount(),
     getProjects({ featuredOnly: true, limit: 3 }),

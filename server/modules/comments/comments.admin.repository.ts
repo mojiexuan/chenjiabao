@@ -5,6 +5,7 @@ import type { AdminCommentList } from '#shared/types/comment'
 
 import { db } from '../../db'
 import { comments, posts } from '../../db/schema'
+import { decryptSensitive, hashEmail } from '../../utils/crypto'
 
 export async function getAdminComments(opts?: {
   status?: CommentStatus
@@ -19,13 +20,15 @@ export async function getAdminComments(opts?: {
     search
       ? or(
           ilike(comments.authorName, `%${search}%`),
-          ilike(comments.authorEmail, `%${search}%`),
           ilike(comments.content, `%${search}%`),
+          // 旧数据是明文邮箱；新数据用哈希精确匹配
+          ilike(comments.authorEmail, `%${search}%`),
+          eq(comments.authorEmailHash, hashEmail(search)),
         )
       : undefined,
   )
 
-  const [items, totalRows] = await Promise.all([
+  const [rows, totalRows] = await Promise.all([
     db
       .select({
         id: comments.id,
@@ -49,7 +52,10 @@ export async function getAdminComments(opts?: {
     db.select({ n: count() }).from(comments).where(where),
   ])
 
-  return { items, total: totalRows[0]?.n ?? 0 }
+  return {
+    items: rows.map((row) => ({ ...row, authorEmail: decryptSensitive(row.authorEmail) })),
+    total: totalRows[0]?.n ?? 0,
+  }
 }
 
 /** 后台回复只要求父评论在同一篇文章下，不管审核状态 */

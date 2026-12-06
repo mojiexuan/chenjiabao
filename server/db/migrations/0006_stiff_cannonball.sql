@@ -1,3 +1,4 @@
+UPDATE "comments" SET "parent_id" = NULL WHERE "parent_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "comments" AS "parent" WHERE "parent"."id" = "comments"."parent_id");--> statement-breakpoint
 ALTER TABLE "comments" ADD CONSTRAINT "comments_parent_id_comments_id_fk" FOREIGN KEY ("parent_id") REFERENCES "public"."comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "albums_visible_order_idx" ON "albums" USING btree ("visible","order");--> statement-breakpoint
 CREATE INDEX "photos_taken_idx" ON "photos" USING btree ("taken_at");--> statement-breakpoint

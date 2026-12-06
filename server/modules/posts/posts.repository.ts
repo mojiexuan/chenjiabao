@@ -40,6 +40,8 @@ export async function getPosts(
     tagSlug?: string
     q?: string
     featuredOnly?: boolean
+    /** feed/首页只要列表时跳过 COUNT(*) */
+    withTotal?: boolean
   } = {},
 ) {
   const page = Math.max(1, opts.page ?? 1)
@@ -60,16 +62,22 @@ export async function getPosts(
   }
 
   const where = and(...filters)
+  const itemsQuery = db
+    .select(POST_SELECTION)
+    .from(posts)
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(where)
+    .orderBy(desc(posts.publishedAt))
+    .limit(perPage)
+    .offset((page - 1) * perPage)
+
+  if (opts.withTotal === false) {
+    const items = await itemsQuery
+    return { items, total: 0, page, perPage, totalPages: 1 }
+  }
 
   const [items, totalRow] = await Promise.all([
-    db
-      .select(POST_SELECTION)
-      .from(posts)
-      .leftJoin(categories, eq(posts.categoryId, categories.id))
-      .where(where)
-      .orderBy(desc(posts.publishedAt))
-      .limit(perPage)
-      .offset((page - 1) * perPage),
+    itemsQuery,
     db
       .select({ value: count() })
       .from(posts)

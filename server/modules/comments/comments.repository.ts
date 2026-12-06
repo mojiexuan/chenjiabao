@@ -1,5 +1,3 @@
-import { createHmac } from 'node:crypto'
-
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import type {
@@ -10,7 +8,7 @@ import type {
 
 import { db } from '../../db'
 import { comments, posts } from '../../db/schema'
-import { secretPepper } from '../../utils/env'
+import { decryptSensitive, encryptSensitive, hashEmail } from '../../utils/crypto'
 import { livePostFilter } from '../posts/posts.repository'
 import type { NewComment } from './comments.types'
 
@@ -25,18 +23,12 @@ const COMMENT_SELECTION = {
   authorEmail: comments.authorEmail,
 }
 
-/** 邮箱只用于生成头像配色，不外泄 */
+/** 公开 DTO 只下发邮箱哈希，原邮箱留在服务端 */
 function stripEmail<T extends { authorEmail: string }>({
   authorEmail,
   ...rest
 }: T): Omit<T, 'authorEmail'> & { emailHash: string } {
-  return { ...rest, emailHash: hashForAvatar(authorEmail) }
-}
-
-function hashForAvatar(email: string): string {
-  return createHmac('sha256', secretPepper())
-    .update(email.trim().toLowerCase())
-    .digest('hex')
+  return { ...rest, emailHash: hashEmail(decryptSensitive(authorEmail)) }
 }
 
 /**
@@ -84,8 +76,8 @@ export async function getApprovedComments(
 
   const base = and(eq(comments.postId, postId), eq(comments.status, 'approved'))
 
-  // 顶层评论：新的在前，读者先看到最新讨论
-  const [roots, totalRow, allRow] = await Promise.all([
+  // 顶层评论：新的在前；两个计数用 FILTER 合成一次查询
+  const [roots, countRows] = await Promise.all([
     db
       .select(COMMENT_SELECTION)
       .from(comments)
@@ -94,11 +86,12 @@ export async function getApprovedComments(
       .limit(perPage)
       .offset((page - 1) * perPage),
     db
-      .select({ n: count() })
+      .select({
+        totalRoots: sql<number>`count(*) filter (where ${comments.parentId} is null)`,
+        total: count(),
+      })
       .from(comments)
-      .where(and(base, isNull(comments.parentId))),
-    // 总数（含回复）给标题上的计数用
-    db.select({ n: count() }).from(comments).where(base),
+      .where(base),
   ])
 
   const rootIds = roots.map((r) => r.id)
@@ -119,9 +112,9 @@ export async function getApprovedComments(
   return {
     items: [...roots.map(stripEmail), ...descendants.map(stripEmail)],
     /** 顶层评论总数，决定还有没有下一页 */
-    totalRoots: totalRow[0]?.n ?? 0,
+    totalRoots: Number(countRows[0]?.totalRoots ?? 0),
     /** 含回复的总数，显示在标题上 */
-    total: allRow[0]?.n ?? 0,
+    total: Number(countRows[0]?.total ?? 0),
     page,
     perPage,
   }
@@ -192,5 +185,10 @@ export async function approvedParentExists(parentId: number, postId: number) {
 }
 
 export async function createComment(values: NewComment) {
-  await db.insert(comments).values(values)
+  const { authorEmail, ...rest } = values
+  await db.insert(comments).values({
+    ...rest,
+    authorEmail: encryptSensitive(authorEmail),
+    authorEmailHash: hashEmail(authorEmail),
+  })
 }

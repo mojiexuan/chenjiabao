@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { storeUploadedMedia } from '~~/server/modules/media/media.service'
+import { detectMediaType } from '~~/server/utils/media-type'
 
 const dimensionsSchema = z.object({
   width: z.coerce.number().int().positive().max(20_000).nullable(),
@@ -41,6 +42,11 @@ export default defineEventHandler(async (event) => {
   const contentType = file.type ?? 'application/octet-stream'
   if (!ALLOWED_TYPES.includes(contentType as (typeof ALLOWED_TYPES)[number])) {
     throw createError({ statusCode: 415, statusMessage: `不支持的文件类型：${contentType}` })
+  }
+
+  const detected = detectMediaType(file.data)
+  if (detected !== contentType) {
+    throw createError({ statusCode: 415, statusMessage: '文件内容与声明的类型不符' })
   }
 
   const widthRaw = parts?.find((p) => p.name === 'width')?.data?.toString().trim()

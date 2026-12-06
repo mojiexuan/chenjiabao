@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const [settings, base, { items }] = await Promise.all([
     getSettings(),
     resolveSiteUrl(),
-    getPosts({ perPage: 50 }),
+    getPosts({ perPage: 50, withTotal: false }),
   ])
 
   const author = settings.authorName || settings.siteName

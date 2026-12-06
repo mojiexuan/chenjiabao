@@ -40,6 +40,7 @@ export type Env = z.infer<typeof schema>
 const HINTS: Record<string, string> = {
   DB_PASSWORD: '数据库密码，需与 docker-compose 中的 DB_PASSWORD 一致',
   NUXT_SESSION_PASSWORD: '至少 32 位随机串，可用 openssl rand -base64 32 生成',
+  ADMIN_EMAIL: '生产环境必填；只有这个邮箱能获得超级管理员权限',
 }
 
 let cached: Env | null = null

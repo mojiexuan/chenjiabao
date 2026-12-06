@@ -20,8 +20,17 @@ export default defineEventHandler(async (event) => {
     getAdjacentPosts(post.publishedAt),
   ])
 
-  // 响应发出后再累加阅读量，不阻塞渲染
-  event.waitUntil(incrementViews(post.id))
+  // 同一 IP 对同一篇文章 24 小时只计一次，响应发出后异步处理
+  event.waitUntil(
+    (async () => {
+      const fresh = await checkRateLimit(
+        `view:${post.id}:${clientIpHash(event)}`,
+        1,
+        24 * 60 * 60_000,
+      )
+      if (fresh) await incrementViews(post.id)
+    })().catch(() => {}),
+  )
 
   // 正文已经渲染成 html，原文不再下发；categoryId 只是服务端查相关文章用的
   const { content, categoryId, ...rest } = post

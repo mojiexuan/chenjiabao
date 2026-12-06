@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -27,6 +28,7 @@ export const albums = pgTable(
   (t) => [
     uniqueIndex('albums_slug_idx').on(t.slug),
     index('albums_visible_order_idx').on(t.visible, t.order),
+    index('albums_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
   ],
 )
 
