@@ -1,7 +1,7 @@
 # 码界轩设计规范
 
 这份文档是前台视觉的唯一标准。新增页面、改组件、调样式之前先读它，提交前按文末清单自检。
-令牌的原子值在 `app/assets/css/main.css`，文章正文排版在 `app/assets/css/prose.css`。
+原子值在 `assets/css/tokens.css`，明暗语义映射在 `assets/css/base.css`，文章排版在 `assets/css/prose.css`。
 
 ## 1. 设计立意
 
@@ -10,7 +10,7 @@
 - **版式先于装饰。** 层级靠字号跨度、留白和栅格建立，不靠色块、阴影和卡片框。
 - **朱砂是印，不是油漆。** 整屏只允许少数几个朱砂点：编号、链接下划线、目录当前项、印章、圆相。按钮和选中态用墨色。
 - **线代替框。** 内容分组用发丝线（`--line`）和强线（`--line-strong`），不套 `border + rounded + bg-card` 的盒子。
-- **一个签名元素。** 圆相（`HomeEnsoMark`）用在首页 hero、404 和登录页，印章（`SharedSealStamp`）用在署名、作者卡和页脚。别再发明第三个视觉签名。
+- **一个签名元素。** 圆相（`site::enso`）用在首页 hero、404 和登录页，印章（`site::seal`）用在署名、作者卡和页脚。别再发明第三个视觉签名。
 - **动效克制。** 动是为了交代「东西从哪来、能不能点」，不是为了炫技。
 
 ## 2. 色彩
@@ -40,7 +40,7 @@
 - 分类色只能做 6px 的圆点或 4px 的色条，不能做文字色或整块底色。
 - 状态色（`--ok` / `--warn` / `--danger`）只给 6px 圆点、2px 竖线和危险按钮底色，不做文字色和整块底色，含义由旁边的文字承载。
 - 错误和危险一律用 `--danger`，不要用朱砂（朱砂不表示「错」），也不要用 Tailwind 的 `red-*`、`green-*`、`amber-*`。
-- 生成式头像的底色固定用 `--avatar-1` … `--avatar-6`（`main.css`），不随明暗切换；六个值都按白字 ≥ 4.5:1 挑过。
+- 生成式头像的底色固定用 `--avatar-1` … `--avatar-6`（`base.css`），不随明暗切换；六个值都按白字 ≥ 4.5:1 挑过。
 - **组件里不要写 `border-hairline` 加断点前缀**（例如 `md:border-hairline`）。Tailwind 会把它解析成主题里的原子色 `--color-hairline`，暗色模式不跟着换。带前缀时写 `md:border-[var(--line)]`。
 
 ## 3. 字体与字号
@@ -55,8 +55,8 @@
 字号阶梯很陡，相邻两级至少差 1.6 倍：
 
 - `text-hero`：`clamp(2.6rem, 7.4vw, 7.25rem)`，只用于首页口号。
-- `text-display`：页面标题（`SharedPageHeader`）。
-- `text-display-sm`：章节标题（`SharedSectionHeading`）、404 标题。
+- `text-display`：页面标题（`site::page_header`）。
+- `text-display-sm`：章节标题（`site::components::section`）、404 标题。
 - `text-[clamp(2rem,4.2vw,3.5rem)]`：文章页 h1。
 - 卡片标题：`font-serif text-xl` 到 `text-[1.375rem]`。
 - 正文：16–18px，行高 1.8–1.9。
@@ -66,8 +66,8 @@
 
 - 标题字重 500。思源宋体 400 在大字号下发灰。
 - 中文标题行高不低于 1.2，正文不低于 1.75。
-- **不要用 `overflow-hidden` 做标题入场遮罩**，会把中文的下沿切掉。用 `MotionSplitHeading` 的 `.split-line`。
-- 排比式短句（口号、页脚标语、登录页标语）用 clause-safe：按标点拆成 `whitespace-nowrap` 的 span，断行只能落在标点处。见 `MotionSplitHeading clause-safe`、`login.vue` 和 `SiteFooter.vue` 里的 `tagline`。
+- 标题进入视野时用透明度和位移过渡，保留中文下沿空间。
+- 排比式短句使用 `site::clauses` 按标点分组。组内禁止折行。
 - 正文两端对齐，配合 `line-break: strict`。不要用 `text-justify: inter-character`，它会把拉丁字母拉开。
 - 长标题加 `text-balance`。
 
@@ -104,7 +104,7 @@
 
 ## 6. 组件模式
 
-### 按钮 `UiAppButton`
+### 按钮 `site::button`
 
 - `primary`：墨底纸字，悬停泛出朱砂。一屏最多一个。
 - `secondary`：强线描边，悬停整颗填墨。
@@ -119,7 +119,7 @@
 
 统一走 `.capsule` 原语：文字侧加光学补偿，图标侧按端部圆弧圆心定位。
 典型写法是 `capsule capsule--sm`，选中态是墨底纸字，加 `aria-current`，计数用等宽的 `<sup>`。
-不要再手拼 `h-9 rounded-full px-4`。参考 `PostFilters.vue` 和 [capsule-alignment.md](capsule-alignment.md)。
+胶囊按钮的具体间距见 [capsule-alignment.md](capsule-alignment.md)。
 
 ### 输入框
 
@@ -132,36 +132,36 @@
 
 标签用 `.eyebrow`，补全 `autocomplete`。
 
-验证码例外，用 `UiOtpInput` 的分格：`--bg-2` 底色的媒体圆角格子，当前格底部墨线展开加光标闪烁，出错时整排轻抖、底线变 `--danger`。它底下只有一个透明的真实 `<input>`，粘贴、`one-time-code` 自动填充和读屏都靠它，不要拆成 6 个输入框。
+验证码例外，用 `templates/account/login.html` 的分格：`--bg-2` 底色的媒体圆角格子，当前格底部墨线展开加光标闪烁，出错时整排轻抖、底线变 `--danger`。它底下只有一个透明的真实 `<input>`，粘贴、`one-time-code` 自动填充和读屏都靠它，不要拆成 6 个输入框。
 
 ### 眉标与编号
 
 - 眉标格式统一为「中文 / English」，例如 `目录 / Contents`、`作者 / Author`。只写英文时用单词，例如 `Writing`。
-- 章节编号两位补零，朱砂色，后面跟一段 `h-px w-6` 短线再接眉标。见 `SharedSectionHeading :index`。补零一律用 `pad2()`（`shared/utils/format.ts`），不要再手写 `padStart`。
-- 日期一律 `formatDate(x, DATE_DOT)`，即 `2026.07.29`，用等宽字体加 `tabular-nums`。`formatDate` 是自写的轻量版，只认 `yyyy MM M dd d HH mm ss` 八个记号。
+- 章节编号两位补零，朱砂色，后接 `h-px w-6` 短线和眉标。共用 `site::components::section`。
+- 日期用 `site::date`，显示为 `2026.07.29`，用等宽字体加 `tabular-nums`。
 - 元信息行的分隔竖线用 `.meta-sep`（竖线是每项的前缀），不要单独放 `<span class="w-px">`，否则折行时会挂出孤立的竖线。
 
 ### 列表与卡片
 
-- 卡片没有边框、阴影和底色：上面是图，下面是字（`SharedPostCard`、相册卡、视频卡）。
-- 卡片封面统一用 `SharedCoverImage`：加载时从模糊淡入清晰；没有图或加载失败时显示纸面首字（视频用墨面），不要直接把 `<NuxtImg>` 塞进卡片。
+- 卡片没有边框、阴影和底色：上面是图，下面是字（`site::cards::post`、相册卡、视频卡）。
+- 封面使用 `site::cards::cover`，加载时由模糊淡入清晰，缺图或加载失败时回退到文字。
 - 卡片标题只占一行（`truncate`），摘要固定占两行高（`line-clamp-2` + `min-h-[2lh]`，没有摘要也留空）；同一网格里的卡片底边因此对齐。
-- 目录式列表（`HomePostIndex`、友链、关于页时间线）每行一条顶线或底线，前面带编号。
+- 目录式列表（`src/site/home.rs`、友链、关于页时间线）每行一条顶线或底线，前面带编号。
 - 没有封面时用「字面封面」：标题首字放大，纸面留白。不要再加色条、图标或渐变，不要留空白占位。
 
 ### 外链卡片
 
-`ProjectsProjectCard`：和文章卡同一结构，区别是右上角箭头常驻（告诉读者「会跳出站」）。卡内有第二个链接（源码）时，主链接用 `after:absolute after:inset-0` 铺满整卡，次链接 `relative z-10` 压在上面，不嵌套 `<a>`。
+`site::cards::project`：和文章卡同一结构，区别是右上角箭头常驻（告诉读者「会跳出站」）。卡内有第二个链接（源码）时，主链接用 `after:absolute after:inset-0` 铺满整卡，次链接 `relative z-10` 压在上面，不嵌套 `<a>`。
 
 ### 印章与圆相
 
-- `SharedSealStamp`：传 `size`，内容是站名四字，三字名会补「印」。阅读顺序已经转换成网格顺序，不要再加 `writing-mode`。
-- `HomeEnsoMark`：用 `--accent-bright` 画，是装饰元素（`aria-hidden`）。可以放大、出血、半出画面，但不能挡住正文。
+- `site::seal`：传 `size`，内容是站名四字，三字名会补「印」。阅读顺序已经转换成网格顺序，不要再加 `writing-mode`。
+- `site::enso`：用 `--accent-bright` 画，是装饰元素（`aria-hidden`）。可以放大、出血、半出画面，但不能挡住正文。
 
 ### 空状态 / 分页
 
-- `SharedEmptyState`：圆框图标、衬线标题，加一句有人味的话（「相机还在充电。」），不要只写「暂无数据」。
-- `SharedAppPagination`：左「上一页」、中间两位数的圆形页码、右「下一页」，上方一条发丝线，带 `rel="prev/next"`。
+- `site::empty`：圆框图标、衬线标题，加一句有人味的话（「相机还在充电。」），不要只写「暂无数据」。
+- `src/site/catalog.rs`：左「上一页」、中间两位数的圆形页码、右「下一页」，上方一条发丝线，带 `rel="prev/next"`。
 
 ## 7. 动效
 
@@ -171,32 +171,32 @@
 | 箭头 | `translate-x-1`，或 `arrow-up-right` 加 `rotate-45`，500ms expo |
 | 链接下划线 | `.link-line`：从左画入、向右收走，500ms |
 | 颜色和边框过渡 | 300ms |
-| 进场 | `MotionReveal`（`gsap-reveal` + ScrollTrigger batch），位移 ≤ 28px，0.8s，`power3.out`，stagger 0.06–0.1 |
-| 标题进场 | `MotionSplitHeading`，按行或按字 |
-| 跟随指针 | `gsap.quickTo`，0.6s，只在 `(hover: hover) and (pointer: fine)` 下启用 |
-| 页脚站名 | `LayoutFooterBrand`：指针附近的字按高斯衰减抬起 ≤11%、偏转 ≤7°，朱色层淡入；进入时印章「盖」一下。触屏改为点按起波 |
+| 进场 | `assets/site-motion.js` 使用 IntersectionObserver 和浏览器动画 API |
+| 标题进场 | 现有文字节点和分句按顺序进入 |
+| 跟随指针 | 只在 `(hover: hover) and (pointer: fine)` 下启用 |
+| 页脚站名 | `assets/site-motion.js`：指针附近的字按高斯衰减抬起 ≤11%、偏转 ≤7°，朱色层淡入；进入时印章「盖」一下。触屏改为点按起波 |
 
 规则：
 
 - 只用两条缓动：`--ease-out-expo`（进入和反馈）和 `--ease-in-out-quart`（切换）。不用 `ease-in`。
 - 只对 `transform`、`opacity`、颜色做动画，不对 `width`、`height`、`top` 做。
-- **必须尊重 `prefers-reduced-motion`**。GSAP 逻辑走 `ensureGsap()` 和 `prefersReducedMotion()`（`app/utils/gsap.ts`），CSS 过渡用 `motion-safe:`。
+- 尊重 `prefers-reduced-motion`，脚本检测 `matchMedia`，CSS 动效使用 `motion-safe`。
 - 动效不能是信息的唯一载体。
-- **Logo（`SharedBrandMark`）不加悬停动效**，旋转、缩放都不要。它是身份标识，应该是全站最稳的东西。
-- 动画里要变色时，叠一层目标色的副本调 `opacity`，不要让 GSAP 插值 `var(--x)`：它插值不了 CSS 变量，切主题时还会停在旧色上。
+- **Logo（`assets/brand/logo.png`）不加悬停动效**，旋转、缩放都不要。它是身份标识，应该是全站最稳的东西。
+- 变色时使用语义色和过渡，切换主题应即时更新。
 
 ## 8. 微交互
 
 - 每个可点的元素都要有悬停态和 `focus-visible` 态。全局焦点环是 2px 朱砂，不要用 `outline-none` 把它去掉。
 - 按下反馈：按钮 `active:scale-[0.97]`。
 - 加载中：图标换成 `lucide:loader-2 animate-spin`，文案改成「发送中…」，同时禁用按钮。
-- 只在客户端才知道的能力（例如 `navigator.share`）用 `onMounted` 里置位的 ref 判断，**不要在模板里直接读 `window`、`navigator`**，否则会触发水合不匹配。
+- `navigator.share` 等浏览器能力由对应交互脚本检测，保留复制链接等替代操作。
 
 ### 文字选择与图片拖拽
 
 - 全站默认不可选（`html` 上 `user-select: none`，四种前缀写全）。只有内容区可选：文章正文、评论正文、后台的 Markdown 预览，以及所有 `input`、`textarea`、`contenteditable`。
 - 新增的「内容」区域加 `.selectable` 类放开选择，不要在组件里写 `select-text`。
-- 图片一律不能拖拽。Chromium 和 Safari 靠 `-webkit-user-drag: none`，Firefox 靠 `app/plugins/no-image-drag.client.ts` 拦截 `dragstart`。链接和文件拖放不受影响。
+- 图片靠 `-webkit-user-drag: none` 和 `assets/base.js` 的 `dragstart` 监听防止误拖。
 
 ## 9. 响应式
 
@@ -208,7 +208,7 @@
 - 页头按钮在 `sm` 以下只留图标，宽度统一为 `size-9`。
 - 主导航从 `lg`（1024）起显示；768–1023 收起为全屏目录 —— 六项导航在 820 宽会挤成每列一个字。
 - 所有 `grid` 容器都要写基础列（`grid-cols-1`）。只写 `md:grid-cols-*` 时，隐式 auto 轨道会按内容的 max-content 撑开，卡片里一张长图就能让整页横向滚动。
-- `@nuxt/icon` 的 `<Icon>` 自带 display，`max-md:hidden` 直接加在它上面会失效，要外包一层 span 再隐藏。
+- `icon()` 输出内联 SVG，图标按钮用直接子元素 `.icon` 参与间距计算。
 - 触屏设备上禁用跟随指针的效果。
 
 ## 10. 无障碍
@@ -239,17 +239,17 @@
 - [ ] 没有新增十六进制色值、散值圆角、阴影和卡片框，也没有 Tailwind 原色（`red-*`、`green-*`、`amber-*`）
 - [ ] 后台和个人中心用的是 §13 的原语类，没有手拼输入框和状态胶囊
 - [ ] 一屏内的朱砂点不超过 3–4 个，主按钮只有一个
-- [ ] 标题用衬线，眉标用等宽 12px，日期用 `DATE_DOT`
+- [ ] 标题用衬线，眉标用等宽 12px，日期格式为 `YYYY.MM.DD`
 - [ ] 章节头沿用 3 / 9 栏结构
 - [ ] 中文标题没有被 `overflow-hidden` 切掉，口号断在标点处
 - [ ] 390 / 820 / 1440 三个宽度和暗色模式都截图看过
 - [ ] 悬停、焦点和按下三态齐全，`prefers-reduced-motion` 下没有位移动画
-- [ ] 控制台没有水合警告（截图前先清掉 `.nuxt/cache/nitro/routes/*`，否则看到的是旧 HTML）
-- [ ] `pnpm typecheck`、`pnpm check:components`、`pnpm build` 全部通过
+- [ ] 关闭脚本仍能看到首屏和文章，开启脚本后控制台无错误
+- [ ] 格式、Clippy、Rust 单元测试和浏览器回归通过
 
 ## 13. 工具界面（后台 / 个人中心）
 
-`/admin/*` 和 `/me` 用同一套语言，只是信息密度更高。几十处表单和列表散写 Tailwind 一定会走样，所以收成了 `main.css` 里的原语类，**新页面直接用这些类，不要再拼一长串 class**：
+后台和个人中心使用 `assets/css/tool-ui.css` 与 `assets/css/components.css` 的通用控件。前台组件在 `src/site/components.rs`，后台控件在 `src/admin/ui.rs`。
 
 | 类 | 用途 |
 | --- | --- |
@@ -268,11 +268,11 @@
 
 页面结构：
 
-- 页面头用 `AdminPageTitle`：眉标会自动取所在的导航分组，下面是衬线标题，再往下一条强线。紧接着的内容**不要再画顶线**，否则会出现双线（仪表盘统计格和设置页第一节都用负边距或 `first:border-t-0` 处理了）。
+- 页面头用 `admin::ui::heading`：眉标会自动取所在的导航分组，下面是衬线标题，再往下一条强线。紧接着的内容**不要再画顶线**，否则会出现双线（仪表盘统计格和设置页第一节都用负边距或 `first:border-t-0` 处理了）。
 - 设置这类长表单沿用前台的 3 / 9 栅格：左栏放编号和衬线节标题，右栏放字段。
 - 选中行用 `bg-subtle`，不用朱砂描边。
-- 批量操作条（`AdminBulkBar`）和 Toast 都是墨色浮层。BulkBar 会就地翻转 `--fg` / `--bg`，所以塞进去的 `UiAppButton` 不用知道自己在深色底上。
-- 危险操作走 `AdminDeleteButton`，两段式确认，确认态是 `--danger` 底色。
-- 个人中心沿用前台的 `SharedPageHeader`。左 3 栏是竖排的编号页签，窄屏下收成一排胶囊。
+- 批量操作条和 Toast 都是墨色浮层，操作条内通过局部语义变量适配反色背景。
+- 危险操作走 `admin::ui::delete`，两段式确认，确认态是 `--danger` 底色。
+- 个人中心沿用前台的 `site::page_header`。左 3 栏是竖排的编号页签，窄屏下收成一排胶囊。
 
-截图验证：`node scripts/shot.mjs <token> <path> <out.png> [宽] [高]`，前面加 `SHOT_DARK=1` 截暗色。
+浏览器回归命令见 [README](../README.md)。

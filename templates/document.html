@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="csrf-token" content="{{ csrf }}">
+<title>{{ title }}</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="alternate" type="application/rss+xml" href="/rss.xml">
+<script nonce="{{ nonce }}">try{let t=localStorage.getItem("theme");document.documentElement.classList.toggle("dark",t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))}catch(e){}</script>
+<link rel="stylesheet" href="/assets/main.css?v={{ version }}">
+<link rel="stylesheet" href="/assets/fonts.css?v={{ version }}">
+{{ head|safe }}
+{% if admin %}<meta name="robots" content="noindex,nofollow">{% endif %}
+<script type="module" src="/assets/base.js?v={{ version }}"></script>
+<script type="module" src="/assets/site.js?v={{ version }}"></script>
+{% if admin %}<script type="module" src="/assets/admin.js?v={{ version }}"></script>{% endif %}
+{% if account %}<script type="module" src="/assets/account.js?v={{ version }}"></script>{% endif %}
+</head>
+<body>
+{{ body|safe }}
+<div id="notifications" class="fixed bottom-6 left-1/2 z-[100] flex w-max max-w-[90vw] -translate-x-1/2 flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+{{ analytics|safe }}
+</body>
+</html>

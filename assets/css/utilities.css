@@ -1,0 +1,153 @@
+@layer utilities {
+  .bg-page { background-color: var(--bg); }
+  .bg-subtle { background-color: var(--bg-2); }
+  .bg-manilla { background-color: var(--bg-3); }
+  .bg-card { background-color: var(--card); }
+  .text-body { color: var(--fg); }
+  .text-muted { color: var(--fg-2); }
+  .text-faint { color: var(--fg-3); }
+  .text-accent { color: var(--accent); }
+  .bg-accent { background-color: var(--accent); }
+  .text-on-accent { color: var(--on-accent); }
+  .border-hairline { border-color: var(--line); }
+  .border-strong { border-color: var(--line-strong); }
+
+  /*
+   * 页面主容器。边距随屏宽三档递增（20 / 40 / 64px）：
+   * 大屏留白要真的大，内容才有「被框起来」的展陈感。
+   */
+  .container-page {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 88rem;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 768px) {
+    .container-page { padding-inline: 2.5rem; }
+  }
+  @media (min-width: 1280px) {
+    .container-page { padding-inline: 4rem; }
+  }
+
+  .container-prose {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 45rem;
+    padding-inline: 1.25rem;
+  }
+
+  /*
+   * 阅读页的列宽基准。头部信息区和正文都用它，两者左边缘才对得齐。
+   *
+   * 为什么不能直接用 container-prose：正文所在的列右侧还有目录栏，
+   * container-prose 会把正文在剩余宽度里再居中一次，于是头部（整页居中）
+   * 和正文（列内居中）差出小半个目录栏的距离 —— 这就是原来看着没对齐的原因。
+   *
+   * 现在两者共用同一个外层容器（max-width + padding 一致），
+   * 内部一律左对齐，不再做二次居中。
+   */
+  .container-reading {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 72rem;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 768px) {
+    .container-reading { padding-inline: 2.5rem; }
+  }
+
+  /* 正文自身的可读宽度上限。左对齐，不居中 */
+  .prose-column {
+    width: 100%;
+    max-width: 45rem;
+  }
+
+  /* 纸质噪点纹理，Claude 官网那种手感 */
+  .texture-grain::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- 光标工具类 ---------- */
+
+  /* 可放大查看的图片（Lightbox 触发区） */
+  .cursor-zoom { cursor: zoom-in; }
+  /* 可拖拽排序的手柄 */
+  .cursor-drag { cursor: grab; }
+  .cursor-drag:active { cursor: grabbing; }
+  /* 遮罩层：点击关闭 */
+  .cursor-close { cursor: pointer; }
+  /* 加载中，阻止误操作的视觉提示 */
+  .cursor-busy { cursor: progress; }
+
+  /* ---------- 个性层工具类 ---------- */
+
+  /*
+   * 章节编号。用 tabular-nums 让 01/02 等宽对齐，
+   * 数字本身压扁字重、拉开字距，当装饰用而不是当信息读。
+   */
+  .index-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.6875rem;
+    letter-spacing: 0.18em;
+    color: var(--fg-3);
+  }
+
+  .font-hand {
+    font-family: var(--font-hand);
+  }
+
+  /*
+   * 眉标：章节/页面标题上方的小字。等宽字体 + 大字距，
+   * 当「标签」读而不是当句子读。全站只有这一种眉标样式。
+   */
+  .eyebrow {
+    font-family: var(--font-mono);
+    /* 12px 是等宽眉标的下限：再小在 1x 屏上笔画会糊，中文眉标尤甚 */
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-3);
+  }
+
+  /*
+   * 链接下划线：从左往右画出来，移出时从左往右收走。
+   * 用 background-size 而不是 text-decoration，才能做方向性动画且支持多行。
+   */
+  .link-line {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 100% 100%;
+    background-size: 0% 1px;
+    transition: background-size 0.5s var(--ease-out-expo);
+  }
+  .link-line:hover,
+  .group:hover .link-line,
+  .link-line:focus-visible {
+    background-position: 0% 100%;
+    background-size: 100% 1px;
+  }
+
+  /*
+   * 元信息行的分隔：竖线作为每项自身的前缀，而不是独立元素。
+   * 折行时竖线跟着它那一项走，不会孤零零地挂在行首或行尾。
+   */
+  .meta-sep {
+    display: inline-flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .meta-sep::before {
+    content: '';
+    width: 1px;
+    height: 0.75rem;
+    background: currentColor;
+    opacity: 0.3;
+  }
+
+}

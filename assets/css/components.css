@@ -1,0 +1,203 @@
+@layer components {
+  /*
+ * 胶囊几何：高度决定圆角，图标位置按端部圆弧圆心算，文字侧再加光学补偿。
+ * 详见 docs/capsule-alignment.md。
+ */
+.capsule {
+  --capsule-height: 2.5rem;
+  --capsule-pad: 1.25rem;
+  --capsule-icon: 1rem;
+  --capsule-gap: 0.5rem;
+  /* R = H/2，Δ = R(1 - π/4) ≈ 0.1073H */
+  --capsule-optical: calc(var(--capsule-height) * 0.1073);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--capsule-height);
+  min-width: var(--capsule-height);
+  padding-inline: calc(var(--capsule-pad) + var(--capsule-optical));
+  gap: var(--capsule-gap);
+  border-radius: var(--radius-capsule);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.capsule > .icon {
+  width: var(--capsule-icon);
+  height: var(--capsule-icon);
+  flex: none;
+  font-size: var(--capsule-icon);
+}
+
+/* 图标端：图标中心对齐端部圆弧圆心，而不是继续吃统一 padding */
+.capsule:has(> .icon:first-child) {
+  padding-inline-start: calc((var(--capsule-height) - var(--capsule-icon)) / 2);
+}
+.capsule:has(> .icon:last-child) {
+  padding-inline-end: calc((var(--capsule-height) - var(--capsule-icon)) / 2);
+}
+/* 图标前面还有装饰元素（状态点、badge）时，:first-child 选不中，显式声明 */
+.capsule--leading {
+  padding-inline-start: calc((var(--capsule-height) - var(--capsule-icon)) / 2);
+}
+.capsule--trailing {
+  padding-inline-end: calc((var(--capsule-height) - var(--capsule-icon)) / 2);
+}
+/* 真·纯图标按钮要显式标记；不要用 :only-child —— 文本节点不算元素子节点，会误判 */
+.capsule--icon {
+  width: var(--capsule-height);
+  padding-inline: 0;
+}
+
+/* 只有文字时，两侧都按光学补偿加宽，圆角处的白边才和直角处一样重 */
+.capsule--xs {
+  --capsule-height: 2rem;
+  --capsule-pad: 0.875rem;
+  --capsule-icon: 0.875rem;
+  --capsule-gap: 0.375rem;
+}
+.capsule--sm {
+  --capsule-height: 2.25rem;
+  --capsule-pad: 1rem;
+  --capsule-icon: 1rem;
+  --capsule-gap: 0.375rem;
+}
+
+/* 菜单行是整宽列表项，不是独立胶囊：内容左对齐，不做光学居中 */
+.capsule--menu {
+  justify-content: flex-start;
+  padding-inline: 0.75rem;
+}
+.capsule--md {
+  --capsule-height: 2.5rem;
+  --capsule-pad: 1.25rem;
+  --capsule-icon: 1rem;
+  --capsule-gap: 0.5rem;
+}
+.capsule--lg {
+  --capsule-height: 3rem;
+  --capsule-pad: 1.75rem;
+  --capsule-icon: 1.125rem;
+  --capsule-gap: 0.625rem;
+}
+
+/* 页头按钮在手机端收成纯图标；文本节点隐藏后不能留下文字侧补偿 */
+@media (max-width: 639px) {
+  .capsule--collapse-sm {
+    width: var(--capsule-height);
+    min-width: var(--capsule-height);
+    padding-inline: 0;
+  }
+  .capsule--collapse-sm > :not(.icon) {
+    display: none;
+  }
+}
+
+/*
+ * 连续圆角：iOS 的圆角不是圆弧直接接直线，而是连续曲率的 squircle。
+ * corner-shape 是渐进增强，不支持的浏览器自动退回普通 border-radius。
+ */
+@supports (corner-shape: squircle) {
+  [class~='rounded-[var(--radius-media)]'],
+  [class~='rounded-[var(--radius-panel)]'],
+  [class~='rounded-[var(--radius-modal)]'],
+  [class*='rounded-t-[var(--radius-panel)]'] {
+    corner-shape: squircle;
+  }
+}
+
+/* 同心嵌套：内半径 = 外半径 − 间距，低于最小值时取最小值 */
+.radius-nested {
+  border-radius: max(
+    calc(var(--radius-outer, var(--radius-panel)) - var(--radius-inset, 0px)),
+    var(--radius-ui-2xs)
+  );
+}
+}
+
+/* CodeMirror 融进设计令牌 */
+.cm-editor {
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  height: 100%;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-content {
+  line-height: 1.8;
+  caret-color: var(--accent);
+}
+.cm-editor .cm-cursor {
+  border-left-color: var(--accent);
+  border-left-width: 2px;
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background: color-mix(in oklab, var(--accent) 22%, transparent) !important;
+}
+
+/* 行号栏。写长文时定位段落靠它，别再 display:none 掉 */
+.cm-editor .cm-gutters {
+  background: transparent;
+  border-right: none;
+  color: var(--fg-3);
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding: 0 0.5rem 0 0.75rem;
+  font-size: 0.75rem;
+}
+.cm-editor .cm-activeLineGutter {
+  background: transparent;
+  color: var(--accent);
+}
+/* 当前行轻微提亮，长文里不容易看错行 */
+.cm-editor .cm-activeLine {
+  background: color-mix(in oklab, var(--accent) 5%, transparent);
+}
+.cm-editor .cm-placeholder {
+  color: var(--fg-3);
+}
+
+/*
+ * SplitText 拆出的行。字符入场时从下方滑入，需要遮住越界部分，
+ * 但直接 overflow:hidden 会切掉中文的下沉笔画（「墨」「河」的下半部）。
+ * 用 padding-bottom 把可视区往下扩，再用等量负 margin 抵消它对布局的影响。
+ */
+.split-line {
+  overflow: hidden;
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+}
+
+/* 命令面板入场：轻微上浮 + 缩放，克制为主 */
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 用户关闭动效时，只保留最基本的过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .gsap-reveal,
+  .gsap-split {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+  }
+}

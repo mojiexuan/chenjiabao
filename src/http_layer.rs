@@ -1,0 +1,237 @@
+use crate::{AppState, Context, Error, Result, account, content, pages};
+use axum::{
+    body::{Body, to_bytes},
+    extract::{ConnectInfo, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Redirect, Response},
+};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::net::{IpAddr, SocketAddr};
+use subtle::ConstantTimeEq;
+
+pub async fn ready(State(s): State<AppState>) -> Result<&'static str> {
+    sqlx::query("SELECT 1 FROM users LIMIT 1")
+        .execute(&s.db)
+        .await?;
+    Ok("ready")
+}
+fn get<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
+    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default()
+}
+fn cookie<'a>(headers: &'a HeaderMap, k: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|p| p.trim().split_once('='))
+        .find_map(|(name, val)| (name == k && !val.is_empty()).then_some(val))
+}
+fn client_ip(s: &AppState, req: &Request) -> String {
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip());
+    if s.trust_proxy
+        && peer.is_some_and(|ip| ip.is_loopback())
+        && let Ok(ip) = get(req.headers(), "x-real-ip").parse::<IpAddr>()
+    {
+        return ip.to_string();
+    }
+    peer.map_or_else(|| "unknown".into(), |ip| ip.to_string())
+}
+fn csrf(secret: &str, seed: &str, token: Option<&str>) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("session key");
+    mac.update(b"csrf:v1:");
+    mac.update(seed.as_bytes());
+    mac.update(b":");
+    mac.update(token.unwrap_or_default().as_bytes());
+    hex::encode(mac.finalize().into_bytes())
+}
+async fn validate_csrf(req: &mut Request, expected: &str) -> Result<()> {
+    let mut supplied = get(req.headers(), "x-csrf-token").to_owned();
+    if supplied.is_empty()
+        && get(req.headers(), "content-type").starts_with("application/x-www-form-urlencoded")
+    {
+        let body = to_bytes(std::mem::take(req.body_mut()), 3 << 20)
+            .await
+            .map_err(|_| Error::bad_request("表单过大"))?;
+        supplied = url::form_urlencoded::parse(&body)
+            .find(|(k, _)| k == "_csrf")
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default();
+        *req.body_mut() = Body::from(body);
+    }
+    if get(req.headers(), "sec-fetch-site") == "cross-site"
+        || !bool::from(expected.as_bytes().ct_eq(supplied.as_bytes()))
+    {
+        return Err(Error::new(
+            StatusCode::FORBIDDEN,
+            "页面验证已过期，请刷新后再试",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) -> Result<Response> {
+    let path = req.uri().path().to_owned();
+    let api = path.starts_with("/api/");
+    let write = !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS");
+    let admin = path == "/admin" || path.starts_with("/admin/") || path.starts_with("/api/admin/");
+    let private = admin || path == "/me" || path == "/api/me" || path.starts_with("/api/me/");
+    let browser = !api
+        && !path.starts_with("/og/")
+        && !matches!(
+            path.as_str(),
+            "/robots.txt" | "/sitemap.xml" | "/rss.xml" | "/llms.txt" | "/feed.json"
+        );
+    let h = req.headers();
+    let bearer = get(h, "authorization")
+        .strip_prefix("Bearer ")
+        .filter(|v| !v.is_empty());
+    let session_cookie = cookie(h, account::COOKIE);
+    let token = bearer.or(session_cookie).map(str::to_owned);
+    let cookie_name = if s.production {
+        "__Host-mjx_csrf"
+    } else {
+        "mjx_csrf"
+    };
+    let old_seed = cookie(h, cookie_name)
+        .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()));
+    let fresh = old_seed.is_none();
+    let seed = old_seed
+        .map(str::to_owned)
+        .unwrap_or_else(|| hex::encode(rand::random::<[u8; 32]>()));
+    let csrf = csrf(&s.secret, &seed, token.as_deref());
+    let script = api
+        && session_cookie.is_none()
+        && get(h, "origin").is_empty()
+        && get(h, "sec-fetch-site").is_empty()
+        && (bearer.is_some() || get(h, "x-auth-mode") == "bearer");
+    let ip = client_ip(&s, &req);
+    let resolved = match token.as_deref() {
+        Some(t) => account::resolve(&s, t).await,
+        None => Ok(None),
+    };
+    let (user, mut denial) = match resolved {
+        Ok(u) => (u, None),
+        Err(e) => (None, Some(e)),
+    };
+    if denial.is_none() {
+        if private && user.is_none() {
+            if browser {
+                let target = req
+                    .uri()
+                    .path_and_query()
+                    .map_or(path.as_str(), |p| p.as_str());
+                let location = format!(
+                    "/login?from={}",
+                    url::form_urlencoded::byte_serialize(target.as_bytes()).collect::<String>()
+                );
+                return Ok((
+                    [(header::CACHE_CONTROL, "private, no-store")],
+                    Redirect::to(&location),
+                )
+                    .into_response());
+            }
+            denial = Some(Error::new(StatusCode::UNAUTHORIZED, "未登录或会话已过期"));
+        } else if admin && !user.as_ref().is_some_and(|u| u["role"] == "super_admin") {
+            denial = Some(Error::new(StatusCode::FORBIDDEN, "需要超级管理员权限"));
+        } else if write && !script {
+            denial = validate_csrf(&mut req, &csrf).await.err();
+        }
+    }
+    if !browser && let Some(error) = denial.take() {
+        return Err(error);
+    }
+    let settings = if denial.as_ref().is_some_and(|e| e.status.is_server_error()) {
+        Err(Error::internal())
+    } else {
+        content::settings(&s).await
+    };
+    let failed = settings.is_err();
+    let settings = settings.unwrap_or_else(|_| content::defaults());
+    let base = settings["siteUrl"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .unwrap_or(&s.base)
+        .trim_end_matches('/')
+        .to_owned();
+    let socials = if browser && !failed {
+        content::socials(&s)
+            .await
+            .unwrap_or_else(|_| serde_json::json!([]))
+    } else {
+        serde_json::json!([])
+    };
+    let ctx = Context {
+        user,
+        token,
+        csrf,
+        nonce: hex::encode(rand::random::<[u8; 16]>()),
+        settings,
+        socials,
+        base,
+        ip,
+    };
+    req.extensions_mut().insert(ctx.clone());
+    let mut res = if let Some(error) = denial {
+        error.into_response()
+    } else if failed && (browser || write || path == "/api/settings") {
+        Error::internal().into_response()
+    } else {
+        next.run(req).await
+    };
+    let status = res.status();
+    if write
+        && status.as_u16() < 400
+        && ((admin && path != "/api/admin/preview")
+            || matches!(path.as_str(), "/api/comments" | "/api/links"))
+    {
+        s.invalidate();
+    }
+    if browser
+        && (status.is_client_error() || status.is_server_error())
+        && !get(res.headers(), "content-type").starts_with("text/html")
+    {
+        res = pages::error(&ctx, &path, status);
+    }
+    let headers = res.headers_mut();
+    if browser || api {
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+        if browser || path == "/api/auth/session" {
+            headers.insert("x-csrf-token", ctx.csrf.parse().unwrap());
+            if fresh {
+                let flags = if s.production { "; Secure" } else { "" };
+                headers.append(header::SET_COOKIE,format!("{cookie_name}={seed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{flags}").parse().unwrap());
+            }
+        }
+    }
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        "referrer-policy",
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    headers.insert("x-frame-options", HeaderValue::from_static("SAMEORIGIN"));
+    headers.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+    if browser {
+        let analytics = !admin
+            && ctx.settings["analyticsScript"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty());
+        let connect = if analytics { "'self' https:" } else { "'self'" };
+        headers.insert("content-security-policy",format!("default-src 'self'; connect-src {connect}; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'nonce-{}'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https:; worker-src 'self' blob:",ctx.nonce).parse().unwrap());
+    }
+    Ok(res)
+}

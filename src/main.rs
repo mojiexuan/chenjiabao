@@ -1,0 +1,115 @@
+mod account;
+mod admin;
+mod assets;
+mod content;
+mod db;
+mod error;
+mod http_layer;
+mod markdown;
+mod pages;
+mod site;
+mod state;
+mod syndication;
+
+pub use error::{Error, Result};
+pub use pages::{esc, icon, layout};
+pub use state::{AppState, Context};
+
+use axum::http::StatusCode;
+use axum::{Router, extract::DefaultBodyLimit, middleware, routing::get};
+use std::{env, net::SocketAddr, time::Duration};
+use tower_http::{
+    catch_panic::CatchPanicLayer, compression::CompressionLayer, timeout::TimeoutLayer,
+};
+
+#[tokio::main]
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    if env::args().any(|s| s == "--version") {
+        println!("chenjiabao {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if std::path::Path::new(".env").exists() {
+        dotenvy::from_path(".env").map_err(|_| ".env 格式错误或无法读取")?;
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "chenjiabao=info,sqlx=warn".into()),
+        )
+        .init();
+    if env::var("DB_PASSWORD")
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
+        return Err("请设置 DB_PASSWORD".into());
+    }
+    let pool = db::pool().await?;
+    if env::args().any(|s| s == "--migrate") {
+        db::migrate(&pool).await?;
+        tracing::info!("数据库已就绪");
+        return Ok(());
+    }
+    let secret = env::var("NUXT_SESSION_PASSWORD").unwrap_or_default();
+    if secret.trim().len() < 32 {
+        return Err("请设置至少 32 位的 NUXT_SESSION_PASSWORD，迁移时保留原密钥".into());
+    }
+    let production = env::var("NODE_ENV").as_deref() != Ok("development");
+    if production
+        && !env::var("ADMIN_EMAIL").is_ok_and(|v| v.trim().parse::<lettre::Address>().is_ok())
+    {
+        return Err("生产环境必须配置有效的 ADMIN_EMAIL".into());
+    }
+    let port: u16 = env::var("PORT").unwrap_or_else(|_| "3000".into()).parse()?;
+    let addr: SocketAddr = format!(
+        "{}:{port}",
+        env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into())
+    )
+    .parse()?;
+    let base =
+        env::var("NUXT_PUBLIC_SITE_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
+    let state = AppState::new(pool, secret, production, base).await;
+    let routes = site::router()
+        .merge(content::router())
+        .merge(account::router())
+        .merge(admin::router())
+        .merge(syndication::router())
+        .fallback(|| async { Error::not_found() })
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            http_layer::session,
+        ))
+        .layer(CompressionLayer::new().gzip(true))
+        .layer(DefaultBodyLimit::max(3 << 20));
+    let app = Router::new()
+        .merge(routes)
+        .route("/assets/{*path}", get(assets::serve))
+        .route("/favicon.ico", get(assets::serve))
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/readyz", get(http_layer::ready))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(60),
+        ))
+        .layer(CatchPanicLayer::new())
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!("Listening on http://{}", listener.local_addr()?);
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
+    Ok(())
+}
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        let mut stop = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal");
+        tokio::select! {_ = tokio::signal::ctrl_c()=>{},_ = stop.recv()=>{}}
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}

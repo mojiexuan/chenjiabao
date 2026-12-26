@@ -1,0 +1,125 @@
+/* 管理端复用站点的字体、尺寸和明暗主题色。 */
+#admin-shell [hidden] { display: none !important; }
+.adm-button {
+  background: var(--fg);
+  color: var(--bg);
+  font-size: .875rem;
+  transition: background-color .3s var(--ease-out-expo), color .3s var(--ease-out-expo), transform .3s var(--ease-out-expo);
+}
+.adm-button.sm { font-size: .8125rem; }
+.adm-button:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.adm-button.secondary {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--fg);
+}
+.adm-button.ghost {
+  background: transparent;
+  color: var(--fg-2);
+}
+.adm-button.ghost:hover {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+.adm-button.ghost[data-delete] { color: var(--danger); }
+.adm-button.danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.adm-button.secondary:hover, .adm-button.danger:hover {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+#admin-shell button[data-armed] {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+#admin-shell button:disabled, #admin-shell [aria-busy=true] {
+  opacity: .5;
+  pointer-events: none;
+}
+.adm-circle {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--fg-2);
+  border: 1px solid var(--line);
+  transition: background-color .3s, color .3s;
+}
+.adm-circle:hover { background: var(--bg-2); color: var(--fg); }
+#admin-shell .adm-overlay .icon-btn {
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  color: var(--fg);
+  backdrop-filter: blur(6px);
+}
+#admin-shell .adm-overlay .icon-btn:hover { background: var(--bg); }
+#admin-shell .adm-overlay .icon-btn-danger:hover { color: var(--danger); }
+#admin-shell .dropzone { cursor: pointer; }
+#admin-shell .panel .dropzone { background: var(--bg-3); }
+#admin-shell input[type=color] {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-capsule);
+  cursor: pointer;
+  padding: .25rem;
+}
+#admin-shell textarea[name=analyticsScript] { font-family: var(--font-mono); }
+#admin-shell #settings [role=note] { margin-top: -.5rem; }
+#admin-shell #settings input[name=notifyEmail] { max-width: 28rem; }
+#admin-shell #settings input[name=siteUrl] { max-width: 36rem; }
+#admin-shell form[id^=tag-]:not([hidden]) + span,
+#admin-shell form[id^=user-]:not([hidden]) + p { display: none; }
+#admin-shell li:has(form[id^=user-]:not([hidden])) > div:last-child { display: none; }
+@media (width < 64rem) {
+  body.adm-drawer-open { overflow: hidden; }
+}
+#admin-shell .bulk-bar {
+  --bg: var(--surface-ink);
+  --bg-2: var(--surface-ink-line);
+  --fg: var(--surface-ink-fg);
+  --fg-2: var(--surface-ink-fg-2);
+  --fg-3: var(--surface-ink-fg-3);
+  --line-strong: var(--surface-ink-line);
+}
+#admin-sidebar nav a { justify-content: start; }
+#admin-sidebar nav a:hover { background: var(--bg-2); }
+@media (min-width: 64rem) {
+  #admin-sidebar[data-compact] { width: 60px; }
+  #admin-sidebar[data-compact] .adm-label { display: none; }
+  #admin-sidebar[data-compact] .adm-current { inset: auto auto .25rem 50%; translate: -50% 0; }
+  #admin-sidebar[data-compact] nav a:has(.ml-auto)::after {
+    content: '';
+    position: absolute;
+    inset: .5rem .5rem auto auto;
+    background: var(--accent);
+    width: .375rem;
+    height: .375rem;
+    border-radius: 50%;
+  }
+  #admin-sidebar[data-compact] nav > div + div::before {
+    content: '';
+    display: block;
+    width: 1.25rem;
+    height: 1px;
+    background: var(--line);
+    margin: 0 auto .625rem;
+  }
+  #admin-sidebar[data-compact] :is(.adm-brand, nav a) { padding: 0; justify-content: center; }
+  #admin-sidebar[data-compact] .adm-foot { flex-direction: column; }
+  #admin-sidebar[data-compact] [data-collapse] { transform: rotate(180deg); }
+}
+#post-form [data-cover]:first-child :is([data-banner], [data-move=first]),
+#post-form [data-cover]:not(:first-child) [data-primary] { display: none; }
+#post-form [data-move=remove]:hover { color: var(--danger); }
+#post-form [data-cover] button {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+#post-form [data-cover] .icon { width: .875rem; height: .875rem; }
+#post-form [data-preview] { min-width: 0; overflow-wrap: anywhere; }
+#post-form [data-cmd][aria-pressed=true] { color: var(--accent); }

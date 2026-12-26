@@ -1,5 +1,0 @@
-export * from './comment'
-export * from './link'
-export * from './post'
-export * from './user'
-export * from './video'

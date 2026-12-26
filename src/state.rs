@@ -1,0 +1,185 @@
+use crate::{Error, Result};
+use moka::future::Cache;
+use serde_json::Value;
+use sqlx::PgPool;
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+struct Window {
+    until: Instant,
+    used: u32,
+}
+impl Window {
+    fn take(&mut self, now: Instant, period: Duration, limit: u32) -> bool {
+        if now >= self.until {
+            self.until = now + period;
+            self.used = 0;
+        }
+        if self.used >= limit {
+            return false;
+        }
+        self.used += 1;
+        true
+    }
+}
+
+// Bound the public cache by payload size as well as a minimum cost per key.
+fn value_size(v: &Value) -> usize {
+    std::mem::size_of::<Value>()
+        + match v {
+            Value::String(s) => s.len(),
+            Value::Array(a) => a.iter().map(value_size).sum(),
+            Value::Object(o) => o.iter().map(|(k, v)| k.len() + 32 + value_size(v)).sum(),
+            _ => 0,
+        }
+}
+
+#[derive(Clone)]
+pub struct Context {
+    pub user: Option<Value>,
+    pub token: Option<String>,
+    pub csrf: String,
+    pub nonce: String,
+    pub settings: Value,
+    pub socials: Value,
+    pub base: String,
+    pub ip: String,
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: PgPool,
+    pub production: bool,
+    pub secret: String,
+    pub base: String,
+    cache: Cache<String, Arc<Value>>,
+    pub rendered: Cache<String, Arc<crate::markdown::Rendered>>,
+    pub og: Cache<String, axum::body::Bytes>,
+    limits: Cache<String, Arc<Mutex<Window>>>,
+    redis: Option<redis::aio::ConnectionManager>,
+    pub trust_proxy: bool,
+    pub cpu: Arc<tokio::sync::Semaphore>,
+}
+impl AppState {
+    pub async fn new(db: PgPool, secret: String, production: bool, base: String) -> Self {
+        let redis = match (std::env::var("REDIS_HOST"), std::env::var("REDIS_PORT")) {
+            (Ok(host), Ok(port)) if !host.is_empty() && !port.is_empty() => {
+                let connect = async {
+                    let cli = redis::Client::open(format!("redis://{host}:{port}/"))?;
+                    cli.get_connection_manager().await
+                };
+                match tokio::time::timeout(Duration::from_secs(2), connect).await {
+                    Ok(Ok(manager)) => Some(manager),
+                    _ => {
+                        tracing::warn!("Redis 不可用，使用本机限流");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        Self {
+            db,
+            secret,
+            production,
+            base,
+            redis,
+            cache: Cache::builder()
+                .max_capacity(32 << 20)
+                .weigher(|_: &String, v: &Arc<Value>| {
+                    value_size(v).clamp(1 << 14, u32::MAX as usize) as u32
+                })
+                .time_to_live(Duration::from_secs(5))
+                .build(),
+            rendered: Cache::builder()
+                .max_capacity(32 << 20)
+                .weigher(|_: &String, v: &Arc<crate::markdown::Rendered>| {
+                    (v.html.len() + v.toc.len() * 96) as u32
+                })
+                .build(),
+            og: Cache::builder()
+                .max_capacity(128)
+                .time_to_live(Duration::from_secs(3600))
+                .build(),
+            limits: Cache::builder()
+                .max_capacity(100_000)
+                .time_to_idle(Duration::from_secs(86400))
+                .build(),
+            trust_proxy: std::env::var("TRUST_PROXY").is_ok_and(|v| v == "true" || v == "1"),
+            cpu: Arc::new(tokio::sync::Semaphore::new(
+                std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8)),
+            )),
+        }
+    }
+
+    pub async fn allow(&self, key: &str, limit: u32, seconds: u64) -> bool {
+        let seconds = seconds.max(1);
+        let key = format!("mjx:{seconds}:{key}");
+        if let Some(mut redis) = self.redis.clone() {
+            let mut pipe = redis::pipe();
+            pipe.atomic()
+                .cmd("INCR")
+                .arg(&key)
+                .cmd("EXPIRE")
+                .arg(&key)
+                .arg(seconds)
+                .arg("NX")
+                .ignore();
+            if let Ok(Ok((n,))) = tokio::time::timeout(
+                Duration::from_millis(150),
+                pipe.query_async::<(u64,)>(&mut redis),
+            )
+            .await
+            {
+                return n <= u64::from(limit);
+            }
+        }
+        let window = self
+            .limits
+            .get_with(key, async {
+                Arc::new(Mutex::new(Window {
+                    until: Instant::now(),
+                    used: 0,
+                }))
+            })
+            .await;
+        window.lock().unwrap_or_else(|e| e.into_inner()).take(
+            Instant::now(),
+            Duration::from_secs(seconds),
+            limit,
+        )
+    }
+    pub fn invalidate(&self) {
+        self.cache.invalidate_all();
+        self.og.invalidate_all();
+    }
+    pub async fn cached<F>(&self, key: String, load: F) -> Result<Value>
+    where
+        F: std::future::Future<Output = Result<Value>>,
+    {
+        self.cache
+            .try_get_with(key, async { load.await.map(Arc::new) })
+            .await
+            .map(|v| (*v).clone())
+            .map_err(|err: Arc<Error>| (*err).clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rate_limit_expires_from_first_hit() {
+        let start = Instant::now();
+        let period = Duration::from_secs(60);
+        let mut window = Window {
+            until: start,
+            used: 0,
+        };
+        assert!(window.take(start, period, 1));
+        assert!(!window.take(start + Duration::from_secs(59), period, 1));
+        assert!(window.take(start + period, period, 1));
+    }
+}

@@ -1,0 +1,65 @@
+<form class="space-y-16" action="/me" method="post" data-profile>
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  <section>
+    <div class="flex flex-wrap items-start gap-x-10 gap-y-8">
+      <div class="shrink-0">
+        <p class="field-label">头像</p>
+        <input type="hidden" name="avatar" value="{{ avatar }}">
+        <label class="group relative block cursor-pointer">
+          <span class="grid size-24 place-items-center overflow-hidden rounded-full bg-subtle">
+            <img data-avatar alt="当前头像" {% if has_avatar %}src="{{ avatar }}"{% else %}hidden{% endif %} class="size-full object-cover">
+            <span data-initial {% if has_avatar %}hidden{% endif %}>{{ user_icon|safe }}</span>
+          </span>
+          <span class="absolute inset-0 grid place-items-center rounded-full bg-[var(--fg)]/55 opacity-0 transition-opacity duration-300 group-focus-within:opacity-100 group-hover:opacity-100">
+            <span data-camera class="contents">{{ camera_icon|safe }}</span>
+            <span data-uploading hidden class="contents">{{ spinner|safe }}</span>
+          </span>
+          <input type="file" data-avatar-file accept="image/jpeg,image/png,image/webp,image/avif" class="sr-only" aria-label="上传头像">
+        </label>
+        <button data-remove type="button" {% if !has_avatar %}hidden{% endif %} class="link-line mt-3 block text-xs text-faint transition-colors hover:text-[var(--danger)]">移除</button>
+      </div>
+      <div class="min-w-64 flex-1 space-y-7">
+        <label class="block">
+          <span class="field-label">昵称 *</span>
+          <input name="name" value="{{ name }}" required maxlength="30" class="field" autocomplete="nickname">
+          <span class="field-hint">评论时显示的名字。已发布的评论保留当时的昵称，不会跟着改。</span>
+        </label>
+        <label class="block">
+          <span class="field-label">简介</span>
+          <textarea name="bio" rows="3" maxlength="200" placeholder="随便介绍下自己，200 字以内" class="field">{{ bio }}</textarea>
+        </label>
+      </div>
+    </div>
+    <div class="mt-10 flex items-center gap-4">
+      <button type="submit" class="{{ button }}">{{ save_icon|safe }} <span data-save>保存资料</span></button>
+      <p data-dirty class="status status-wait" hidden>有未保存的修改</p>
+      {% if saved %}<p data-saved class="status status-ok" role="status">资料已保存</p>{% endif %}
+    </div>
+  </section>
+  <section>
+    <h2 class="eyebrow mb-4">账号信息</h2>
+    <dl class="ledger text-sm">
+      <div class="flex items-center justify-between gap-4 py-3.5">
+        <dt class="text-muted">邮箱</dt>
+        <dd class="truncate font-mono text-[13px]">{{ email }}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-3.5">
+        <dt class="text-muted">角色</dt>
+        <dd>{% if admin %}<span class="eyebrow inline-flex items-center gap-2 !text-accent">
+          <span class="size-1.5 rounded-full bg-accent" aria-hidden="true"></span>超级管理员</span>
+        {% else %}<span class="text-muted">普通用户</span>{% endif %}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-3.5">
+        <dt class="text-muted">注册时间</dt>
+        <dd class="font-mono text-[13px] text-muted">{{ created }}</dd>
+      </div>
+      {% if has_login %}
+      <div class="flex items-center justify-between gap-4 py-3.5">
+        <dt class="text-muted">上次登录</dt>
+        <dd class="font-mono text-[13px] text-muted">{{ last_login }}</dd>
+      </div>
+      {% endif %}
+    </dl>
+    <p class="field-hint !mt-4">邮箱是登录凭据，暂不支持修改。需要换邮箱的话直接用新邮箱登录会创建新账号。</p>
+  </section>
+</form>

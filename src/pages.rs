@@ -1,0 +1,105 @@
+use crate::{Context, assets, site};
+use askama::Template;
+use axum::{
+    http::StatusCode,
+    response::{Html, IntoResponse, Response},
+};
+use std::{collections::HashMap, sync::LazyLock};
+
+pub fn esc(text: &str) -> String {
+    html_escape::encode_double_quoted_attribute(text)
+        .into_owned()
+        .replace('\'', "&#39;")
+}
+
+static ICONS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/icons.json")))
+        .expect("Lucide icons")
+});
+
+pub fn icon(name: &str, classes: &str) -> String {
+    let key = name.trim_start_matches("lucide:");
+    let body = ICONS
+        .get(key)
+        .or_else(|| ICONS.get("circle"))
+        .map(String::as_str)
+        .unwrap_or_default();
+    format!(
+        r#"<svg aria-hidden="true" class="icon inline-block shrink-0 {}" width="1em" height="1em" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#,
+        esc(classes)
+    )
+}
+
+#[derive(Template)]
+#[template(path = "document.html")]
+struct Document<'a> {
+    title: &'a str,
+    head: &'a str,
+    body: &'a str,
+    admin: bool,
+    account: bool,
+    nonce: &'a str,
+    csrf: &'a str,
+    version: &'a str,
+    analytics: String,
+}
+pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, admin: bool) -> Response {
+    let analytics = if admin {
+        String::new()
+    } else {
+        ctx.settings["analyticsScript"]
+            .as_str()
+            .unwrap_or("")
+            .replace("<script", &format!(r#"<script nonce="{}""#, ctx.nonce))
+    };
+    let html = Document {
+        title,
+        head,
+        body,
+        admin,
+        account: !admin && (body.contains("data-login>") || body.contains("data-profile>")),
+        nonce: &ctx.nonce,
+        csrf: &ctx.csrf,
+        version: assets::VERSION,
+        analytics,
+    };
+    match html.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+pub fn error(ctx: &Context, path: &str, status: StatusCode) -> Response {
+    let (title, detail) = match status {
+        StatusCode::NOT_FOUND => (
+            "这一页，没有写下来",
+            "可能是链接写错了，也可能是内容已经被我删掉了。",
+        ),
+        StatusCode::FORBIDDEN => ("无法访问", "请确认登录状态和访问权限。"),
+        StatusCode::BAD_REQUEST => ("请求参数不正确", "请检查地址或输入后重试。"),
+        _ => (
+            "页面加载失败",
+            "可能是网络问题，也可能是我代码没写好。刷新试试？",
+        ),
+    };
+    let body = format!(
+        r#"<main class="container-page grid min-h-[calc(100dvh-var(--header-h))] items-center py-16"><div class="grid items-center gap-12 md:grid-cols-12">
+        <div class="relative mx-auto aspect-square w-[min(80vw,26rem)] md:col-span-5 md:w-full">{}
+        <span class="absolute inset-0 grid place-items-center font-serif text-[clamp(4rem,10vw,7rem)]">{}</span></div>
+        <div class="md:col-span-6 md:col-start-7"><p class="eyebrow">Error / {}</p>
+        <h1 class="mt-5 text-display-sm">{title}</h1><p class="mt-6 text-lg text-muted">{detail}</p>
+        <a class="mt-10 capsule inline-flex bg-[var(--fg)] text-[var(--bg)] px-6 py-3" href="/">回到首页</a>
+        </div></div></main>"#,
+        site::enso(),
+        status.as_u16(),
+        status.canonical_reason().unwrap_or("Error")
+    );
+    let mut response = layout(
+        ctx,
+        title,
+        r#"<meta name="robots" content="noindex,nofollow">"#,
+        &site::shell(ctx, path, &body),
+        false,
+    );
+    *response.status_mut() = status;
+    response
+}

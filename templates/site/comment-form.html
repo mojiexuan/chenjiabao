@@ -1,0 +1,19 @@
+<form id="comment-form" class="relative" method="post" action="/api/comments">
+  <input type="hidden" name="_csrf" value="{csrf}">
+  <input type="hidden" name="postId" value="{post_id}">
+  <input type="hidden" name="parentId" value="">
+  <div class="absolute left-[-9999px]" aria-hidden="true">
+    <label>Nickname<input name="nickname" type="text" tabindex="-1" autocomplete="off"></label>
+  </div>
+  <div data-reply-bar hidden class="mb-2 flex items-center justify-between gap-3">
+    <span class="eyebrow">回复 <span class="text-body" data-recipient></span></span>
+    <button type="button" data-cancel-reply aria-label="取消回复" class="grid size-7 place-items-center rounded-full text-faint transition-colors hover:bg-subtle hover:text-body">{cancel}</button>
+  </div>
+  {identity}
+  <textarea name="content" required rows="4" minlength="2" maxlength="2000" placeholder="写下你的想法…" aria-label="评论内容"
+    class="mt-4 w-full resize-y border-b border-[var(--line-strong)] bg-transparent py-3 text-[15px] leading-[1.85] outline-none transition-colors placeholder:text-faint focus:border-[var(--fg)]"></textarea>
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-xs text-faint">{hint}{login}</p>
+    <button type="submit" class="group {submit}">发表评论{arrow}</button>
+  </div>
+</form>

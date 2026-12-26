@@ -1,0 +1,69 @@
+<div class="grid grid-cols-1 min-h-dvh bg-page text-body lg:grid-cols-2">
+  <aside class="relative hidden flex-col justify-between overflow-hidden bg-[var(--surface-ink)] p-12 text-[var(--surface-ink-fg)] lg:flex" aria-hidden="true">
+    <div class="absolute -right-[12%] top-1/2 w-[85%] -translate-y-1/2 opacity-90">{{ enso|safe }}</div>
+    <p class="eyebrow relative !text-[var(--surface-ink-fg-3)]">{{ site }} · Sign in</p>
+    <p class="relative max-w-[12em] font-serif text-[clamp(2.25rem,3.6vw,3.5rem)] leading-[1.25]">{{ slogan|safe }}</p>
+  </aside>
+  <div class="flex flex-col px-6 py-8 sm:px-12">
+    <a href="/" class="group inline-flex items-center gap-2.5 self-start">
+      <span class="relative block shrink-0 font-medium size-8 rounded-[var(--radius-media)]">
+        <img src="/assets/logo.png" alt="" class="absolute inset-0 size-full object-cover">
+      </span>
+      <span class="font-serif text-[18px] font-medium tracking-[0.06em]">{{ site }}</span>
+    </a>
+    <div class="mx-auto my-auto w-full max-w-sm py-16">
+      {% if verify %}
+      <p class="eyebrow">02 / 验证码</p>
+      <h1 class="mt-4 font-serif text-4xl">输入验证码</h1>
+      <p class="mt-4 text-[15px] leading-relaxed text-muted">已发送到 <span class="text-body">{{ email }}</span>，10 分钟内有效。</p>
+      {% else %}
+      <p class="eyebrow">01 / 邮箱</p>
+      <h1 class="mt-4 font-serif text-4xl">登录 / 注册</h1>
+      <p class="mt-4 text-[15px] leading-relaxed text-muted">输入邮箱，我们发一个验证码给你。没有账号会自动创建。</p>
+      {% endif %}
+      <form class="mt-10" action="/login" method="post" data-login>
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="from" value="{{ from }}">
+        {% if verify %}
+        <input type="hidden" name="email" value="{{ email }}">
+        <input type="hidden" name="action" value="verify">
+        <label class="block">
+          <span class="eyebrow block mb-4">6 位验证码</span>
+          <span class="relative block otp">
+            <span class="otp-cells grid-cols-6 gap-2 sm:gap-3" aria-hidden="true">
+              {% for _ in 0..6 %}
+              <span class="relative grid h-16 place-items-center overflow-hidden rounded-[var(--radius-media)] bg-subtle font-mono text-3xl tabular-nums transition-colors duration-300 sm:h-[4.5rem]"></span>
+              {% endfor %}
+            </span>
+            <input name="code" type="text" autofocus inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" required class="field text-[16px]" aria-invalid="{{ has_error }}">
+          </span>
+        </label>
+        {% else %}
+        <input type="hidden" name="action" value="send">
+        <label class="block">
+          <span class="eyebrow block">邮箱</span>
+          <input name="email" value="{{ email }}" type="email" required maxlength="191" autocomplete="email" placeholder="you@example.com" class="h-12 w-full border-b border-[var(--line-strong)] bg-transparent text-lg outline-none transition-colors placeholder:text-faint focus:border-[var(--fg)]">
+        </label>
+        {% endif %}
+        {% if has_error %}<p role="alert" class="mt-4 text-sm text-[var(--danger)]">{{ error }}</p>{% endif %}
+        <button type="submit" class="{{ button }} mt-8 w-full">
+          <span data-idle class="contents">{{ symbol|safe }}{% if verify %}登录{% else %}获取验证码{% endif %}</span>
+          <span data-busy class="hidden">{{ spinner|safe }}{% if verify %}验证中…{% else %}发送中…{% endif %}</span>
+        </button>
+      </form>
+      {% if verify %}
+      <div class="mt-5 flex items-center justify-between text-[13px]">
+        <a class="link-line text-muted hover:text-body" href="/login?from={{ from_query }}">换个邮箱</a>
+        <form action="/login" method="post">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <input type="hidden" name="from" value="{{ from }}">
+          <input type="hidden" name="email" value="{{ email }}">
+          <input type="hidden" name="action" value="resend">
+          <button type="submit" data-resend="{{ cooldown }}" class="tabular-nums text-muted transition-colors hover:text-body disabled:opacity-50">重新发送</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    <p class="text-xs text-faint">登录即表示你同意我们把邮箱用于身份识别和评论通知。</p>
+  </div>
+</div>

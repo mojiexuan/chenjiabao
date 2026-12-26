@@ -1,139 +1,44 @@
-# 码界轩架构规范
+# 架构与扩展边界
 
-这份文档定义代码的物理结构与依赖方向。**新增代码按此执行；重构完成后，现有代码也必须符合。**
-规范不是建议，`pnpm check:structure` 会在本地和 CI 中执行。
+## 一次请求
 
-## 1. 目标
+Axum 在 `src/main.rs` 合并前台、账号、后台、公开数据和订阅路由。静态资源和健康检查单独挂载。动态请求经过 `src/http_layer.rs`，解析会话、权限、CSRF、站点设置和安全响应头。前台与后台在服务端直接调用查询函数，避免向本机再发一次 HTTP 请求。
 
-代码首先是给人读的，其次才是给机器跑的。
+| 路径 | 责任 |
+| --- | --- |
+| `src/pages.rs`、`templates/document.html` | Askama 文档、资源版本、图标、公共错误页 |
+| `src/site/`、`templates/site/` | 前台导航、卡片、文章、目录、评论树、搜索结果片段、SEO |
+| `src/account/`、`templates/account/` | 邮箱验证码、会话、个人中心、评论和友链申请、邮件及 OSS |
+| `src/admin/` | 后台布局、通用控件、页面、校验、批量写入及 JSON API |
+| `src/content/` | 公开查询、分页、上下篇、评论、导出，供页面与公开 API 共用 |
+| `src/markdown.rs`、`src/syndication.rs` | Markdown、语法高亮、分享图、站点地图和订阅 |
+| `db/migrations/`、`src/db.rs` | 原数据库结构及有序迁移记录 |
+| `ui/build.mjs`、`build.rs` | 构建 Tailwind、字体子集、Lucide、浏览器脚本，生成 Rust 内嵌资源表 |
 
-- 打开一个目录，就知道它负责哪个业务域；
-- 打开一个文件，就知道它属于哪一层、改它会影响谁；
-- 业务规则只有一处，不在页面、handler、SQL 之间来回抄；
-- 依赖方向固定，不出现「前端 import 服务端实现」这种隐性耦合。
+外层文档由 Askama 转义。组件使用 Rust 函数与编译期模板组合，动态文本和属性经 `esc` 转义，外部链接另行校验。将 `safe` 限于受信任的渲染结果。后台统计代码拥有在访客页执行脚本的能力，应只交给受信任的站点管理员。
 
-## 2. 依赖方向
+## 登录与请求保护
 
-```
-app/  ──────► shared/
-server/ ─────► shared/
-shared/ ─────► （不依赖 app/server）
-```
+- 邮箱验证码有效期 10 分钟。注册、登录和角色分配在数据库事务内完成。生产环境要求有效的管理员邮箱。登录会话有效期 30 天，数据库保存令牌摘要。设备退出与注销立即作用于后续认证查询。
+- 浏览器会话保存在 `mjx_session`，设置 HttpOnly、SameSite=Lax，生产模式附加 Secure。独立的 CSRF Cookie 与会话绑定。页面提供隐藏字段和 meta 标签，`assets/base.js` 在同源写请求附上 `X-CSRF-Token`。程序式浏览器客户端也可用 `GET /api/auth/session` 读取响应头和初始 Cookie。
+- 非浏览器脚本可在不携带 Cookie、Origin 和 Sec-Fetch-Site 的请求上显式发送 `X-Auth-Mode: bearer`。对 `POST /api/auth/verify-code` 也须带该头才能从响应取得 token，后续发送 `Authorization: Bearer <token>`。不要把会话令牌放在 URL、日志或 localStorage。
+- 服务只信任显式启用且来自回环地址的反向代理提供的 `X-Real-IP`。多机代理应按部署拓扑另行配置可信范围。
+- 从旧站迁移保留 `NUXT_SESSION_PASSWORD`。评论邮箱仍使用原有加密格式及检索摘要。旧站浏览器 Cookie 需由用户重新登录刷新。
 
-- `app` **禁止** import `~~/server/**`（类型也不行）。
-- `server` 只依赖 `shared` 与自身模块。
-- `shared` 只能依赖 `shared` 和第三方库，不能反向依赖任何一端。
-- 跨端类型只放 `shared/types`，跨端校验只放 `shared/schemas`。
+## 性能与部署
 
-## 3. 目录
+- 编译时生成带内容版本的 CSS、JS 和字体，文本静态资源预生成 Brotli 与 gzip。字体按 Unicode 范围加载。CodeMirror、文章增强和媒体浏览单独加载。动态页面使用 gzip 和私有缓存策略，避免跨用户复用带 Cookie 或 CSRF 的 HTML。
+- 公共查询缓存最多约 32 MiB，TTL 为 5 秒。同一键的并发缺失合并计算。后台内容、评论与友链的成功写入使本进程公开缓存失效。定时发布和其他进程的更新可能有约 5 秒的可见延迟。文章浏览计数单独进行，防止缓存命中跳过计数。
+- Markdown 按文章 ID 和更新时间缓存渲染结果，预算约 32 MiB。高亮和分享图由阻塞线程执行，信号量限制同时运行的计算任务。分享图另有缓存。SQLx 连接池大小由 `DB_POOL_SIZE` 设置，每个实例独立计数。
+- Redis 7 可选，用于多实例共享限流和浏览去重。Redis 失效时回退到进程内计数。启动时无法连接的实例需要重启才能重新建立 Redis 连接。编辑站点与阅读站点共用 PostgreSQL 和 OSS。
+- 单文件适合滚动替换。高可用需要多实例、负载均衡和可恢复的数据库。发布前执行一次迁移，用 `/readyz` 控制接入流量，先摘流再发 SIGTERM。做容量评估时使用接近生产的文章长度、并发量、网络和缓存命中率，分别看首字节时间、浏览器 LCP 和错误率。
 
-```
-shared/
-  constants/<domain>.ts     # 常量、默认值、展示映射
-  enums/<domain>.ts         # 封闭集合（as const + 同名类型）
-  types/<domain>.ts         # 实体/输出契约/跨端共享类型
-  schemas/<domain>.ts       # zod 输入校验
-  utils/<topic>.ts          # 纯函数，无状态、无 IO
-  contracts/<domain>.ts     # 跨端 API 响应契约（按需）
+## 主题与功能扩展
 
-server/
-  modules/<domain>/
-    <domain>.controller.ts  # event → 校验/鉴权 → service → VO
-    <domain>.service.ts     # 业务规则、事务、缓存失效
-    <domain>.repository.ts  # 只写 SQL / Drizzle
-    <domain>.vo.ts          # 该域输出结构
-    <domain>.types.ts       # 仅该域使用的类型
-    <domain>.constants.ts   # 仅该域使用的常量
-  api/**                    # 薄 adapter，默认 export controller
-  db/schema/<table>.ts      # 一张表一个文件，index.ts 汇总
-  db/filters/               # 多个仓储共同使用的无 IO 查询条件
-  utils/                    # 跨域基础设施：env/redis/mail/oss/rate-limit/auth/session/settings
-  plugins/ middleware/ routes/
+本次保留现有主题，不引入运行时插件。样式维护分三层。
 
-app/
-  api/                      # 前端唯一的数据访问层
-    client.ts               # fetch 封装、错误归一
-    <domain>.ts             # 该域的端点函数 + 返回类型
-    admin/<domain>.ts       # 后台端点
-  components/<domain>/      # 展示组件
-  pages/                    # 只编排，不写接口路径
-  composables/              # 跨组件状态与副作用
-```
+1. 在 `assets/css/tokens.css` 定义色板、字体和几何尺寸。用 `assets/css/base.css` 中的 `:root` 和 `.dark` 映射语义变量。
+2. 按钮、表单、状态和正文排版分别由 `components.css`、`tool-ui.css`、`prose.css` 复用。页面使用语义类和变量，避免在模板里复制色值。
+3. 结构调整优先修改 `src/site/components.rs`、`src/site/cards.rs`、`src/admin/ui.rs` 与对应模板，数据访问留在业务模块。
 
-## 4. 文件规则
-
-- **手写代码单文件上限 300 行**。迁移、生成代码、纯内容数据进白名单。
-- 超限先按职责拆，不允许为了行数把无关代码硬塞到一起。
-- 一个文件只承担一个主题；类型、常量、枚举**按主题拆**，不是按单个符号拆。
-  - 反例：`types.ts` 里塞 40 个不相关接口；`constants.ts` 成为全局杂货铺。
-  - 正例：`types/posts.ts`、`types/comments.ts`、`constants/site.ts`。
-- 禁止 `utils.ts` / `helpers.ts` / `common.ts` 这类无边界文件名；`shared/schemas/common.ts` 只放校验原语。
-- 一个文件只允许一个主要导出概念；文件夹用 `index.ts` 做汇总，但业务代码不搞多层 barrel。
-
-## 5. 服务端模块
-
-每个业务域一个 `server/modules/<domain>/`。一次请求的流向固定：
-
-```
-server/api/**（adapter）
-  → controller（解析 event、鉴权、调 service）
-    → service（业务规则/事务/缓存）
-      → repository（SQL）
-        → db
-```
-
-- `server/api/**` 只做 `export default <controller>`，不写业务。
-- controller 可以被多个路由复用；event 解析只在这一层。
-- service 不 import `H3Event`，只接收普通入参；方便测试和复用。
-- repository 不抛 `createError`，只返回数据/`null`，由 controller 决定 HTTP 语义。
-- 读接口同样走 service；不要把 SQL 写回 handler。
-- 模块之间通过 service 组合，不跨模块直连 repository。
-- 多个仓储需要相同的 SQL 条件时复用 `server/db/filters` 中的纯函数。例如公开文章列表、搜索和统计共用 `livePostFilter()`。
-
-## 6. 前端数据访问
-
-- 所有接口调用集中在 `app/api/**`：
-  - 读：暴露 URL builder（给 `useFetch` 保留 SSR）或返回 Promise 的函数；
-  - 写：`api.post/put/patch/del`，统一错误处理。
-- 页面/组件不出现 `'/api/...'` 字符串，不手写响应类型。
-- 响应类型来自 `shared/types`；请求参数类型来自 `shared/schemas` 的 `z.infer`。
-- cookie 认证由浏览器自动携带，前端不读写 token。
-- 页面主请求使用 `usePageData` 处理 `await useFetch(...)` 的结果，保留接口的错误状态码。有效的空列表按正常页面渲染，次要内容可独立降级。
-
-## 7. 命名
-
-- 文件：`<domain>.<role>.ts`（`posts.service.ts`、`posts.repository.ts`）。
-- 目录：业务域名用复数（`posts`、`comments`），平台能力用单数（`auth`、`settings`）。
-- 类型：`PostListItem`、`PostDetail`、`AdminPostRow`；避免 `Data`、`Info`、`Item` 这类泛名。
-- 常量：`POST_STATUSES`、`DEFAULT_PAGE_SIZE`；枚举值用 `as const` + 同名 union type。
-- 函数：读 `getX` / `listX`，写 `createX` / `updateX` / `deleteX`；布尔 `isX` / `hasX`。
-
-## 8. 校验
-
-提交前必须通过：
-
-```bash
-pnpm lint
-pnpm check:components
-pnpm check:structure
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm test:production
-```
-
-`check:structure` 至少检查：
-
-- `app/**` 不出现 `~~/server`；
-- 页面/组件不出现 `'/api/`；
-- 业务文件不超过 300 行；
-- `server/modules/**` 不得缺失 controller/service（简单模块可只有 service）；
-- `server/api/**` 与 `server/routes/**` 不可直接引用仓储、数据库或 ORM；
-- 仓储仅可在同一业务域内部引用，controller 只能经由 service 访问仓储；
-- `server/utils` 不得新增业务域文件。
-
-## 9. 变更流程
-
-- 新业务域：先建 `server/modules/<domain>` + `app/api/<domain>.ts` + `shared/types/<domain>.ts`，再写页面。
-- 修改规范：先改本文档并说明理由，再改代码；不允许「代码先长歪，文档后补」。
-- 每一次重构都必须保持接口路径、响应结构、数据库 schema、页面行为不变。
+后续多主题可先用命名空间选择器覆盖语义变量，并为不同版式选择编译期模板。新增功能可先按现有模块分离路由、数据访问与导航，作为编译期可选模块注册。只有需要第三方独立发布时，再设计有版本的扩展接口、授权范围和资源隔离。运行时装载第三方原生库会增加部署和安全成本。

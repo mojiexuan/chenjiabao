@@ -82,7 +82,7 @@ P_text = P0 + Δ
 
 ## 3. CSS 原语
 
-实现集中在 `app/assets/css/components.css`，组件只写类名，不手拼 `rounded-full px-* gap-*`。
+实现集中在 `assets/css/components.css`，组件只写类名，不手拼 `rounded-full px-* gap-*`。
 
 ```html
 <button class="capsule capsule--sm">
@@ -104,7 +104,7 @@ P_text = P0 + Δ
 规则：
 
 - **不要用 `:only-child` 判断纯图标。** 文本节点不算元素子节点，「文字 + 一个 Icon」会被误判成纯图标。纯图标必须加 `.capsule--icon`。
-- 图标必须是 `.capsule` 的直接子元素（Nuxt Icon 渲染为 `.iconify`），位置补偿才能生效；如果外面再包一层，给外层加 `capsule-icon` 并手动设定宽度。
+- 图标必须是 `.capsule` 的直接子元素（`icon()` 输出 `.icon`），位置补偿才能生效；如果外面再包一层，给外层加 `capsule-icon` 并手动设定宽度。
 - 图标前面有状态点/badge 时，`:first-child` 选不中，必须显式加 `.capsule--leading`；后面有元素时同理加 `.capsule--trailing`。
 - 不要在 `.capsule` 上再写 `h-*`、`px-*`、`gap-*`、`rounded-*`，会破坏几何计算。需要改变尺寸就加档位类。
 - 独立按钮的视觉高度可以小于 44px，但触控区必须至少 44×44；列表内联操作可以例外，但要有足够的行高。

@@ -1,0 +1,23 @@
+<section class="grid grid-cols-1 gap-10 border-t border-[var(--line-strong)] pt-8 md:grid-cols-12">
+  <div class="md:col-span-5">
+    <p class="eyebrow">交换 / Exchange</p>
+    <p class="mt-4 font-serif text-3xl leading-snug md:text-4xl">想交换友链？</p>
+    <p class="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">欢迎独立博客和个人站点。填个表单，我看到就会回。</p>
+    <a href="#apply-link" id="apply-open" class="group mt-8 {primary}">申请友链{arrow}</a>
+  </div>
+  <form method="post" action="/api/links" id="apply-link" class="relative md:col-span-7">
+    <input type="hidden" name="_csrf" value="{csrf}">
+    <div class="absolute left-[-9999px]" aria-hidden="true"><input name="nickname" type="text" tabindex="-1" autocomplete="off"></div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2">
+      <label class="block"><span class="eyebrow block">站点名称 *</span><input name="name" required maxlength="50" placeholder="我的博客" class="{field}"></label>
+      <label class="block"><span class="eyebrow block">站点地址 *</span><input name="url" type="url" required placeholder="https://example.com" class="{field}"></label>
+      <label class="block"><span class="eyebrow block">头像地址</span><input name="avatar" type="url" placeholder="https://example.com/avatar.png" class="{field}"></label>
+      <label class="block"><span class="eyebrow block">联系邮箱 *</span><input name="contactEmail" type="email" required placeholder="you@example.com" autocomplete="email" class="{field}"></label>
+      <label class="block sm:col-span-2"><span class="eyebrow block">一句话介绍 *</span><input name="description" required maxlength="120" placeholder="用一句话介绍你的站点" class="{field}"></label>
+    </div>
+    <div class="mt-9 flex items-center gap-3">
+      <button type="submit" class="{primary}">提交申请</button>
+      <a href="#apply-open" id="apply-cancel" class="capsule capsule--md text-sm text-muted hover:bg-subtle hover:text-body">取消</a>
+    </div>
+  </form>
+</section>

@@ -1,0 +1,47 @@
+[package]
+name = "chenjiabao"
+version = "2.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart", "macros"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "timeout", "trace", "catch-panic"] }
+askama = "0.14"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "chrono", "json", "uuid", "macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+url = "2"
+percent-encoding = "2"
+regex = "1"
+rand = "0.8"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+aes-gcm = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4", "serde"] }
+subtle = "2"
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+moka = { version = "0.12", features = ["future", "sync"] }
+redis = { version = "0.32", default-features = false, features = ["tokio-comp", "connection-manager"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
+lettre = { version = "0.11", default-features = false, features = ["builder","smtp-transport","tokio1-rustls-tls","hostname"] }
+pulldown-cmark = "0.13"
+syntect = { version = "5", default-features = false, features = ["default-fancy"] }
+resvg = { version = "0.45", default-features = false, features = ["text","raster-images"] }
+pinyin = "0.10"
+html-escape = "0.2"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

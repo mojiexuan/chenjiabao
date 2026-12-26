@@ -1,4 +1,7 @@
 node_modules
+/target/
+/assets/dist/
+/.verification/
 .nuxt
 .output
 .nitro

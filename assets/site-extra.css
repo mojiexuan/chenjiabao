@@ -1,0 +1,71 @@
+.seal {
+  container-type: size;
+  /*
+   * 印泥不会盖得均匀：用一层噪点蒙版吃掉一些像素，做出「盖上去」的质感。
+   * mask 不支持的浏览器就是一枚干净的方印，同样成立。
+   */
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 2.15'/%3E%3C/filter%3E%3Crect width='80' height='80' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 2.15'/%3E%3C/filter%3E%3Crect width='80' height='80' filter='url(%23n)'/%3E%3C/svg%3E");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+
+/* Site chrome and accessible native overlays. */
+#site-header summary::-webkit-details-marker, #user-menu summary::-webkit-details-marker { display: none }
+#site-header { background: var(--bg) }
+#site-header[data-scrolled]:not(:has(#mobile-nav[open])) {
+  border-color: var(--line);
+  background-color: color-mix(in oklab,var(--bg) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+#site-header[data-context] #site-brand,
+#site-header[data-context] #site-nav,
+.site-dialog:not([open]),
+#main [hidden], #site-header [hidden],
+#cmdk-list [aria-selected=false] .cmdk-enter,
+#apply-link:not(:target), section:has(> #apply-link:target) #apply-open,
+#search:placeholder-shown ~ [data-clear-search] { display: none }
+html:has(dialog.site-dialog[open]) { overflow: hidden }
+@media (width < 64rem) {
+  html:has(#mobile-nav[open]) { overflow: hidden }
+}
+#command { max-width: min(36rem, calc(100% - 2rem)); }
+#cmdk-list [aria-selected=true] { background: var(--bg-2); color: var(--fg) }
+html:not(.dark) .site-moon { opacity: 0; transform: rotate(-90deg) scale(.5) }
+.dark .site-sun { opacity: 0; transform: rotate(90deg) scale(.5) }
+[data-cover-img] { user-select: none; -webkit-user-drag: none }
+#lightbox { touch-action: pan-y pinch-zoom }
+#lightbox::backdrop { background-color: transparent }
+[data-cover-index] span { width: 1rem; background: rgb(255 255 255 / .4) }
+[data-cover-index]:hover span { background: rgb(255 255 255 / .7) }
+[data-cover-index][aria-current=true] span { width: 2rem; background: white }
+[data-read-progress] { transform: scaleX(0) }
+[data-toc][aria-current] { color: var(--fg) }
+[data-toc]:not([aria-current]) span { opacity: 0; scale: 0 }
+[data-copy]:not([data-copied]) .copy-ok, [data-copied] svg:not(.copy-ok) { display: none }
+#comments, #apply-link, #post-content :is(h2,h3,h4) { scroll-margin-top: calc(var(--header-h) + 1rem) }
+#comments p { overflow-wrap: anywhere }
+#post-context { max-width: calc(100vw - 25rem) }
+@media (width < 48rem) { #post-context { max-width: 100% } }
+@media (width < 30rem) {
+  #site-header > div { gap: .5rem }
+  #post-catalog nav[aria-label="分页"] { gap: .375rem }
+  #post-catalog nav[aria-label="分页"] li a { width: 1.65rem; height: 1.65rem }
+  #post-catalog nav[aria-label="分页"] .capsule { padding-inline: .35rem }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .enso-spine { stroke-dasharray: 1; animation: site-enso 1.8s .35s cubic-bezier(.4,0,.2,1) both }
+  .scroll-drip { animation: site-drip 2.4s var(--ease-in-out-quart) infinite }
+  .hero-cta, [data-glyph] { transition: transform .45s var(--ease-out-expo) }
+  [data-ink] { transition: opacity .45s var(--ease-out-expo) }
+  [data-heading] { animation: site-rise .75s var(--ease-out-expo) }
+  .hero-intro, .hero-sign { animation: site-rise 1s var(--ease-out-expo) }
+  .site-dialog[open], #mobile-nav[open] [role=dialog], #post-context { animation: site-rise .32s var(--ease-out-expo) }
+  #post-toc[open] { animation: site-drawer .35s var(--ease-out-expo) }
+  [data-cover-img][loading=lazy][data-loading] { filter: blur(10px); opacity: .2 }
+}
+@keyframes site-enso { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes site-drip { 0% { transform: translateY(-100%) } 80%,100% { transform: translateY(210%) } }
+@keyframes site-rise { from { translate: 0 1.2rem; opacity: .5 } to { translate: 0; opacity: 1 } }
+@keyframes site-drawer { from { transform: translateY(100%) } to { transform: translateY(0) } }
