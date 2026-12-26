@@ -112,10 +112,39 @@ async fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         env::var("NUXT_PUBLIC_SITE_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
     let shared = state::Shared::new(pool, secret, production, base, fallback).await;
     let app = plugins::manager::Live::start(shared).await?;
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    // A burst of new connections can fill the default 128-entry accept
+    // queue before any request reaches Axum. The OS may cap this backlog.
+    use axum::serve::ListenerExt;
+    #[cfg(not(windows))]
+    let listener = {
+        use tokio::net::TcpSocket;
+        let socket = if addr.is_ipv4() {
+            TcpSocket::new_v4()?
+        } else {
+            TcpSocket::new_v6()?
+        };
+        socket.set_reuseaddr(true)?;
+        socket.bind(addr)?;
+        socket.listen(8192)?
+    };
+    #[cfg(windows)]
+    let listener = {
+        use socket2::{Domain, Protocol, Socket, Type};
+        let socket = Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP))?;
+        socket.set_nonblocking(true)?;
+        socket.bind(&addr.into())?;
+        // WinSock2.h defines SOMAXCONN_HINT(N) as -N. Tokio accepts
+        // only unsigned backlog values and clamps them to i32::MAX.
+        socket.listen(-8192).or_else(|_| socket.listen(i32::MAX))?;
+        tokio::net::TcpListener::from_std(socket.into())?
+    };
     tracing::info!("Listening on http://{}", listener.local_addr()?);
     axum::serve(
-        listener,
+        listener.tap_io(|stream| {
+            if let Err(error) = stream.set_nodelay(true) {
+                tracing::debug!(%error,"无法启用 TCP_NODELAY");
+            }
+        }),
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown())

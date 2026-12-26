@@ -40,6 +40,12 @@ node tests/load.mjs target/release/chenjiabao.exe > load.json
 | `BENCH_WORKERS` | 客户端线程数，默认约为可用逻辑处理器数的一半，上限 16 |
 | `BENCH_API2` | 设为 `1` 在首页和文章页启用 API 2 示例包，并检查预热响应中的扩展标记 |
 
+## 突发建连
+
+监听端口申请 8192 个待接收连接的队列，实际长度由操作系统限制。Windows 优先使用 [WinSock 的 SOMAXCONN_HINT](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen)，不支持时使用提供程序的默认最大值。Linux 上要同时关注主机的 `net.core.somaxconn` 和服务账号的文件描述符限制。程序不会改动系统配置。已接收连接启用 `TCP_NODELAY`。
+
+检查压测输出中的 `ECONNREFUSED`、各段实际峰值和最终就绪状态。监听队列主要应对集中建连。持续请求超过实例处理能力时，响应耗时仍可能增长。
+
 ## 读数
 
 `readers` 是计划并发，`peakConnectedRequests` 是客户端观察到的已连接且未完成请求峰值。实际并发可能达不到计划值。成功请求需返回 200、完整非空响应体、预期内容编码和安全响应头。`successRps` 是成功次数除以实际秒数，`bodyMiBps` 只计响应体。延迟从发起请求计到读完整个响应体，单位毫秒，P50、P95、P99 和最大值来自成功请求的微秒直方图。失败单列次数、占比和原因，任何失败、收不到内存样本或最后就绪检查失败都会返回非零退出码。
