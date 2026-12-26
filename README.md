@@ -34,6 +34,7 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/me` | 个人资料、评论与登录设备 |
 | `/admin` | 内容、素材、用户、站点管理 |
 | `/admin/themes` | 超级管理员切换前台主题 |
+| `/admin/themes/packages` | 在线安装、启用和卸载 ZIP 主题包 |
 | `/admin/plugins` | 超级管理员管理插件、依赖与操作记录 |
 | `/admin/plugins/monitor` | 进程资源、响应耗时、故障原因、退避与重启次数 |
 | `/admin/plugins/packages` | 管理第三方 WebAssembly 插件、权限和事件记录 |
@@ -79,6 +80,8 @@ API 1 接收当前页的公开标题和路径，返回纯文本。试用 [API 2 
 匿名页面的 HTML 缓存、压缩协商、并发和持续负载验证方法见[性能与本地压测](docs/performance.md)。
 
 ## 从源码构建
+
+[单文件构建与校验](docs/build.md)包含两个平台的构建方法、校验步骤及只读 CI。工作流仅做验证和按需打包，不创建 GitHub Release，不部署站点。
 
 使用稳定版 Rust（2024 edition）及 Node.js 24 和 npm。Node.js 只用于构建和回归测试。构建脚本会在 Cargo 输出目录生成并嵌入资源。
 
