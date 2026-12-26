@@ -267,6 +267,7 @@ impl Live {
                 }
             }
         });
+        packages::dispatch(Arc::downgrade(&manager));
         // Also detect an idle exit when every affected page is already cached.
         let watch = Arc::downgrade(&manager);
         tokio::spawn(async move {
@@ -541,7 +542,8 @@ async fn commit(
     if write_bundles {
         let record = next.config.history.first().ok_or_else(Error::internal)?;
         packages::clear_fault(&mut tx, &record.id).await?;
-        packages::reset_receipts(&mut tx, &record.id, &next.state.packages).await?;
+        let automatic = record.actor == 0 && record.action == "restart";
+        packages::reset_receipts(&mut tx, &record.id, &next.state.packages, automatic).await?;
         if next.config.bundles.is_empty() {
             sqlx::query("DELETE FROM site_settings WHERE key='pluginPackages'")
                 .execute(&mut *tx)

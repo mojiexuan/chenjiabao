@@ -321,7 +321,7 @@ export async function testNativeDependency({getHost, request, admin, submit, chi
   assert.equal(getHost(), server)
 }
 
-export async function testWorkers({getHost, request, admin, inspect, submit, restart, recovered}) {
+export async function testWorkers({pool, getHost, request, admin, inspect, submit, restart, recovered}) {
   const server = getHost()
   const install = async data => submit(await inspect(data, 'install'))
   const change = (id, action) => submit({id, action, ...(action === 'uninstall' ? {confirm:'1'} : {})})
@@ -421,7 +421,7 @@ export async function testWorkers({getHost, request, admin, inspect, submit, res
 
   await restart({CMS_RECOVERY_BASE_MS:'400',CMS_RECOVERY_COOLDOWN_MS:'2500',CMS_RECOVERY_STABLE_MS:'60000'})
   const monitored = getHost()
-  const metrics = async id => JSON.parse(await request('/api/admin/plugins/monitor', 200, {headers:admin.headers})).find(s=>s.id===id)
+  const metrics = async id => (await request('/api/admin/plugins/monitor', 200, {headers:admin.headers})).find(s=>s.id===id)
   assert.match(await request('/admin/plugins/monitor', 200, {headers:admin.headers}), /运行监控/)
   await install(source.bytes)
   assert.ok(visible(await request(article), guest))
@@ -433,6 +433,19 @@ export async function testWorkers({getHost, request, admin, inspect, submit, res
   await recovered()
   assert.ok(visible(await request(article), guest))
   await change(guest, 'uninstall')
+  const subscription = sample('site-digest')
+  const subscriber = subscription.manifest.id
+  await submit({...await inspect(subscription.bytes, 'install'), grant_event_posts:'1'})
+  const job = await pool.query(`INSERT INTO plugin_event_outbox(plugin_id,epoch,payload,available_at)
+    SELECT plugin_id,epoch,'{"topic":"posts.changed"}',now()+interval '1 hour'
+    FROM plugin_event_subscriptions WHERE plugin_id=$1 RETURNING id,epoch`,[subscriber])
+  signalWorker(monitored,(await metrics(subscriber)).pid,'SIGKILL')
+  await until(async () => (await metrics(subscriber)).restarts === 1,'订阅者未恢复',10000)
+  await recovered()
+  const moved = await pool.query('SELECT id,epoch FROM plugin_event_outbox WHERE plugin_id=$1',[subscriber])
+  assert.equal(moved.rows[0].id,job.rows[0].id)
+  assert.notEqual(moved.rows[0].epoch,job.rows[0].epoch)
+  await change(subscriber,'uninstall')
   const unaffected = (await metrics('links')).pid
   for (let i=1;i<=4;i++){
     const victim = (await metrics('gallery')).pid

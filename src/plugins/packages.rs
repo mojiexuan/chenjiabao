@@ -8,8 +8,8 @@ mod recovery;
 mod render;
 #[cfg(test)]
 mod tests;
-pub(super) use events::reset_receipts;
-pub(crate) use events::{Dispatcher, Receipt};
+pub(crate) use events::Receipt;
+pub(super) use events::{dispatch, reset_receipts};
 pub(super) use isolation::{clear_fault, restore_faults};
 pub(super) use recovery::{decode_bundles, encode_bundles};
 pub(crate) use render::{Plan, admin_page};
@@ -158,7 +158,6 @@ pub(crate) struct Library {
     entries: BTreeMap<String, Loaded>,
     pub(crate) home: Option<Plan>,
     pub(crate) articles: Option<Plan>,
-    listeners: events::Listeners,
 }
 
 fn valid_id(id: &str) -> bool {

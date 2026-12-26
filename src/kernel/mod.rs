@@ -64,7 +64,9 @@ impl AppState {
             return;
         }
         self.extensions.events.publish(self, event);
-        self.packages.emit(self, event);
+        // The write transaction already queued Wasm delivery. A business
+        // worker's IPC reply is only a hint to run the consumer sooner.
+        self.wasm_events.notify_one();
     }
 }
 

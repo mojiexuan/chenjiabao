@@ -185,12 +185,13 @@ pub async fn comment(
     .bind(forms::agent(&headers))
     .fetch_one(&mut *tx)
     .await?;
-    tx.commit().await?;
-    s.emit(Event::CommentCreated {
+    let event = Event::CommentCreated {
         post_id,
         id,
         approved: publish,
-    });
+    };
+    event.commit(tx).await?;
+    s.emit(event);
 
     let location = format!("/posts/{slug}#comments");
     if !author {
@@ -238,6 +239,7 @@ pub async fn apply_link(
         description,
         email,
     } = application(&ctx, &data)?;
+    let mut tx = s.db.begin().await?;
     sqlx::query(
         "INSERT INTO friend_links(name,url,avatar,description,contact_email,status)
         VALUES($1,$2,$3,$4,$5,'pending')",
@@ -247,8 +249,9 @@ pub async fn apply_link(
     .bind(avatar)
     .bind(description)
     .bind(email)
-    .execute(&s.db)
+    .execute(&mut *tx)
     .await?;
+    Event::LinkSubmitted.commit(tx).await?;
     s.emit(Event::LinkSubmitted);
     crate::plugins::business::notify(
         ctx.settings["notifyEmail"].as_str().unwrap_or_default(),

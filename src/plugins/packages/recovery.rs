@@ -292,19 +292,13 @@ impl Library {
             .map(|id| &entries[id])
             .filter(|p| p.program.is_some() && !p.guard.blocked());
         let home = Plan::new(enabled.clone().filter(|p| p.info.slot == SLOTS[0]));
-        let articles = Plan::new(
-            enabled
-                .clone()
-                .filter(|p| SLOTS[1..].contains(&p.info.slot.as_str())),
-        );
-        let listeners = events::Listeners::new(enabled);
+        let articles = Plan::new(enabled.filter(|p| SLOTS[1..].contains(&p.info.slot.as_str())));
         Ok(Self {
             revision,
             native,
             entries,
             home,
             articles,
-            listeners,
             storage_error: false,
         })
     }

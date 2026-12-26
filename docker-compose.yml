@@ -27,6 +27,30 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional. Only the backup service needs the PostgreSQL client tools.
+  backup:
+    profiles: [backups]
+    image: docker.1ms.run/postgres:17-alpine
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-chenjiabao_blog}
+      PGDATABASE: ${DB_NAME:-chenjiabao_blog}
+      PGPASSWORD: ${DB_PASSWORD:?请在 .env 里设置 DB_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    entrypoint: [/bin/sh, /ops/postgres.sh]
+    command: [schedule]
+    volumes:
+      - ./ops/postgres.sh:/ops/postgres.sh:ro
+      - /www/data/chenjiabao_blog/volumes/chenjiabao_blog/postgres/db_back:/db_back
+    networks:
+      - chenjiabao_blog_network
+
   redis:
     container_name: chenjiabao_blog_redis
     image: docker.1ms.run/redis:7-alpine

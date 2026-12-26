@@ -23,6 +23,8 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 
 请为工作进程预留进程名额、内存和 PostgreSQL 连接。默认每个服务实例的连接上限为主进程 16 个，四个业务进程各 4 个，合计 32 个。切换配置时新旧进程可能短暂并存。详见[业务进程与部署](docs/plugins.md#业务进程与部署)和 [Wasm 工作进程](docs/wasm-plugins.md#工作进程与部署)。
 
+升级前请先按[备份和恢复手册](docs/reliability.md)验证备份。业务事件队列需要执行迁移 `0009`，可通过 Compose 的可选备份配置定时备份 PostgreSQL。
+
 首次登录使用 `/login`。库内没有超级管理员时，配置的管理员邮箱通过验证后可进入 `/admin`。旧版 JWT Cookie 在切换后失效，用户需重新登录。账号、文章、评论和媒体引用沿用原库。
 
 | 入口 | 用途 |

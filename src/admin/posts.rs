@@ -211,7 +211,12 @@ pub async fn save(db: &PgPool, record: Option<i32>, b: &Value) -> Result<Value> 
     let post = q.fetch_one(&mut *tx).await.map_err(db_error)?;
     sync_tags(&mut tx, post, string(b, "tagNames", 500, false)?).await?;
     sync_covers(&mut tx, post, b).await?;
-    tx.commit().await?;
+    Event::AdminChanged {
+        resource: "posts",
+        id: Some(post),
+    }
+    .commit(tx)
+    .await?;
     Ok(if record.is_some() {
         json!({"ok":true,"slug":slug,"previousSlug":previous})
     } else {
@@ -228,11 +233,19 @@ pub async fn toggle(db: &PgPool, id: i32, b: &Value) -> Result<Value> {
             WHERE id=$1 RETURNING jsonb_build_object('ok',true,'status',status)",
         _=>return Err(bad("未知字段")),
     };
-    sqlx::query_scalar(sql)
+    let mut tx = db.begin().await?;
+    let result = sqlx::query_scalar(sql)
         .bind(id)
-        .fetch_optional(db)
+        .fetch_optional(&mut *tx)
         .await?
-        .ok_or_else(Error::not_found)
+        .ok_or_else(Error::not_found)?;
+    Event::AdminChanged {
+        resource: "posts",
+        id: Some(id),
+    }
+    .commit(tx)
+    .await?;
+    Ok(result)
 }
 
 #[cfg(test)]

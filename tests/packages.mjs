@@ -245,9 +245,9 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
       assert.deepEqual(JSON.parse(text.replaceAll('&quot;', '"')), {title, path:url})
     }
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
-    await testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit})
+    await testExtensions({pool, request, restart, withReplica, admin, visitor, owner, upload, inspect, submit})
     await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
-    await testWorkers({getHost, request, admin, inspect, submit, restart, recovered:async () => {
+    await testWorkers({pool, getHost, request, admin, inspect, submit, restart, recovered:async () => {
       const {pluginCenter} = await settings(pool)
       assert.equal(pluginCenter.revision, ++revision)
       assert.equal(pluginCenter.history[0].actor, 0)

@@ -106,4 +106,9 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "0008_lyrical_christian_walker",
         include_str!("../db/migrations/0008_lyrical_christian_walker.sql"),
     ),
+    (
+        1798243200000,
+        "0009_plugin_event_outbox",
+        include_str!("../db/migrations/0009_plugin_event_outbox.sql"),
+    ),
 ];

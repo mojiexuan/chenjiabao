@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { noteModule } from '../examples/plugins/build.mjs'
 import { sample, variant } from './plugin-zip.mjs'
+import { testOutbox } from './reliability.mjs'
 
 const path = '/admin/plugins/packages'
 const example = sample('site-digest')
@@ -36,7 +37,7 @@ async function receipts(panel, count, ready = () => true) {
   assert.fail('未收到预期的事件记录 ' + count)
 }
 
-export async function testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit}) {
+export async function testExtensions({pool, request, restart, withReplica, admin, visitor, owner, upload, inspect, submit}) {
   const auth = {headers:admin.headers}
   const panel = () => request(path, 200, auth)
   const home = () => request('/', 200, auth)
@@ -181,6 +182,8 @@ export async function testExtensions({pool, request, restart, admin, visitor, ow
   await send('admin/posts/' + created.id + '/toggle', {field:'featured'})
   await send('comments', {postId:created.id, content:'只订阅新评论'})
   assert.deepEqual(topics(await receipts(panel, 1)), ['comments.created'])
+  await submit({...permission, ...all})
+  await testOutbox({pool, request, owner, restart, withReplica, submit, permission, created, parent})
   await submit({action:'disable', id})
   assert.equal(block(await home()), '')
   assert.deepEqual(topics(await panel()), [])

@@ -132,7 +132,7 @@ Wasm 插件自身的运行时隔离先在本实例生效，再由主进程异步
 
 ## 数据同步与回退
 
-`site_settings` 中的插件记录应按同一时点备份和恢复。
+`site_settings` 中的插件记录与 `plugin_event_subscriptions`、`plugin_event_outbox` 应按同一时点备份和恢复。建议使用[完整数据库备份](reliability.md)。
 
 | 键 | 用途 |
 | --- | --- |

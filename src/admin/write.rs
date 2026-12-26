@@ -4,11 +4,20 @@ use validate::*;
 
 pub async fn reply(db: &PgPool, user: &Value, b: &Value) -> Result<(i32, i32)> {
     let email = text(user, "email");
-    sqlx::query_as("INSERT INTO comments(post_id,parent_id,author_name,author_email,author_email_hash,content,status,is_author)
+    let mut tx = db.begin().await?;
+    let (id, post_id) = sqlx::query_as("INSERT INTO comments(post_id,parent_id,author_name,author_email,author_email_hash,content,status,is_author)
         SELECT post_id,id,$3,$4,$5,$6,'approved',true FROM comments WHERE id=$2 AND post_id=$1 RETURNING id,post_id")
         .bind(id(&b["postId"])?).bind(id(&b["parentId"])?).bind(text(user,"name").chars().take(60).collect::<String>())
         .bind(encrypt_email(email)).bind(email_hash(email)).bind(string(b,"content",2000,true)?)
-        .fetch_optional(db).await?.ok_or_else(Error::not_found)
+        .fetch_optional(&mut *tx).await?.ok_or_else(Error::not_found)?;
+    Event::CommentCreated {
+        id,
+        post_id,
+        approved: true,
+    }
+    .commit(tx)
+    .await?;
+    Ok((id, post_id))
 }
 
 pub async fn patch(db: &PgPool, kind: &str, record: i32, b: &Value) -> Result<Value> {
@@ -98,7 +107,18 @@ pub async fn bulk(db: &PgPool, kind: &str, b: &Value) -> Result<Value> {
         }
         _ => return Err(bad("不支持这个操作")),
     };
-    let res = sqlx::query(sql).bind(&ids).execute(db).await?;
+    let mut tx = db.begin().await?;
+    let res = sqlx::query(sql).bind(&ids).execute(&mut *tx).await?;
+    if res.rows_affected() > 0 {
+        Event::AdminChanged {
+            resource: kind,
+            id: None,
+        }
+        .commit(tx)
+        .await?;
+    } else {
+        tx.commit().await?;
+    }
     Ok(json!({"ok":true,"affected":res.rows_affected()}))
 }
 
@@ -156,11 +176,18 @@ pub async fn remove(db: &PgPool, kind: &str, record: i32, user: &Value) -> Resul
             }
         }
         "posts" => {
+            let mut tx = db.begin().await?;
             let slug: String = sqlx::query_scalar("DELETE FROM posts WHERE id=$1 RETURNING slug")
                 .bind(record)
-                .fetch_optional(db)
+                .fetch_optional(&mut *tx)
                 .await?
                 .ok_or_else(Error::not_found)?;
+            Event::AdminChanged {
+                resource: "posts",
+                id: Some(record),
+            }
+            .commit(tx)
+            .await?;
             return Ok(json!({"ok":true,"slug":slug}));
         }
         "albums" | "photos" | "media" => {

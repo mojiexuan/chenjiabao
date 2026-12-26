@@ -1,13 +1,13 @@
-//! Best-effort notifications for committed writes. A job retains neither a
-//! request nor its outgoing generation. Only current subscriptions can run.
-use super::{Info, Library, Loaded, api};
+//! A native write and its fan-out commit together, even in a business worker.
+//! Only the serving process invokes Wasm. IPC and local wake-ups carry no jobs.
+use super::{Info, Library, api};
 use crate::{AppState, Error, Result, kernel::Event, plugins::manager::Manager};
 use chrono::{FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, OnceLock, Weak};
-use tokio::sync::mpsc;
+use sqlx::{Acquire, Postgres, Transaction, types::Json};
+use std::{sync::Weak, time::Duration};
 
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 #[serde(tag = "topic")]
 pub(super) enum Notification {
     #[serde(rename = "posts.changed")]
@@ -61,148 +61,195 @@ pub(crate) struct Receipt {
     pub ok: bool,
 }
 
-type Targets = Arc<[(String, u64)]>;
-
-#[derive(Default)]
-pub(super) struct Listeners([Targets; 3]);
-
-impl Listeners {
-    pub(super) fn new<'a>(plugins: impl Iterator<Item = &'a Loaded>) -> Self {
-        let mut targets: [Vec<_>; 3] = Default::default();
-        for guest in plugins {
-            for (group, key) in targets.iter_mut().zip(api::EVENTS) {
-                if guest.info.allows(key) {
-                    group.push((guest.info.id.clone(), guest.info.epoch));
-                }
-            }
-        }
-        Self(targets.map(Arc::from))
-    }
-}
-
-struct Job {
-    manager: Weak<Manager>,
-    event: Notification,
-    targets: Targets,
-}
-
-#[derive(Default)]
-pub(crate) struct Dispatcher(OnceLock<mpsc::Sender<Job>>);
-
-impl Library {
-    pub(crate) fn emit(&self, state: &AppState, event: Event<'_>) {
-        let event = match event {
+impl Event<'_> {
+    fn notification(self) -> Option<Notification> {
+        match self {
             Event::AdminChanged {
                 resource: "posts",
                 id,
-            } => Notification::Posts { id },
-            Event::AdminChanged { .. } => return,
+            } => Some(Notification::Posts { id }),
+            Event::AdminChanged { .. } => None,
             Event::CommentCreated {
                 post_id,
                 id,
                 approved,
-            } => Notification::Comments {
+            } => Some(Notification::Comments {
                 post_id,
                 id,
                 approved,
-            },
-            Event::LinkSubmitted => Notification::Links,
-        };
-        let targets = &self.listeners.0[event.index()];
-        if targets.is_empty() {
-            return;
+            }),
+            Event::LinkSubmitted => Some(Notification::Links),
         }
-        let queue = state.wasm_events.0.get_or_init(|| {
-            let (tx, mut rx) = mpsc::channel::<Job>(128);
-            tokio::spawn(async move {
-                while let Some(job) = rx.recv().await {
-                    if let Err(err) = job.run().await {
-                        tracing::warn!(%err,"插件事件处理失败");
-                    }
-                }
-            });
-            tx
-        });
-        if queue
-            .try_send(Job {
-                manager: state.manager.clone(),
-                event,
-                targets: targets.clone(),
-            })
-            .is_err()
-        {
-            tracing::warn!(topic = event.topic(), "插件事件队列已满，已跳过通知");
+    }
+
+    pub(crate) async fn commit(self, mut tx: Transaction<'_, Postgres>) -> Result<()> {
+        if let Some(event) = self.notification() {
+            // Lock only matching subscriptions, not the registry. Concurrent
+            // revocations cannot break the FK or retarget a queued delivery.
+            sqlx::query(
+                "INSERT INTO plugin_event_outbox(plugin_id,epoch,payload)
+                 SELECT plugin_id,epoch,$1 FROM plugin_event_subscriptions
+                 WHERE $2 = ANY(grants) FOR KEY SHARE",
+            )
+            .bind(Json(event))
+            .bind(event.permission())
+            .execute(&mut *tx)
+            .await?;
         }
+        tx.commit().await?;
+        Ok(())
     }
 }
 
-impl Job {
-    async fn run(self) -> Result<()> {
-        let Some(manager) = self.manager.upgrade() else {
-            return Ok(());
-        };
-        let shared = manager.current_state().shared.clone();
-        let permit = shared
-            .wasm_cpu
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| Error::internal())?;
-        let receipts = tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            let mut receipts = Vec::new();
-            for (id, epoch) in self.targets.iter() {
-                let current = manager.current_state();
-                let Some(entry) = current.packages.entries.get(id) else {
-                    continue;
-                };
-                let Some(program) = entry.program.as_ref() else {
-                    continue;
-                };
-                if entry.guard.blocked()
-                    || entry.info.epoch != *epoch
-                    || !entry.info.allows(self.event.permission())
-                {
-                    continue;
+pub(in crate::plugins) fn dispatch(manager: Weak<Manager>) {
+    tokio::spawn(async move {
+        while let Some(state) = manager.upgrade().map(|m| m.current_state()) {
+            let shared = state.shared.clone();
+            match deliver(state).await {
+                Ok(true) => continue,
+                Ok(false) => {
+                    tokio::select! {
+                        _ = shared.wasm_events.notified() => {},
+                        _ = tokio::time::sleep(Duration::from_secs(1)) => {},
+                    }
                 }
-                let result = entry
-                    .invoke(&current.db, "事件处理", || {
-                        api::notify(&entry.info, program, &self.event)
-                    })
-                    .ok();
-                let receipt = Receipt {
-                    topic: self.event.topic().into(),
-                    at: Utc::now()
-                        .with_timezone(&FixedOffset::east_opt(8 * 3600).unwrap())
-                        .format("%Y-%m-%d %H:%M:%S")
-                        .to_string(),
-                    ok: result.is_some(),
-                    text: result.unwrap_or_default(),
-                };
-                receipts.push((key(id), epoch.to_string(), receipt));
-            }
-            receipts
-        })
-        .await
-        .map_err(|_| Error::internal())?;
-        for (key, epoch, receipt) in receipts {
-            // Atomic append across replicas. A worker can neither recreate a
-            // deleted row nor overwrite a newer installation's receipts.
-            let result = sqlx::query(
-                "UPDATE site_settings SET value=jsonb_set(value::jsonb,'{entries}',
-                 (jsonb_build_array($1::jsonb) || (value::jsonb->'entries')) - 10)::text
-                 WHERE key=$2 AND value::jsonb->>'epoch'=$3",
-            )
-            .bind(sqlx::types::Json(receipt))
-            .bind(&key)
-            .bind(epoch)
-            .execute(&shared.db)
-            .await;
-            if let Err(err) = result {
-                tracing::warn!(%err,%key,"未能保存插件事件记录");
+                Err(error) => {
+                    tracing::warn!(%error, "插件事件处理失败，将重试");
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
             }
         }
-        Ok(())
+    });
+}
+
+#[derive(sqlx::FromRow)]
+struct Job {
+    id: i64,
+    plugin_id: String,
+    epoch: String,
+    payload: serde_json::Value,
+    attempts: i32,
+}
+
+async fn deliver(state: AppState) -> Result<bool> {
+    // Replicas can lag the registry or be locally quarantined. Only a healthy
+    // matching activation may claim work, even immediately after a restart.
+    let (ids, epochs): (Vec<_>, Vec<_>) = state
+        .packages
+        .entries
+        .values()
+        .filter(|p| p.program.is_some() && !p.guard.blocked() && subscribed(&p.info))
+        .map(|p| (p.info.id.as_str(), p.info.epoch.to_string()))
+        .unzip();
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let mut tx = state.db.begin().await?;
+    // Lock the head job and its subscription across the bounded, pure Wasm
+    // call. Independent subscriptions can run in parallel across replicas.
+    // NO KEY UPDATE permits new enqueues but excludes grant changes.
+    let job = sqlx::query_as::<_, Job>(
+        "SELECT j.id,j.plugin_id,j.epoch,j.payload,j.attempts
+         FROM plugin_event_subscriptions s
+         JOIN plugin_event_outbox j ON j.id = (
+             SELECT id FROM plugin_event_outbox
+             WHERE plugin_id=s.plugin_id AND available_at IS NOT NULL
+             ORDER BY id LIMIT 1
+         )
+         WHERE (s.plugin_id,s.epoch) IN (SELECT * FROM unnest($1::text[],$2::text[]))
+           AND j.available_at <= now()
+         ORDER BY j.id LIMIT 1 FOR NO KEY UPDATE OF s,j SKIP LOCKED",
+    )
+    .bind(ids)
+    .bind(epochs)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(job) = job else {
+        tx.rollback().await?;
+        return Ok(false);
+    };
+    let Ok(permit) = state.wasm_cpu.clone().try_acquire_owned() else {
+        tx.rollback().await?;
+        return Ok(false);
+    };
+    let id = job.id;
+    let attempts = job.attempts + 1;
+    // A savepoint lets us persist backoff even if PostgreSQL rejects a
+    // receipt. A connection loss rolls back both the receipt and the ack.
+    let mut savepoint = tx.begin().await?;
+    let result = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        job.invoke(&state)
+    })
+    .await
+    .map_err(|_| Error::internal())?;
+    let saved = match result {
+        Ok((plugin, epoch, receipt)) => sqlx::query(
+            "UPDATE site_settings SET value=jsonb_set(value::jsonb,'{entries}',
+             (jsonb_build_array($1::jsonb) || (value::jsonb->'entries')) - 10)::text
+             WHERE key=$2 AND value::jsonb->>'epoch'=$3",
+        )
+        .bind(Json(receipt))
+        .bind(key(&plugin))
+        .bind(epoch)
+        .execute(&mut *savepoint)
+        .await
+        .is_ok_and(|r| r.rows_affected() == 1),
+        Err(_) => false,
+    };
+    if saved {
+        savepoint.commit().await?;
+        sqlx::query("DELETE FROM plugin_event_outbox WHERE id=$1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        savepoint.rollback().await?;
+        tracing::warn!(id, attempts, "插件事件未确认，连续失败 8 次后暂停");
+        sqlx::query(
+            "UPDATE plugin_event_outbox SET attempts=$2,
+             available_at=CASE WHEN $2 < 8 THEN now() + (1 << ($2 - 1)) * interval '1 second' END
+             WHERE id=$1",
+        )
+        .bind(id)
+        .bind(attempts)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+impl Job {
+    fn invoke(self, state: &AppState) -> Result<(String, String, Receipt)> {
+        let event: Notification =
+            serde_json::from_value(self.payload).map_err(|_| Error::internal())?;
+        let entry = state
+            .packages
+            .entries
+            .get(&self.plugin_id)
+            .filter(|p| {
+                p.info.epoch.to_string() == self.epoch
+                    && p.info.allows(event.permission())
+                    && !p.guard.blocked()
+            })
+            .ok_or_else(Error::internal)?;
+        let program = entry.program.as_ref().ok_or_else(Error::internal)?;
+        // Guest faults already quarantine the activation. Record the failure
+        // instead of repeatedly executing a known-bad program.
+        let result = entry.invoke(&state.db, "事件处理", || {
+            api::notify(&entry.info, program, &event)
+        });
+        let receipt = Receipt {
+            topic: event.topic().into(),
+            at: Utc::now()
+                .with_timezone(&FixedOffset::east_opt(8 * 3600).unwrap())
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string(),
+            ok: result.is_ok(),
+            text: result.unwrap_or_default(),
+        };
+        Ok((self.plugin_id, self.epoch, receipt))
     }
 }
 
@@ -224,8 +271,45 @@ pub(in crate::plugins) async fn reset_receipts(
     db: &mut sqlx::PgConnection,
     id: &str,
     next: &Library,
+    automatic: bool,
 ) -> Result<()> {
+    // An automatic restart changes only the worker incarnation. Move the
+    // existing queue (via the FK) and ledger together, without redelivery.
+    if automatic && let Some(entry) = next.entries.get(id).filter(|p| subscribed(&p.info)) {
+        let epoch = entry.info.epoch.to_string();
+        let moved =
+            sqlx::query("UPDATE plugin_event_subscriptions SET epoch=$2 WHERE plugin_id=$1")
+                .bind(id)
+                .bind(&epoch)
+                .execute(&mut *db)
+                .await?;
+        if moved.rows_affected() == 1 {
+            let ledger=sqlx::query("UPDATE site_settings SET value=jsonb_set(value::jsonb,'{epoch}',$2::text::jsonb)::text WHERE key=$1")
+                .bind(key(id)).bind(epoch).execute(db).await?;
+            if ledger.rows_affected() != 1 {
+                return Err(Error::internal());
+            }
+            return Ok(());
+        }
+    }
+    sqlx::query("DELETE FROM plugin_event_subscriptions WHERE plugin_id=$1")
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
     if let Some(entry) = next.entries.get(id).filter(|p| subscribed(&p.info)) {
+        sqlx::query(
+            "INSERT INTO plugin_event_subscriptions(plugin_id,epoch,grants) VALUES ($1,$2,$3)",
+        )
+        .bind(id)
+        .bind(entry.info.epoch.to_string())
+        .bind(
+            api::EVENTS
+                .into_iter()
+                .filter(|k| entry.info.allows(k))
+                .collect::<Vec<_>>(),
+        )
+        .execute(&mut *db)
+        .await?;
         let ledger = Ledger {
             epoch: entry.info.epoch,
             entries: Vec::new(),

@@ -99,7 +99,7 @@ pub struct Shared {
     pub trust_proxy: bool,
     pub cpu: Arc<tokio::sync::Semaphore>,
     pub(crate) wasm_cpu: Arc<tokio::sync::Semaphore>,
-    pub(crate) wasm_events: crate::plugins::packages::Dispatcher,
+    pub(crate) wasm_events: tokio::sync::Notify,
 }
 impl Shared {
     pub async fn new(
