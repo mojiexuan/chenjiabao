@@ -21,6 +21,7 @@ use transport::Worker;
 pub(crate) struct Fleet {
     workers: [Option<Arc<Worker>>; 4],
     quarantined: Vec<Module>,
+    reasons: [Option<&'static str>; 4],
 }
 
 impl Fleet {
@@ -44,6 +45,7 @@ impl Fleet {
             let index = (module as u8).trailing_zeros() as usize;
             if let Some(old) = previous.filter(|_| !changed.contains(module.id())) {
                 if old.quarantined.contains(&module) {
+                    fleet.reasons[index] = old.reasons[index];
                     fleet.quarantined.push(module);
                     continue;
                 }
@@ -52,6 +54,7 @@ impl Fleet {
                         fleet.workers[index] = Some(worker.clone());
                     } else {
                         tracing::error!(plugin = module.id(), "业务插件进程已隔离");
+                        fleet.reasons[index] = Some(worker.reason());
                         fleet.quarantined.push(module);
                     }
                     continue;
@@ -67,6 +70,26 @@ impl Fleet {
             }
         }
         Ok(fleet)
+    }
+
+    pub(super) fn observe(&self, out: &mut Vec<super::monitor::Status>) {
+        for module in Module::ALL {
+            let worker = self.get(module);
+            let fault = self.quarantined.contains(&module).then(|| {
+                self.reasons[(module as u8).trailing_zeros() as usize]
+                    .unwrap_or("业务进程启动失败")
+                    .to_owned()
+            });
+            out.push(super::monitor::Status::new(
+                module.id(),
+                "",
+                true,
+                worker.is_some() || fault.is_some(),
+                worker.map(|w| w.meter()),
+                fault,
+                true,
+            ));
+        }
     }
 
     pub(super) fn quarantined(&self) -> &[Module] {

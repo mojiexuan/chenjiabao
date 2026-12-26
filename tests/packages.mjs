@@ -102,6 +102,9 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
   }
 
   try {
+    await request('/api/admin/plugins/monitor', 401)
+    await request('/api/admin/plugins/monitor', 403, {headers:visitor.headers})
+    await request('/admin/plugins/monitor', 403, {headers:visitor.headers})
     await request(path, 303)
     await request(path, 403, {headers:visitor.headers})
     await upload(first, 403, visitor)
@@ -244,7 +247,11 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
     await testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit})
     await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
-    await testWorkers({getHost, request, admin, inspect, submit, restart})
+    await testWorkers({getHost, request, admin, inspect, submit, restart, recovered:async () => {
+      const {pluginCenter} = await settings(pool)
+      assert.equal(pluginCenter.revision, ++revision)
+      assert.equal(pluginCenter.history[0].actor, 0)
+    }})
   } finally {
     await reader.remove()
     await owner.remove()

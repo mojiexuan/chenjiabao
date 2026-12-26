@@ -321,7 +321,7 @@ export async function testNativeDependency({getHost, request, admin, submit, chi
   assert.equal(getHost(), server)
 }
 
-export async function testWorkers({getHost, request, admin, inspect, submit, restart}) {
+export async function testWorkers({getHost, request, admin, inspect, submit, restart, recovered}) {
   const server = getHost()
   const install = async data => submit(await inspect(data, 'install'))
   const change = (id, action) => submit({id, action, ...(action === 'uninstall' ? {confirm:'1'} : {})})
@@ -418,4 +418,32 @@ export async function testWorkers({getHost, request, admin, inspect, submit, res
     }
     await change(guest, 'uninstall')
   }
+
+  await restart({CMS_RECOVERY_BASE_MS:'400',CMS_RECOVERY_COOLDOWN_MS:'2500',CMS_RECOVERY_STABLE_MS:'60000'})
+  const monitored = getHost()
+  const metrics = async id => JSON.parse(await request('/api/admin/plugins/monitor', 200, {headers:admin.headers})).find(s=>s.id===id)
+  assert.match(await request('/admin/plugins/monitor', 200, {headers:admin.headers}), /运行监控/)
+  await install(source.bytes)
+  assert.ok(visible(await request(article), guest))
+  const wasm = await metrics(guest)
+  assert.ok(wasm.calls > 0 && wasm.peak_us > 0)
+  if (windows || process.platform === 'linux') assert.ok(wasm.rss_bytes > 0 && Number.isFinite(wasm.cpu_pct))
+  signalWorker(monitored, wasm.pid, 'SIGKILL')
+  await until(async () => (await metrics(guest)).restarts === 1, '第三方插件未自动恢复', 10000)
+  await recovered()
+  assert.ok(visible(await request(article), guest))
+  await change(guest, 'uninstall')
+  const unaffected = (await metrics('links')).pid
+  for (let i=1;i<=4;i++){
+    const victim = (await metrics('gallery')).pid
+    signalWorker(monitored, victim, 'SIGKILL', businessFlag + 'gallery')
+    if(i===4) await until(async () => (await metrics('gallery')).state === 'open','连续崩溃后应熔断')
+    await request('/readyz')
+    await until(async () => {
+      const fresh = await metrics('gallery')
+      return fresh.restarts === i && fresh.pid && fresh.pid !== victim && fresh.last_fault && fresh.attempts === i
+    }, '相册未按退避策略恢复',10000)
+  }
+  assert.equal((await metrics('links')).pid,unaffected)
+  assert.equal(getHost(),monitored)
 }

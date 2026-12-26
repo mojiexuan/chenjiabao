@@ -181,6 +181,33 @@ pub(in crate::plugins) async fn restore_faults(
 }
 
 impl Library {
+    pub(in crate::plugins) fn observe(&self, out: &mut Vec<crate::plugins::monitor::Status>) {
+        for entry in self.entries.values() {
+            let info = &entry.info;
+            let retryable = !info.broken
+                && entry.guard.own.get().is_some_and(|cause| {
+                    [
+                        "插件进程超时",
+                        "插件进程异常退出或通信中断",
+                        "插件进程启动超时",
+                        "无法启动插件进程",
+                        "无法启动插件监控线程",
+                    ]
+                    .iter()
+                    .any(|message| cause.ends_with(message))
+                });
+            out.push(crate::plugins::monitor::Status::new(
+                &info.id,
+                &info.name,
+                false,
+                info.enabled,
+                entry.program.as_ref().map(|p| p.meter()),
+                entry.guard.reason().or_else(|| info.fault.clone()),
+                retryable,
+            ));
+        }
+    }
+
     // A worker may exit while every page is served from cache. Share the
     // activation latch, never a Program or a snapshot, with its supervisor.
     pub(in crate::plugins) fn watch_workers(&self, db: &PgPool) {

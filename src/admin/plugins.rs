@@ -52,6 +52,12 @@ async fn render(
         "history",
         "secondary",
     );
+    actions += &btn(
+        r#"href="/admin/plugins/monitor""#,
+        "运行监控",
+        "activity",
+        "secondary",
+    );
     if !s.packages.is_empty() {
         actions += &btn(
             &format!(r#"href="{}""#, packages::PATH),
@@ -101,7 +107,7 @@ async fn render(
     Ok(response)
 }
 
-fn description(id: &str) -> (&str, &str, &str) {
+pub(super) fn description(id: &str) -> (&str, &str, &str) {
     match id {
         "comments" => ("评论", "message-square", "文章评论、个人评论记录和后台审核"),
         "gallery" => ("相册", "image", "影像页、照片浏览和相册管理"),
@@ -317,11 +323,15 @@ pub(super) fn history(records: &[Record]) -> String {
         html += &format!(
             r##"<li data-revision="{}" data-event="{}" data-id="{id}" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 text-sm">
             <p>{target}{}</p>
-            <p class="font-mono text-xs text-muted">管理员 #{} · {}</p></li>"##,
+            <p class="font-mono text-xs text-muted">{} · {}</p></li>"##,
             record.revision,
             esc(&record.action),
             action_label(&record.action),
-            record.actor,
+            if record.actor == 0 {
+                "自动恢复".to_owned()
+            } else {
+                format!("管理员 #{}", record.actor)
+            },
             esc(&record.at)
         );
     }

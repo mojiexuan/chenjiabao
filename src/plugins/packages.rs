@@ -88,7 +88,7 @@ pub(super) struct Stored {
 
 pub(super) type Bundles = BTreeMap<String, Stored>;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Command {
     pub revision: u64,
@@ -476,6 +476,14 @@ pub(crate) async fn preview(state: &AppState, body: &[u8]) -> Result<Preview> {
 }
 
 impl Command {
+    pub(super) fn retry(id: String, revision: u64) -> Self {
+        Self {
+            id,
+            revision,
+            action: "restart".into(),
+            ..Self::default()
+        }
+    }
     pub(super) fn apply(self, current: &Library, stored: &mut Bundles) -> Result<()> {
         if !valid_id(&self.id) {
             return Err(Error::bad_request("第三方插件标识无效"));

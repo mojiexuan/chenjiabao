@@ -2,7 +2,12 @@ use super::{Command, Config, Panel, Policy, stale};
 use crate::{
     AppState, Error, Result, http_app,
     kernel::{Event, Kernel, Lifecycle},
-    plugins::{business::Fleet, options::Options, packages},
+    plugins::{
+        business::Fleet,
+        monitor::{Recovery, Row, Status},
+        options::Options,
+        packages,
+    },
     state::Shared,
 };
 use arc_swap::ArcSwap;
@@ -24,6 +29,7 @@ struct Snapshot {
 }
 
 pub(crate) struct Manager {
+    recovery: std::sync::Mutex<Recovery>,
     policy: Policy,
     writer: Mutex<()>,
     current: ArcSwap<Snapshot>,
@@ -159,7 +165,12 @@ impl Candidate {
         // interval, safely recreate all instances instead of guessing.
         let from = previous.map_or(0, |s| s.config.revision);
         let events = config.history.iter().take_while(|e| e.revision > from);
-        let changed = events.clone().map(|e| e.id.as_str()).collect();
+        let mut changed: std::collections::HashSet<_> =
+            events.clone().map(|e| e.id.as_str()).collect();
+        let retry = config.retry.take();
+        if let Some(id) = retry.as_deref() {
+            changed.insert(id);
+        }
         let reusable =
             previous.filter(|_| from.checked_add(events.count() as u64) == Some(config.revision));
         let business = Fleet::prepare(
@@ -244,6 +255,18 @@ impl Live {
         let policy = Policy::environment();
         let config = load(&mut *shared.db.acquire().await?).await?;
         let manager = Manager::new(shared, policy, config)?;
+        let supervisor = Arc::downgrade(&manager);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                let Some(manager) = supervisor.upgrade() else {
+                    break;
+                };
+                if let Err(error) = manager.recover().await {
+                    tracing::warn!(%error,"插件自动恢复失败，保留隔离");
+                }
+            }
+        });
         // Also detect an idle exit when every affected page is already cached.
         let watch = Arc::downgrade(&manager);
         tokio::spawn(async move {
@@ -284,7 +307,53 @@ impl Live {
     }
 }
 
+impl Snapshot {
+    fn status(&self) -> Vec<Status> {
+        let mut out = Vec::new();
+        self.state.business.observe(&mut out);
+        self.state.packages.observe(&mut out);
+        out
+    }
+}
 impl Manager {
+    fn recovery(&self) -> std::sync::MutexGuard<'_, Recovery> {
+        self.recovery.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub(crate) fn metrics(&self) -> Vec<Row> {
+        let mut monitor = self.recovery();
+        monitor.rows(self.current.load().status())
+    }
+    async fn recover(self: &Arc<Self>) -> Result<()> {
+        let Ok(guard) = self.writer.try_lock() else {
+            return Ok(());
+        };
+        let old = self.current.load_full();
+        if old.state.business.failed() {
+            return Ok(());
+        }
+        let next = self.recovery().next(&old.status());
+        let Some((id, native)) = next else {
+            return Ok(());
+        };
+        tracing::info!(plugin=%id,"尝试恢复插件进程");
+        if native {
+            let mut config = old.config.clone();
+            config.retry = Some(id);
+            self.publish(self.prepare(config, &old, true).await?);
+            Ok(())
+        } else {
+            // The regular transaction checks the revision again after taking
+            // the writer lock and PostgreSQL advisory lock, also across hosts.
+            drop(guard);
+            change_package(
+                &old.state,
+                packages::Command::retry(id, old.config.revision),
+                0,
+            )
+            .await
+        }
+    }
+
     pub(crate) fn current_state(&self) -> AppState {
         self.current.load().state.clone()
     }
@@ -301,6 +370,7 @@ impl Manager {
         Ok(Arc::new_cyclic(|weak| Manager {
             policy,
             writer: Mutex::new(()),
+            recovery: Default::default(),
             current: ArcSwap::from_pointee(initial.mount(shared, weak.clone(), None)),
         }))
     }
@@ -352,6 +422,16 @@ impl Manager {
     fn publish(&self, next: Arc<Snapshot>) {
         let revision = next.config.revision;
         next.state.packages.watch_workers(&next.state.db);
+        let mut recovery = self.recovery();
+        let old = self.current.load();
+        let manual = next
+            .config
+            .history
+            .first()
+            .filter(|e| e.revision > old.config.revision && e.actor != 0)
+            .map(|e| e.id.as_str());
+        recovery.update(&old.status(), None);
+        recovery.update(&next.status(), manual);
         self.current.store(next);
         tracing::info!(revision, "插件变更已生效");
     }

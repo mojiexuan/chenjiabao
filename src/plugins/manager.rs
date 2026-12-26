@@ -127,6 +127,8 @@ pub(crate) struct Record {
 #[serde(deny_unknown_fields)]
 struct Config {
     #[serde(skip)]
+    retry: Option<String>,
+    #[serde(skip)]
     storage_error: bool,
     #[serde(skip)]
     invalid_center: bool,

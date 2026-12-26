@@ -21,6 +21,7 @@ mod fields;
 mod forms;
 mod gallery;
 mod lists;
+mod monitor;
 mod packages;
 mod pages;
 mod plugins;
@@ -57,6 +58,8 @@ pub fn router() -> Router<AppState> {
     .route("/admin", get(page))
     .route("/admin/", get(page))
     .route(themes::PATH, get(page).post(themes::activate))
+    .route(monitor::PATH, get(monitor::page))
+    .route("/api/admin/plugins/monitor", get(monitor::api))
     .route(plugins::PATH, get(plugins::page).post(plugins::change))
     .route(packages::PATH, get(packages::page).post(packages::change))
     .route(packages::PREVIEW, axum::routing::post(packages::preview))

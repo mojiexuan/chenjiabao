@@ -5,6 +5,7 @@ pub(crate) mod comments;
 pub(crate) mod gallery;
 pub(crate) mod links;
 pub(crate) mod manager;
+pub(crate) mod monitor;
 pub(crate) mod options;
 pub(crate) mod packages;
 pub(crate) mod sandbox;

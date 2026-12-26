@@ -95,6 +95,8 @@ struct Calls {
 
 #[derive(Default)]
 struct Control {
+    meter: crate::plugins::monitor::Meter,
+    reason: std::sync::OnceLock<&'static str>,
     dead: AtomicBool,
     calls: Mutex<Calls>,
     wake: Condvar,
@@ -172,6 +174,7 @@ impl Control {
         let bytes = Frame::body(reader, len)?;
         let mut calls = self.calls();
         if Instant::now() >= calls.pending.get(&id).ok_or_else(invalid)?.deadline {
+            let _ = self.reason.set("业务进程响应超时");
             return Err(io::ErrorKind::TimedOut.into());
         }
         let call = calls.pending.remove(&id).ok_or_else(invalid)?;
@@ -198,6 +201,7 @@ impl Control {
                     .min(POLL)
             });
             if wait.is_zero() {
+                let _ = self.reason.set("业务进程响应超时");
                 return Err(io::ErrorKind::TimedOut.into());
             }
             if self.dead.load(Ordering::Acquire) {
@@ -212,8 +216,28 @@ pub(super) struct Worker(Arc<Control>);
 
 impl Worker {
     pub(super) async fn call(&self, input: Bytes) -> Result<Bytes> {
-        let (bytes, _budget) = self.0.enqueue(input)?.await.map_err(|_| unavailable())?;
-        Ok(bytes)
+        let started = Instant::now();
+        let result = match self.0.enqueue(input) {
+            Ok(reply) => reply
+                .await
+                .map(|(bytes, _)| bytes)
+                .map_err(|_| unavailable()),
+            Err(error) => Err(error),
+        };
+        self.0.meter.finish(started, result.is_ok());
+        result
+    }
+
+    pub(super) fn meter(&self) -> &crate::plugins::monitor::Meter {
+        &self.0.meter
+    }
+
+    pub(super) fn reason(&self) -> &'static str {
+        self.0
+            .reason
+            .get()
+            .copied()
+            .unwrap_or("业务进程异常退出或通信中断")
     }
 
     pub(super) fn healthy(&self) -> bool {
@@ -221,6 +245,7 @@ impl Worker {
     }
 
     pub(super) fn fail(&self) {
+        let _ = self.0.reason.set("业务进程响应无效");
         self.0.stop();
     }
 }
@@ -310,6 +335,7 @@ fn replies(stdout: ChildStdout, control: &Control, ready: SyncSender<()>) -> io:
 
 fn supervise(module: Module, control: &Arc<Control>, ready: SyncSender<()>) -> io::Result<()> {
     let mut process = Process(command(module)?.spawn()?);
+    control.meter.start(process.0.id());
     let _limits = platform::attach_native(&process.0)?;
     let stdin = process.0.stdin.take().ok_or_else(invalid)?;
     let stdout = process.0.stdout.take().ok_or_else(invalid)?;

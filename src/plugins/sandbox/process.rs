@@ -33,6 +33,7 @@ struct State {
 
 #[derive(Default)]
 struct Control {
+    meter: crate::plugins::monitor::Meter,
     state: Mutex<State>,
     wake: Condvar,
 }
@@ -148,6 +149,7 @@ impl Program {
             .stack_size(256 * 1024)
             .spawn(move || match launch() {
                 Ok((mut worker, _limits, pipes)) => {
+                    supervisor.meter.start(worker.0.id());
                     if send.send(Ok(pipes)).is_ok() {
                         supervisor.supervise(&mut worker.0);
                     }
@@ -180,9 +182,15 @@ impl Program {
     }
 
     pub(crate) fn render(&self, input: &str) -> Result<String> {
-        self.exchange(CALL, |pipes| {
+        let started = Instant::now();
+        let result = self.exchange(CALL, |pipes| {
             protocol::render(&mut pipes.writer, &mut pipes.reader, input)
-        })
+        });
+        self.control.meter.finish(started, result.is_ok());
+        result
+    }
+    pub(in crate::plugins) fn meter(&self) -> &crate::plugins::monitor::Meter {
+        &self.control.meter
     }
 
     fn exchange<T>(
