@@ -20,6 +20,9 @@ impl Meter {
     pub fn start(&self, pid: u32) {
         self.pid.store(pid, Relaxed);
     }
+    pub fn stop(&self) {
+        self.pid.store(0, Relaxed);
+    }
     pub fn finish(&self, start: Instant, ok: bool) {
         let micros = start.elapsed().as_micros() as u64;
         self.sum.fetch_add(micros, Relaxed);
@@ -200,7 +203,8 @@ impl Health {
         } else {
             "healthy"
         };
-        if status.pid.is_none()
+        if status.calls == 0
+            && status.pid.is_none()
             && status.fault.is_some()
             && let Some(p) = &self.previous
         {

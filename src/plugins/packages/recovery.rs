@@ -101,6 +101,7 @@ impl Loaded {
         }
         info.epoch = raw.epoch;
         info.enabled = raw.enabled;
+        info.rollback = raw.previous.as_ref().map(|old| old.version.clone());
         info.authorize(raw.grants.clone())?;
         let guard = raw
             .fault

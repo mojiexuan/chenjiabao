@@ -240,6 +240,13 @@ impl Job {
         let result = entry.invoke(&state.db, "事件处理", || {
             api::notify(&entry.info, program, &event)
         });
+        // A transport failure has no guest receipt. Keep the job pending
+        // for the automatic restart instead of acknowledging lost work.
+        if let Err(err) = &result
+            && err.status == axum::http::StatusCode::SERVICE_UNAVAILABLE
+        {
+            return Err(Error::internal());
+        }
         let receipt = Receipt {
             topic: event.topic().into(),
             at: Utc::now()

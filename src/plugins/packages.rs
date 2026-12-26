@@ -8,6 +8,7 @@ mod recovery;
 mod render;
 mod routes;
 mod runtime;
+mod signature;
 #[cfg(test)]
 mod tests;
 pub(crate) use events::Receipt;
@@ -73,9 +74,20 @@ fn zero(n: &u64) -> bool {
     *n == 0
 }
 
+// Store a single immutable ZIP. Never nest archives or copy old grants.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Previous {
+    bundle: String,
+    digest: String,
+    version: String,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Stored {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<Previous>,
     #[serde(skip)]
     malformed: Option<serde_json::Value>,
     #[serde(skip)]
@@ -116,6 +128,8 @@ pub(crate) struct Command {
 
 #[derive(Clone, Default)]
 pub(crate) struct Info {
+    pub signer: Option<String>,
+    pub rollback: Option<String>,
     pub fault: Option<String>,
     pub broken: bool,
     pub api: u16,
@@ -195,12 +209,18 @@ fn parse(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
     if bytes.starts_with(b"PK") {
         return parse_zip(bytes);
     }
+    if signature::required() {
+        return Err(Error::bad_request("签名策略禁止加载旧版未签名插件"));
+    }
     parse_parts(bytes, bytes, None)
 }
 
 fn parse_zip(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
-    let (manifest, wasm) = archive::unpack(bytes)?;
-    parse_parts(bytes, &manifest, Some(wasm))
+    let (unsigned, signer) = signature::verify(bytes)?;
+    let (manifest, wasm) = archive::unpack(&unsigned)?;
+    let (mut info, wasm) = parse_parts(bytes, &manifest, Some(wasm))?;
+    info.signer = signer;
+    Ok((info, wasm))
 }
 
 fn parse_parts(bytes: &[u8], manifest: &[u8], module: Option<Vec<u8>>) -> Result<(Info, Vec<u8>)> {
@@ -257,6 +277,8 @@ fn parse_parts(bytes: &[u8], manifest: &[u8], module: Option<Vec<u8>>) -> Result
         Info {
             fault: None,
             broken: false,
+            signer: None,
+            rollback: None,
             api: p.api,
             permissions,
             routes: p.routes.unwrap_or_default(),
@@ -378,13 +400,16 @@ impl Library {
             .collect()
     }
 
-    fn check(&self, info: &mut Info) -> Result<Option<String>> {
+    fn check(&self, info: &mut Info, rollback: bool) -> Result<Option<String>> {
         let previous = self.entries.get(&info.id);
         if let Some(old) = previous {
             if old.info.broken {
                 return Err(Error::bad_request("请先卸载损坏的插件，再重新安装"));
             }
-            if version(&info.version)? <= version(&old.info.version)? {
+            if old.info.signer.is_some() && info.signer.is_none() {
+                return Err(Error::bad_request("已签名插件只能切换到受信任的签名包"));
+            }
+            if !rollback && version(&info.version)? <= version(&old.info.version)? {
                 return Err(Error::bad_request("升级包的版本必须高于当前版本"));
             }
             info.enabled = old.info.enabled;
@@ -486,7 +511,7 @@ pub(crate) async fn preview(state: &AppState, body: &[u8]) -> Result<Preview> {
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let (mut info, wasm) = isolation::protect(|| parse_zip(&bytes))?;
-        let previous = library.check(&mut info)?;
+        let previous = library.check(&mut info, false)?;
         isolation::protect(|| compile(&info, &wasm))?;
         Ok(Preview {
             revision: library.revision,
@@ -531,19 +556,37 @@ impl Command {
             let (mut info, _) = isolation::protect(|| parse_zip(&raw.bytes()?))?;
             if info.id != self.id
                 || self.confirm.is_some()
-                || current.check(&mut info)?.is_some() != (action == "upgrade")
+                || current.check(&mut info, false)?.is_some() != (action == "upgrade")
             {
                 return Err(Error::bad_request("插件包与本次安装操作不匹配"));
             }
             raw.enabled = info.enabled;
             info.authorize(grants)?;
             raw.grants = info.grants;
+            if action == "upgrade" {
+                let old = stored.get(&self.id).ok_or_else(Error::internal)?;
+                let active = &current
+                    .entries
+                    .get(&self.id)
+                    .ok_or_else(Error::internal)?
+                    .info;
+                if old.digest == active.digest
+                    && old.bytes()?.starts_with(b"PK")
+                    && (info.signer.is_none() || active.signer.is_some())
+                {
+                    raw.previous = Some(Previous {
+                        bundle: old.bundle.clone(),
+                        digest: old.digest.clone(),
+                        version: active.version.clone(),
+                    });
+                }
+            }
             stored.insert(self.id, raw);
             return Ok(());
         }
         if self.bundle.is_some()
             || self.digest.is_some()
-            || (action != "uninstall" && self.confirm.is_some())
+            || (!matches!(action, "uninstall" | "rollback") && self.confirm.is_some())
             || (action != "permissions" && !grants.is_empty())
         {
             return Err(Error::bad_request("插件操作参数无效"));
@@ -571,6 +614,30 @@ impl Command {
             "enable" if !p.enabled => p.enabled = true,
             "disable" if p.enabled => p.enabled = false,
             "restart" if p.enabled => (),
+            "rollback" if self.confirm.as_deref() == Some("1") => {
+                let old = p
+                    .previous
+                    .take()
+                    .ok_or_else(|| Error::bad_request("没有可回退的插件包"))?;
+                let mut target = Stored {
+                    bundle: old.bundle,
+                    digest: old.digest,
+                    epoch,
+                    enabled: p.enabled,
+                    ..Default::default()
+                };
+                let (mut info, _) = isolation::protect(|| parse_zip(&target.bytes()?))?;
+                if info.id != self.id
+                    || info.version != old.version
+                    || current.check(&mut info, true)?.is_none()
+                {
+                    return Err(Error::bad_request("回退包与当前插件不匹配"));
+                }
+                // check() only carries forward currently granted capabilities
+                // which the restored manifest actually declares.
+                target.grants = info.grants;
+                *p = target;
+            }
             "uninstall" if self.confirm.as_deref() == Some("1") => {
                 stored.remove(&self.id);
             }

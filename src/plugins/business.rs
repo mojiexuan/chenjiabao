@@ -80,6 +80,7 @@ impl Fleet {
                     .unwrap_or("业务进程启动失败")
                     .to_owned()
             });
+            let retryable = fault.as_deref() != Some("业务进程响应无效");
             out.push(super::monitor::Status::new(
                 module.id(),
                 "",
@@ -87,7 +88,7 @@ impl Fleet {
                 worker.is_some() || fault.is_some(),
                 worker.map(|w| w.meter()),
                 fault,
-                true,
+                retryable,
             ));
         }
     }

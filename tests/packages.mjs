@@ -1,5 +1,7 @@
 // These flows use only the isolated Postgres databases created by run.mjs.
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
+import { signPlugin, publicHex } from '../scripts/sign-plugin.mjs'
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { noteModule } from '../examples/plugins/build.mjs'
@@ -212,6 +214,14 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
       await waitForReplica(replica)
     })
     await upload(first, 400)
+    const rollback = {action:'rollback', confirm:'1'}
+    assert.ok((await request(path,200,{headers:admin.headers})).includes('data-rollback'))
+    await submit({action:'rollback'},400)
+    await submit({...rollback,grant_admin:'1'},400)
+    await submit(rollback)
+    assert.ok((await request(article)).includes(tip))
+    await submit(rollback,400)
+    await submit(await inspect(second,'upgrade'))
     await upload(pack({version:'3.0.0', wasm:emptyWasm}), 400)
     assert.ok((await request(article)).includes(updated))
     await submit({action:'disable'})
@@ -249,6 +259,26 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
     await testExtensions({pool, request, restart, withReplica, admin, visitor, owner, upload, inspect, submit})
     await testPluginRuntime({pool, request, restart, admin, upload, inspect, submit, withReplica})
     await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
+    const {privateKey} = generateKeyPairSync('ed25519')
+    const signed = signPlugin(first,privateKey)
+    const signedUpgrade = signPlugin(second,privateKey)
+    const strict = {CMS_REQUIRE_SIGNED_PLUGINS:'true',CMS_PLUGIN_PUBLIC_KEYS:publicHex(privateKey)}
+    await upload(signed,400)
+    await restart(strict)
+    await upload(first,400)
+    const pristine = {...install,revision}
+    await submit(pristine,400)
+    const altered = Buffer.from(signed)
+    altered[10]^=1
+    await upload(altered,400)
+    assert.match(await upload(signed),/签名已验证/)
+    await submit(await inspect(signed,'install'))
+    await submit(await inspect(signedUpgrade,'upgrade'))
+    await restart(strict)
+    await submit(rollback)
+    assert.ok((await request(article)).includes(tip))
+    await submit({action:'uninstall',confirm:'1'})
+    await restart({})
     await testWorkers({pool, getHost, request, admin, inspect, submit, restart, recovered:async () => {
       const {pluginCenter} = await settings(pool)
       assert.equal(pluginCenter.revision, ++revision)

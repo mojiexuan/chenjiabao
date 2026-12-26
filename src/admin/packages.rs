@@ -323,6 +323,25 @@ fn row(csrf: &str, panel: &Panel, info: &Info) -> String {
                 extensions = permissions(csrf, panel.revision, info);
             }
         }
+        if !info.broken
+            && let Some(version) = &info.rollback
+        {
+            let version = esc(version);
+            let confirm = format!(
+                r#"<label class="flex items-start gap-2 text-sm leading-6"><input type="checkbox" name="confirm" value="1" required>确认回退至 v{version}，仅保留当前已授予且旧版声明的权限。插件私有数据不会回退。</label>"#
+            );
+            let action = form(
+                csrf,
+                panel.revision,
+                &info.id,
+                "rollback",
+                &confirm,
+                &btn(r#"type="submit""#, "确认回退", "history", "sm secondary"),
+            );
+            extensions += &format!(
+                r#"<details class="mt-4" data-rollback><summary class="text-xs text-muted">回退至 v{version}</summary><div class="panel mt-3">{action}</div></details>"#
+            );
+        }
         extensions += &uninstall(csrf, panel.revision, info);
     }
     format!(
@@ -583,6 +602,10 @@ fn identity(info: &Info, previous: Option<&str>) -> String {
     let before = previous
         .map(|v| format!(r#"<span class="text-muted">v{} → </span>"#, esc(v)))
         .unwrap_or_default();
+    let signing = info.signer.as_ref().map_or_else(
+        || "未签名".to_string(),
+        |key| format!("签名已验证 · {}", esc(key)),
+    );
     let prefix = if info.version.is_empty() { "" } else { "v" };
     let name = if info.name.is_empty() {
         "无法读取插件名称"
@@ -596,7 +619,7 @@ fn identity(info: &Info, previous: Option<&str>) -> String {
         <div class="min-w-0">
         <h3 id="name-{id}" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-serif text-lg">
         <bdi class="break-all">{}</bdi><span class="break-all font-mono text-xs">{before}{prefix}{}</span></h3>
-        <p class="mt-1 break-all font-mono text-xs text-muted">{id}</p></div></div>"#,
+        <p class="mt-1 break-all font-mono text-xs text-muted">{id} · {signing}</p></div></div>"#,
         icon("package", "size-5"),
         esc(name),
         esc(&info.version)

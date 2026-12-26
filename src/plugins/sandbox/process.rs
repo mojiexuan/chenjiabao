@@ -48,6 +48,7 @@ impl Control {
         if state.end.is_some() {
             return;
         }
+        self.meter.stop();
         state.end = Some(reason);
         let observer = state.observer.take();
         drop(state);

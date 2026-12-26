@@ -66,6 +66,8 @@ CMS_DISABLED_PLUGINS=gallery,toolbox
 
 超级管理员进入 [第三方插件](http://127.0.0.1:3000/admin/plugins/packages) 或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](examples/plugins/reading-note-v1.zip)，点击「检查插件包」，核对来源、摘要和权限后确认安装。刷新文章页即可看到正文下方的阅读提示。上传 [2.0.0](examples/plugins/reading-note-v2.zip) 并确认升级，可在线替换同一插件。安装和升级都无需重新编译或重启服务器。
 
+支持[离线签名、可信公钥与上一版本回退](docs/plugin-upgrades.md)。默认兼容已有未签名插件。需要强制验签时先完成存量包的迁移。
+
 **安装和升级只接受 ZIP 文件。** 压缩包最大 96 KiB，根目录只能包含 `manifest.json` 和 `plugin.wasm`。数据库中已安装的旧 JSON 包可以继续使用。停用保留插件包，卸载会删除插件包。
 
 API 1 接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.zip)。首次安装默认不勾选任何权限。可分别授权读取站点简介、公开文章标题和路径、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整。
