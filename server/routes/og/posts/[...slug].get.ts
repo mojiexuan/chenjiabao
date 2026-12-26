@@ -1,4 +1,4 @@
-import { getPostOgMeta } from '~~/server/modules/posts/posts.repository'
+import { getPostOgMeta } from '~~/server/modules/posts/posts.service'
 
 /**
  * 文章 OG 图。标题从库里取而不是从查询串取 ——

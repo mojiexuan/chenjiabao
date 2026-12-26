@@ -1,6 +1,6 @@
-import { getAdminTags } from '~~/server/modules/taxonomy/taxonomy.repository'
+import { listAdminTags } from '~~/server/modules/taxonomy/taxonomy.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  return getAdminTags()
+  return listAdminTags()
 })

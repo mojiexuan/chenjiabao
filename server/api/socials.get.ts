@@ -1,5 +1,3 @@
-import { getSocialLinks } from '~~/server/modules/socials/socials.repository'
+import { listSocialLinks } from '~~/server/modules/socials/socials.service'
 
-export default defineEventHandler(async () => {
-  return getSocialLinks()
-})
+export default defineEventHandler(() => listSocialLinks())

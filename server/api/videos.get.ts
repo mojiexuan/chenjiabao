@@ -1,5 +1,3 @@
-import { getVideos } from '~~/server/modules/videos/videos.repository'
+import { listVideos } from '~~/server/modules/videos/videos.service'
 
-export default defineEventHandler(async () => {
-  return getVideos()
-})
+export default defineEventHandler(() => listVideos())

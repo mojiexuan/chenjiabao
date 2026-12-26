@@ -4,10 +4,9 @@ import type { FriendLinkPublic } from '#shared/types/link'
 import { linksApi } from '~/api/links'
 
 const settings = useSettings()
-const { data: links } = await useFetch<FriendLinkPublic[]>(linksApi.path, {
-  key: 'links',
-  default: () => [],
-})
+const { data: links } = usePageData(
+  await useFetch<FriendLinkPublic[]>(linksApi.path, { key: 'links' }),
+)
 
 useSiteSeo({
   title: '友链',

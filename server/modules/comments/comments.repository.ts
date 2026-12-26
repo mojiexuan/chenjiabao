@@ -7,9 +7,9 @@ import type {
 } from '#shared/types/comment'
 
 import { db } from '../../db'
+import { livePostFilter } from '../../db/filters/posts'
 import { comments, posts } from '../../db/schema'
 import { decryptSensitive, encryptSensitive, hashEmail } from '../../utils/crypto'
-import { livePostFilter } from '../posts/posts.repository'
 import type { NewComment } from './comments.types'
 
 const COMMENT_SELECTION = {

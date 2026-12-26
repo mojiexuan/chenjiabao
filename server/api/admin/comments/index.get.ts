@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { getAdminComments } from '~~/server/modules/comments/comments.admin.repository'
+import { listAdminComments } from '~~/server/modules/comments/comments.service'
 
 const querySchema = z.object({
   status: z.enum(['pending', 'approved', 'spam']).optional(),
@@ -11,6 +11,5 @@ const querySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  const { status, search, page, limit } = validateQuery(event, querySchema)
-  return getAdminComments({ status, search, limit, offset: (page - 1) * limit })
+  return listAdminComments(validateQuery(event, querySchema))
 })

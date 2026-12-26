@@ -9,10 +9,11 @@ const route = useRoute()
 const page = computed(() => Number(route.query.page ?? 1) || 1)
 const q = computed(() => (route.query.q as string) || undefined)
 
-const { data } = await useFetch<Paginated<PostListItem>>(postsApi.path, {
+const posts = await useFetch<Paginated<PostListItem>>(postsApi.path, {
   query: { page, q },
   key: () => `posts:${page.value}:${q.value ?? ''}`,
 })
+const { data } = usePageData(posts)
 
 const { data: taxonomy } = await useFetch<TaxonomyPayload>(taxonomyApi.path, { key: 'taxonomy' })
 

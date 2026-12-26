@@ -4,31 +4,28 @@ import { galleryApi, type GalleryAlbumDetail } from '~/api/gallery'
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
 
-const { data: album } = await useFetch<GalleryAlbumDetail>(
+const detail = await useFetch<GalleryAlbumDetail>(
   () => galleryApi.detailPath(slug.value),
   { key: () => `album:${slug.value}` },
 )
+const { data: album } = usePageData(detail)
 
 const siteUrl = useSiteUrl()
 
-if (!album.value) {
-  throw createError({ statusCode: 404, statusMessage: '相册不存在', fatal: true })
-}
-
 useSiteSeo(() => ({
-  title: album.value!.title,
-  description: album.value!.description || `相册「${album.value!.title}」`,
+  title: album.value.title,
+  description: album.value.description || `相册「${album.value.title}」`,
   path: `/gallery/${slug.value}`,
-  image: album.value!.coverImage,
+  image: album.value.coverImage,
 }))
 
 useJsonLd(() => ({
   '@context': 'https://schema.org',
   '@type': 'ImageGallery',
-  name: album.value!.title,
-  description: album.value!.description || undefined,
+  name: album.value.title,
+  description: album.value.description || undefined,
   url: `${siteUrl.value}/gallery/${slug.value}`,
-  image: album.value!.photos.map((photo) => ({
+  image: album.value.photos.map((photo) => ({
     '@type': 'ImageObject',
     contentUrl: absoluteUrl(photo.url, siteUrl.value),
     name: photo.caption || undefined,

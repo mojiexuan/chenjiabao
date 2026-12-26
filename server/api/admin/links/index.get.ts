@@ -1,6 +1,6 @@
-import { getAdminFriendLinks } from '~~/server/modules/links/links.repository'
+import { listAdminFriendLinks } from '~~/server/modules/links/links.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  return getAdminFriendLinks()
+  return listAdminFriendLinks()
 })

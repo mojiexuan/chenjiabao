@@ -4,9 +4,20 @@ import type { socialInputSchema } from '#shared/schemas/content'
 
 import {
   deleteSocialLink as deleteSocialLinkInDb,
+  getAdminSocialLinks,
+  getSocialLinks,
   insertSocialLink,
   updateSocialLink as updateSocialLinkInDb,
 } from './socials.repository'
+import type { AdminSocialLinkRow, SocialLinkPublic } from './socials.vo'
+
+export function listSocialLinks(): Promise<SocialLinkPublic[]> {
+  return getSocialLinks()
+}
+
+export function listAdminSocialLinks(): Promise<AdminSocialLinkRow[]> {
+  return getAdminSocialLinks()
+}
 
 type SocialInput = z.infer<typeof socialInputSchema>
 

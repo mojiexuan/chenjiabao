@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { getPosts } from '~~/server/modules/posts/posts.repository'
+import { listPosts } from '~~/server/modules/posts/posts.service'
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -24,12 +24,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return getPosts({
-    page: q.page,
-    perPage: q.perPage,
-    q: q.q,
-    categorySlug: q.category,
-    tagSlug: q.tag,
-    featuredOnly: q.featured,
-  })
+  return listPosts(q)
 })

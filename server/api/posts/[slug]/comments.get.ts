@@ -1,8 +1,7 @@
 import { z } from 'zod'
 
 import { paginationSchema } from '#shared/schemas/common'
-import { getApprovedComments } from '~~/server/modules/comments/comments.repository'
-import { getPostIdBySlug } from '~~/server/modules/posts/posts.repository'
+import { getPostComments } from '~~/server/modules/posts/posts.service'
 
 /**
  * 分页取某篇文章的评论。滚动加载和「加载更多」都打这个。
@@ -18,8 +17,7 @@ export default defineEventHandler(async (event) => {
   const slug = requireStringParam(event, 'slug')
   const { page, limit } = validateQuery(event, querySchema)
 
-  const post = await getPostIdBySlug(slug)
-  if (!post) throw createError({ statusCode: 404, statusMessage: '文章不存在' })
-
-  return getApprovedComments(post.id, { page, perPage: limit })
+  const comments = await getPostComments(slug, page, limit)
+  if (!comments) throw createError({ statusCode: 404, statusMessage: '文章不存在' })
+  return comments
 })

@@ -4,10 +4,21 @@ import type { videoInputSchema } from '#shared/schemas/content'
 
 import {
   deleteVideo as deleteVideoInDb,
+  getAdminVideos,
+  getVideos,
   insertVideo,
   updateVideo as updateVideoInDb,
 } from './videos.repository'
 import type { VideoFields } from './videos.types'
+import type { AdminVideoRow, VideoItem } from './videos.vo'
+
+export function listVideos(): Promise<VideoItem[]> {
+  return getVideos()
+}
+
+export function listAdminVideos(): Promise<AdminVideoRow[]> {
+  return getAdminVideos()
+}
 
 type VideoInput = z.infer<typeof videoInputSchema>
 

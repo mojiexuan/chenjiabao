@@ -1,6 +1,3 @@
-import { getAlbums, getAllPhotos } from '~~/server/modules/media/media.repository'
+import { getGallery } from '~~/server/modules/media/media.service'
 
-export default defineEventHandler(async () => {
-  const [albums, photos] = await Promise.all([getAlbums(), getAllPhotos(48)])
-  return { albums, photos }
-})
+export default defineEventHandler(() => getGallery())

@@ -1,11 +1,7 @@
-import { getPosts } from '~~/server/modules/posts/posts.repository'
+import { getFeedData } from '~~/server/modules/posts/posts.service'
 
 export default defineEventHandler(async (event) => {
-  const [settings, base, { items }] = await Promise.all([
-    getSettings(),
-    resolveSiteUrl(),
-    getPosts({ perPage: 50, withTotal: false }),
-  ])
+  const { settings, base, items } = await getFeedData()
 
   const entries = items
     .map(

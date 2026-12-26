@@ -3,8 +3,8 @@ import { count, desc, eq, sql } from 'drizzle-orm'
 import type { TrendPoint } from '#shared/types/trend'
 
 import { db } from '../../db'
+import { livePostFilter } from '../../db/filters/posts'
 import { albums, comments, friendLinks, media, photos, posts, users, videos } from '../../db/schema'
-import { livePostFilter } from '../posts/posts.repository'
 
 /** 站点面向国内，按东八区切天。容器跑 UTC 时不这么做会把「今天」劈成两半 */
 const TZ = sql.raw(`'Asia/Shanghai'`)

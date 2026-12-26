@@ -5,6 +5,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { checkServerImports } from './server-boundaries.mjs'
 
 const ROOT = process.cwd()
 const SOURCE_ROOTS = ['app', 'server', 'shared']
@@ -23,7 +24,6 @@ const BANNED_UTILS = new Set([
 ])
 
 const errors = []
-const warnings = []
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -56,6 +56,10 @@ for (const file of files) {
     errors.push(`${path}: ${lines} 行，超过 300 行上限`)
   }
 
+  if (path.startsWith('server/') && /\.(?:ts|mjs)$/.test(path)) {
+    errors.push(...checkServerImports(path, text))
+  }
+
   // 前端不能依赖服务端实现
   if (path.startsWith('app/') && /from\s+['"]~~\/server/.test(text)) {
     errors.push(`${path}: app 不能 import ~~/server`)
@@ -80,8 +84,12 @@ for (const banned of BANNED_UTILS) {
   }
 }
 
-if (warnings.length) {
-  console.warn(warnings.map((w) => `⚠ ${w}`).join('\n'))
+for (const entry of readdirSync(join(ROOT, 'server/modules'), { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue
+  const path = `server/modules/${entry.name}`
+  if (!readdirSync(join(ROOT, path)).some((name) => name.endsWith('.service.ts'))) {
+    errors.push(`${path}: 缺少 service`)
+  }
 }
 
 if (errors.length) {

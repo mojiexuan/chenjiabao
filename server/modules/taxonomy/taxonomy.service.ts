@@ -1,9 +1,30 @@
-import { eq, inArray } from 'drizzle-orm'
+import type { z } from 'zod'
 
+import type { categoryInputSchema } from '#shared/schemas/content'
 import { slugify } from '#shared/utils/slugify'
 
-import { db } from '../../db'
-import { categories, tags } from '../../db/schema'
+import * as taxonomy from './taxonomy.repository'
+
+export function listCategories() {
+  return taxonomy.getCategoriesWithCount()
+}
+
+export function listTags() {
+  return taxonomy.getTagsWithCount()
+}
+
+export async function getTaxonomy() {
+  const [categories, tags] = await Promise.all([listCategories(), listTags()])
+  return { categories, tags }
+}
+
+export function listAdminCategories() {
+  return taxonomy.getAdminCategories()
+}
+
+export function listAdminTags() {
+  return taxonomy.getAdminTags()
+}
 
 /** 标签名 → id 列表；不存在的标签顺手创建。一次最多 12 个。 */
 export async function resolveTags(input?: string | null): Promise<number[]> {
@@ -23,28 +44,12 @@ export async function resolveTags(input?: string | null): Promise<number[]> {
     }
   }
 
-  const existing = await db.select().from(tags).where(inArray(tags.name, names))
+  const existing = await taxonomy.getTagsByName(names)
   const found = new Map(existing.map((t) => [t.name, t.id]))
 
   for (const name of names.filter((n) => !found.has(n))) {
     const slug = await uniqueTagSlug(slugify(name))
-    const [row] = await db
-      .insert(tags)
-      .values({ name, slug })
-      .onConflictDoNothing({ target: tags.name })
-      .returning({ id: tags.id })
-
-    if (row) {
-      found.set(name, row.id)
-      continue
-    }
-
-    const [existingTag] = await db
-      .select({ id: tags.id })
-      .from(tags)
-      .where(eq(tags.name, name))
-      .limit(1)
-    if (existingTag) found.set(name, existingTag.id)
+    found.set(name, await taxonomy.insertOrFindTag(name, slug))
   }
 
   return names.map((name) => found.get(name)!)
@@ -53,12 +58,7 @@ export async function resolveTags(input?: string | null): Promise<number[]> {
 async function uniqueTagSlug(base: string): Promise<string> {
   let candidate = base
   for (let i = 2; i < 100; i++) {
-    const [row] = await db
-      .select({ id: tags.id })
-      .from(tags)
-      .where(inArray(tags.slug, [candidate]))
-      .limit(1)
-    if (!row) return candidate
+    if (!(await taxonomy.getTagBySlug(candidate))) return candidate
     candidate = `${base}-${i}`
   }
   return `${base}-${Date.now()}`
@@ -66,12 +66,7 @@ async function uniqueTagSlug(base: string): Promise<string> {
 
 /* -------------------------------- 分类写操作 ------------------------------- */
 
-type CategoryInput = {
-  name: string
-  description?: string
-  color: string
-  order: number
-}
+type CategoryInput = z.infer<typeof categoryInputSchema>
 
 function categoryValues(input: CategoryInput, slug: string) {
   return {
@@ -83,37 +78,31 @@ function categoryValues(input: CategoryInput, slug: string) {
   }
 }
 
-export async function createCategory(input: CategoryInput, slug: string) {
-  const [row] = await db
-    .insert(categories)
-    .values(categoryValues(input, slug))
-    .returning({ id: categories.id })
-  return row!.id
+export function createCategory(input: CategoryInput, slug: string) {
+  return taxonomy.insertCategory(categoryValues(input, slug))
 }
 
-export async function updateCategory(id: number, input: CategoryInput, slug: string) {
-  await db.update(categories).set(categoryValues(input, slug)).where(eq(categories.id, id))
+export function updateCategory(id: number, input: CategoryInput, slug: string) {
+  return taxonomy.updateCategory(id, categoryValues(input, slug))
 }
 
-export async function deleteCategory(id: number) {
-  await db.delete(categories).where(eq(categories.id, id))
+/** 有文章占用时不删除，返回占用数量供接口提示。 */
+export async function deleteCategory(id: number): Promise<number> {
+  const used = await taxonomy.countCategoryPosts(id)
+  if (!used) await taxonomy.deleteCategory(id)
+  return used
 }
 
 /* -------------------------------- 标签写操作 ------------------------------- */
 
-export async function createTag(name: string) {
-  const [row] = await db
-    .insert(tags)
-    .values({ name, slug: slugify(name) })
-    .returning({ id: tags.id })
-  return row!.id
+export function createTag(name: string) {
+  return taxonomy.insertTag(name, slugify(name))
 }
 
-export async function updateTag(id: number, name: string) {
-  await db.update(tags).set({ name, slug: slugify(name) }).where(eq(tags.id, id))
+export function updateTag(id: number, name: string) {
+  return taxonomy.updateTag(id, name, slugify(name))
 }
 
-export async function deleteTag(id: number) {
-  // posts_to_tags 有级联删除，直接删标签即可
-  await db.delete(tags).where(eq(tags.id, id))
+export function deleteTag(id: number) {
+  return taxonomy.deleteTag(id)
 }

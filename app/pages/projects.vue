@@ -5,10 +5,9 @@ import { projectsApi } from '~/api/projects'
 
 const settings = useSettings()
 const siteUrl = useSiteUrl()
-const { data: projects } = await useFetch<ProjectListItem[]>(projectsApi.path, {
-  key: 'projects',
-  default: () => [],
-})
+const { data: projects } = usePageData(
+  await useFetch<ProjectListItem[]>(projectsApi.path, { key: 'projects' }),
+)
 
 useSiteSeo({
   title: '项目',

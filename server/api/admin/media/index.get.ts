@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { getAdminMedia } from '~~/server/modules/media/media.repository'
+import { listAdminMedia } from '~~/server/modules/media/media.service'
 
 const querySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
@@ -9,6 +9,5 @@ const querySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  const { page, limit } = validateQuery(event, querySchema)
-  return getAdminMedia({ limit, offset: (page - 1) * limit })
+  return listAdminMedia(validateQuery(event, querySchema))
 })

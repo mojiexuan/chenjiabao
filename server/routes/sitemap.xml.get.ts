@@ -1,9 +1,6 @@
-import { getAlbums } from '~~/server/modules/media/media.repository'
-import { getSitemapPosts } from '~~/server/modules/posts/posts.repository'
-import {
-  getCategoriesWithCount,
-  getTagsWithCount,
-} from '~~/server/modules/taxonomy/taxonomy.repository'
+import { listAlbums } from '~~/server/modules/media/media.service'
+import { listSitemapPosts } from '~~/server/modules/posts/posts.service'
+import { listCategories, listTags } from '~~/server/modules/taxonomy/taxonomy.service'
 
 type Entry = { loc: string; lastmod?: string; changefreq: string; priority: string }
 
@@ -11,10 +8,10 @@ export default defineEventHandler(async (event) => {
   const base = await resolveSiteUrl()
 
   const [posts, categories, tags, albums] = await Promise.all([
-    getSitemapPosts().catch(() => []),
-    getCategoriesWithCount().catch(() => []),
-    getTagsWithCount().catch(() => []),
-    getAlbums().catch(() => []),
+    listSitemapPosts().catch(() => []),
+    listCategories().catch(() => []),
+    listTags().catch(() => []),
+    listAlbums().catch(() => []),
   ])
 
   const entries: Entry[] = [

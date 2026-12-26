@@ -9,14 +9,12 @@ const { upload } = useUpload()
 
 const id = computed(() => route.params.id as string)
 
-const { data: album, refresh } = await useFetch<AdminAlbumDetail>(
+const detail = await useFetch<AdminAlbumDetail>(
   () => adminAlbumsApi.detailPath(id.value),
   { key: () => `admin-album:${id.value}` },
 )
 
-if (!album.value) {
-  throw createError({ statusCode: 404, statusMessage: '相册不存在', fatal: true })
-}
+const { data: album, refresh } = usePageData(detail)
 
 useHead({ title: `${album.value.title} · 管理后台` })
 useAdminCrumb(() => album.value?.title)

@@ -6,9 +6,20 @@ import type { friendLinkInputSchema } from '#shared/schemas/content'
 
 import {
   deleteFriendLink as deleteFriendLinkInDb,
+  getAdminFriendLinks,
+  getFriendLinks,
   insertFriendLink,
   setFriendLinkStatus as setFriendLinkStatusInDb,
 } from './links.repository'
+import type { AdminFriendLinkRow, FriendLinkPublic } from './links.vo'
+
+export function listFriendLinks(): Promise<FriendLinkPublic[]> {
+  return getFriendLinks()
+}
+
+export function listAdminFriendLinks(): Promise<AdminFriendLinkRow[]> {
+  return getAdminFriendLinks()
+}
 
 type FriendLinkApplicationInput = z.infer<typeof linkApplySchema>
 type FriendLinkInput = z.infer<typeof friendLinkInputSchema>

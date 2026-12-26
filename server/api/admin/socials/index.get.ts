@@ -1,6 +1,6 @@
-import { getAdminSocialLinks } from '~~/server/modules/socials/socials.repository'
+import { listAdminSocialLinks } from '~~/server/modules/socials/socials.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  return getAdminSocialLinks()
+  return listAdminSocialLinks()
 })

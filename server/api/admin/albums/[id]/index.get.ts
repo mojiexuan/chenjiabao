@@ -1,4 +1,4 @@
-import { getAdminAlbum } from '~~/server/modules/media/media.repository'
+import { getAdminAlbum } from '~~/server/modules/media/media.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)

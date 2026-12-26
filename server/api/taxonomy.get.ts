@@ -1,9 +1,3 @@
-import {
-  getCategoriesWithCount,
-  getTagsWithCount,
-} from '~~/server/modules/taxonomy/taxonomy.repository'
+import { getTaxonomy } from '~~/server/modules/taxonomy/taxonomy.service'
 
-export default defineEventHandler(async () => {
-  const [categories, tags] = await Promise.all([getCategoriesWithCount(), getTagsWithCount()])
-  return { categories, tags }
-})
+export default defineEventHandler(() => getTaxonomy())

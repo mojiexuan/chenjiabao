@@ -1,15 +1,11 @@
-import { getPosts } from '~~/server/modules/posts/posts.repository'
+import { getFeedData } from '~~/server/modules/posts/posts.service'
 
 /**
  * llms.txt：给 AI 检索/回答引擎一个比 sitemap 更直接的入口清单。
  * 只输出公开信息，不含草稿、后台地址和个人中心。
  */
 export default defineEventHandler(async (event) => {
-  const [settings, base, { items }] = await Promise.all([
-    getSettings(),
-    resolveSiteUrl(),
-    getPosts({ perPage: 50, withTotal: false }),
-  ])
+  const { settings, base, items } = await getFeedData()
 
   const author = settings.authorName || settings.siteName
   const lines = [

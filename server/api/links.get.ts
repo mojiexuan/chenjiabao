@@ -1,5 +1,3 @@
-import { getFriendLinks } from '~~/server/modules/links/links.repository'
+import { listFriendLinks } from '~~/server/modules/links/links.service'
 
-export default defineEventHandler(async () => {
-  return getFriendLinks()
-})
+export default defineEventHandler(() => listFriendLinks())

@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 
-import type { AccountProfileSummary, AccountSession } from '#shared/types/account'
+import type { AccountProfile, AccountProfileSummary, AccountSession } from '#shared/types/account'
 
 import { verifyJwt } from '../../utils/jwt'
 import { uploadBuffer } from '../../utils/oss'
 import {
+  getAccountProfile,
   listActiveSessions,
   revokeOwnSession as revokeOwnSessionInDb,
   updateAccountProfile as updateAccountProfileInDb,
@@ -31,6 +32,10 @@ function toAccountSession(row: AccountSessionRow, currentHash: string | null): A
     ...rest,
     current: Boolean(currentHash && safeEqualHex(tokenHash, currentHash)),
   }
+}
+
+export function getMyProfile(userId: number): Promise<AccountProfile | null> {
+  return getAccountProfile(userId)
 }
 
 export async function updateAccountProfile(

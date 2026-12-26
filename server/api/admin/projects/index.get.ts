@@ -1,6 +1,6 @@
-import { getAdminProjects } from '~~/server/modules/projects/projects.repository'
+import { listAdminProjects } from '~~/server/modules/projects/projects.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  return getAdminProjects()
+  return listAdminProjects()
 })

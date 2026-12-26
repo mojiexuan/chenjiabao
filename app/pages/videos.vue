@@ -4,10 +4,9 @@ import type { VideoItem } from '#shared/types/video'
 import { videosApi } from '~/api/videos'
 
 const settings = useSettings()
-const { data: videos } = await useFetch<VideoItem[]>(videosApi.path, {
-  key: 'videos',
-  default: () => [],
-})
+const { data: videos } = usePageData(
+  await useFetch<VideoItem[]>(videosApi.path, { key: 'videos' }),
+)
 
 useSiteSeo({
   title: '视频',

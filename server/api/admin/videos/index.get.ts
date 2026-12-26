@@ -1,6 +1,6 @@
-import { getAdminVideos } from '~~/server/modules/videos/videos.repository'
+import { listAdminVideos } from '~~/server/modules/videos/videos.service'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  return getAdminVideos()
+  return listAdminVideos()
 })

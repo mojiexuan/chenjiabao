@@ -7,16 +7,12 @@ const siteUrl = useSiteUrl()
 const authorName = computed(() => settings.value.authorName || settings.value.siteName)
 const slug = computed(() => route.params.slug as string)
 
-const { data, refresh } = await useFetch<PostDetailResponse>(
+const detail = await useFetch<PostDetailResponse>(
   () => postsApi.detailPath(slug.value),
   { key: () => `post:${slug.value}` },
 )
-
-if (!data.value) {
-  throw createError({ statusCode: 404, statusMessage: '文章不存在', fatal: true })
-}
-
-const post = computed(() => data.value!.post)
+const { data, refresh } = usePageData(detail)
+const post = computed(() => data.value.post)
 
 /** 正文容器：代码块复制按钮挂在这上面 */
 const proseEl = ref<HTMLElement | null>(null)

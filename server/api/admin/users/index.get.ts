@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { getAdminUsers } from '~~/server/modules/users/users.repository'
+import { listAdminUsers } from '~~/server/modules/users/users.service'
 
 const querySchema = z.object({
   search: z.string().trim().max(100).optional(),
@@ -10,6 +10,5 @@ const querySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  const { search, page, limit } = validateQuery(event, querySchema)
-  return getAdminUsers({ search, limit, offset: (page - 1) * limit })
+  return listAdminUsers(validateQuery(event, querySchema))
 })

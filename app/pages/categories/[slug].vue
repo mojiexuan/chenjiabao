@@ -8,20 +8,23 @@ const route = useRoute()
 const slug = computed(() => route.params.slug as string)
 const page = computed(() => Number(route.query.page ?? 1) || 1)
 
-const { data: taxonomy } = await useFetch<TaxonomyPayload>(taxonomyApi.path, { key: 'taxonomy' })
+const { data: taxonomy } = usePageData(
+  await useFetch<TaxonomyPayload>(taxonomyApi.path, { key: 'taxonomy' }),
+)
 
 const category = computed(() =>
-  taxonomy.value?.categories.find((c) => c.slug === slug.value),
+  taxonomy.value.categories.find((c) => c.slug === slug.value),
 )
 
 if (!category.value) {
-  throw createError({ statusCode: 404, statusMessage: '分类不存在', fatal: true })
+  throw createError({ statusCode: 404, message: '分类不存在', fatal: true })
 }
 
-const { data } = await useFetch<Paginated<PostListItem>>(postsApi.path, {
+const posts = await useFetch<Paginated<PostListItem>>(postsApi.path, {
   query: { page, category: slug },
   key: () => `cat:${slug.value}:${page.value}`,
 })
+const { data } = usePageData(posts)
 
 useSiteSeo(() => ({
   title: `${category.value!.name} · 分类`,

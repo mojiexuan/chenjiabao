@@ -1,12 +1,124 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm'
-
+import type { PostStatus } from '#shared/enums/post'
 import type { PostInput } from '#shared/schemas/content'
-import { excerptFrom, readingTime } from '#shared/utils/format'
+import { excerptFrom, formatDate, readingTime } from '#shared/utils/format'
+import { slugify } from '#shared/utils/slugify'
 
-import { db } from '../../db'
-import { postCovers, posts, postsToTags } from '../../db/schema'
 import { isUniqueViolation } from '../../utils/db-errors'
+import { renderPost } from '../../utils/markdown'
+import { checkRateLimit } from '../../utils/rate-limit'
+import { getSettings, resolveSiteUrl } from '../../utils/settings'
+import { listApprovedComments } from '../comments/comments.service'
 import { resolveTags } from '../taxonomy/taxonomy.service'
+import * as admin from './posts.admin.repository'
+import * as posts from './posts.repository'
+
+export function listPosts(query: {
+  page: number
+  perPage: number
+  q?: string
+  category?: string
+  tag?: string
+  featured?: boolean
+}) {
+  return posts.getPosts({
+    page: query.page,
+    perPage: query.perPage,
+    q: query.q,
+    categorySlug: query.category,
+    tagSlug: query.tag,
+    featuredOnly: query.featured,
+  })
+}
+
+/** 首页和订阅源只取前几篇，跳过额外的总数查询。 */
+export async function listLatestPosts(limit: number, featuredOnly = false) {
+  const { items } = await posts.getPosts({ perPage: limit, featuredOnly, withTotal: false })
+  return items
+}
+
+export async function getFeedData() {
+  const [settings, base, items] = await Promise.all([
+    getSettings(),
+    resolveSiteUrl(),
+    listLatestPosts(50),
+  ])
+  return { settings, base, items }
+}
+
+export function listSitemapPosts() {
+  return posts.getSitemapPosts()
+}
+
+export function getPostOgMeta(slug: string) {
+  return posts.getPostOgMeta(slug)
+}
+
+export async function getPostDetail(slug: string) {
+  const post = await posts.getPostBySlug(slug)
+  if (!post) return null
+
+  const [{ html, toc }, comments, related, adjacent] = await Promise.all([
+    renderPost(post),
+    listApprovedComments(post.id),
+    posts.getRelatedPosts(post.id, post.categoryId, 3),
+    posts.getAdjacentPosts(post.publishedAt),
+  ])
+
+  // 正文已经渲染成 HTML，原文和查相关文章用的 categoryId 只留在服务端。
+  const { content, categoryId, ...rest } = post
+  return { post: rest, html, toc, comments, related, adjacent }
+}
+
+export async function recordPostView(postId: number, ipHash: string) {
+  const fresh = await checkRateLimit(`view:${postId}:${ipHash}`, 1, 24 * 60 * 60_000)
+  if (fresh) await posts.incrementViews(postId)
+}
+
+/** 先按 slug 检查文章是否上线，不能通过评论接口访问草稿或定时文章。 */
+export async function getPostComments(slug: string, page: number, limit: number) {
+  const post = await posts.getPostIdBySlug(slug)
+  return post ? listApprovedComments(post.id, { page, perPage: limit }) : null
+}
+
+export async function getPostExport(slug: string) {
+  const [post, settings, base] = await Promise.all([
+    posts.getPostBySlug(slug),
+    getSettings(),
+    resolveSiteUrl(),
+  ])
+  if (!post) return null
+
+  const url = `${base}/posts/${post.slug}`
+  const author = settings.authorName || settings.siteName
+  const meta = [
+    `- 作者：${author}`,
+    post.publishedAt ? `- 发布：${formatDate(post.publishedAt, 'yyyy-MM-dd')}` : null,
+    `- 更新：${formatDate(post.updatedAt, 'yyyy-MM-dd')}`,
+    post.category ? `- 分类：${post.category.name}` : null,
+    post.tags.length ? `- 标签：${post.tags.map((tag) => tag.name).join('、')}` : null,
+    `- 原文：${url}`,
+  ].filter(Boolean)
+
+  const excerpt = post.excerpt ? `> ${post.excerpt}\n\n` : ''
+  const markdown = `# ${post.title}\n\n${excerpt}${meta.join('\n')}\n\n---\n\n${post.content}\n`
+  const llm = `# ${post.title}\n\n${meta.join('\n')}\n\n## 摘要\n${post.excerpt || '（无摘要）'}\n\n## 正文\n\n${post.content}\n`
+
+  return { markdown, llm }
+}
+
+export function listAdminPosts(query: {
+  status?: PostStatus
+  search?: string
+  page: number
+  limit: number
+}) {
+  const { page, limit, status, search } = query
+  return admin.getAdminPosts({ status, search, limit, offset: (page - 1) * limit })
+}
+
+export function getAdminPost(id: number) {
+  return admin.getAdminPost(id)
+}
 
 /** OG 渲染依赖 satori/resvg；只在写操作时动态加载，别拖慢普通查询 */
 async function invalidateOgImages() {
@@ -19,40 +131,13 @@ async function invalidateOgImages() {
 }
 
 /** 保证 slug 唯一；冲突时追加 -2、-3…… */
-export async function uniquePostSlug(base: string, excludeId?: number): Promise<string> {
+async function uniquePostSlug(base: string, excludeId?: number): Promise<string> {
   let candidate = base
   for (let i = 2; i < 100; i++) {
-    const rows = await db
-      .select({ id: posts.id })
-      .from(posts)
-      .where(
-        excludeId
-          ? and(eq(posts.slug, candidate), ne(posts.id, excludeId))
-          : eq(posts.slug, candidate),
-      )
-      .limit(1)
-    if (!rows[0]) return candidate
+    if (!(await admin.postSlugExists(candidate, excludeId))) return candidate
     candidate = `${base}-${i}`
   }
   return `${base}-${Date.now()}`
-}
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-
-/** 附加封面整体重建；调用方负责事务边界 */
-async function syncPostCovers(tx: Tx, postId: number, covers: PostInput['extraCovers']) {
-  await tx.delete(postCovers).where(eq(postCovers.postId, postId))
-  if (!covers.length) return
-
-  await tx.insert(postCovers).values(
-    covers.map((c, i) => ({
-      postId,
-      url: c.url,
-      width: c.width ?? null,
-      height: c.height ?? null,
-      order: i,
-    })),
-  )
 }
 
 /** 把表单输入整理成可以直接写库的字段 */
@@ -82,63 +167,12 @@ export function buildPostValues(input: PostInput, slug: string, fallbackPublishe
   }
 }
 
-export async function createPost(input: PostInput, slug: string, tagIds: number[]) {
-  let created
-  try {
-    created = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .insert(posts)
-        .values(buildPostValues(input, slug))
-        .returning({ id: posts.id, slug: posts.slug })
-
-      if (!row) throw new Error('文章创建失败')
-
-      if (tagIds.length) {
-        await tx.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: row.id, tagId })))
-      }
-      await syncPostCovers(tx, row.id, input.extraCovers)
-      return row
-    })
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw createError({ statusCode: 409, statusMessage: 'slug 或标签冲突，请重试' })
-    }
-    throw error
-  }
-
-  await invalidateOgImages()
-  return created
-}
-
-/** 更新前要拿旧 slug 判断是否改名、拿旧 publishedAt 保留首发时间 */
-export async function getPostSlugState(id: number) {
-  const [current] = await db
-    .select({ slug: posts.slug, publishedAt: posts.publishedAt })
-    .from(posts)
-    .where(eq(posts.id, id))
-    .limit(1)
-  return current ?? null
-}
-
-export async function updatePost(
-  id: number,
-  input: PostInput,
-  slug: string,
-  publishedAt: Date | null,
-) {
+async function savePost(input: PostInput, slug: string, id?: number, publishedAt?: Date | null) {
   const tagIds = await resolveTags(input.tagNames)
-
+  const values = buildPostValues(input, slug, publishedAt)
+  let saved
   try {
-    await db.transaction(async (tx) => {
-      await tx.update(posts).set(buildPostValues(input, slug, publishedAt)).where(eq(posts.id, id))
-
-      await tx.delete(postsToTags).where(eq(postsToTags.postId, id))
-      if (tagIds.length) {
-        await tx.insert(postsToTags).values(tagIds.map((tagId) => ({ postId: id, tagId })))
-      }
-
-      await syncPostCovers(tx, id, input.extraCovers)
-    })
+    saved = await admin.savePost(values, tagIds, input.extraCovers, id)
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw createError({ statusCode: 409, statusMessage: 'slug 或标签冲突，请重试' })
@@ -147,40 +181,48 @@ export async function updatePost(
   }
 
   await invalidateOgImages()
+  return saved
 }
 
-/** 返回被删文章的 slug（接口层拿去清缓存），没命中返回 null */
+export async function createPost(input: PostInput) {
+  const slug = await uniquePostSlug(slugify(input.slug?.trim() || input.title))
+  return savePost(input, slug)
+}
+
+export async function updatePost(id: number, input: PostInput) {
+  const current = await admin.getPostSlugState(id)
+  if (!current) return null
+
+  const desired = slugify(input.slug?.trim() || input.title)
+  const slug = desired === current.slug ? current.slug : await uniquePostSlug(desired, id)
+  await savePost(input, slug, id, current.publishedAt)
+  return { slug, previousSlug: current.slug }
+}
+
 export async function deletePost(id: number) {
-  const [deleted] = await db.delete(posts).where(eq(posts.id, id)).returning({ slug: posts.slug })
+  const slug = await admin.deletePost(id)
   await invalidateOgImages()
-  return deleted?.slug ?? null
+  return slug
 }
 
 /** 列表页快捷开关：发布/草稿、精选/取消。返回切换后的值，没命中返回 null */
 export async function togglePostField(
   id: number,
   field: 'status' | 'featured',
-): Promise<{ featured: boolean } | { status: 'draft' | 'published' } | null> {
-  const [row] = await db
-    .select({ status: posts.status, featured: posts.featured, publishedAt: posts.publishedAt })
-    .from(posts)
-    .where(eq(posts.id, id))
-    .limit(1)
+): Promise<{ featured: boolean } | { status: PostStatus } | null> {
+  const row = await admin.getPostFlags(id)
   if (!row) return null
 
   if (field === 'featured') {
-    await db.update(posts).set({ featured: !row.featured }).where(eq(posts.id, id))
+    await admin.updatePostFlags(id, { featured: !row.featured })
     return { featured: !row.featured }
   }
 
   const next = row.status === 'published' ? 'draft' : 'published'
-  await db
-    .update(posts)
-    .set({
-      status: next,
-      publishedAt: next === 'published' ? (row.publishedAt ?? new Date()) : null,
-    })
-    .where(eq(posts.id, id))
+  await admin.updatePostFlags(id, {
+    status: next,
+    publishedAt: next === 'published' ? (row.publishedAt ?? new Date()) : null,
+  })
   await invalidateOgImages()
   return { status: next }
 }
@@ -190,24 +232,11 @@ export async function bulkPostAction(
   action: 'delete' | 'publish' | 'draft' | 'feature' | 'unfeature',
 ) {
   if (action === 'delete') {
-    await db.delete(posts).where(inArray(posts.id, ids))
+    await admin.deletePosts(ids)
   } else if (action === 'publish' || action === 'draft') {
-    await db
-      .update(posts)
-      .set({
-        status: action === 'publish' ? 'published' : 'draft',
-        publishedAt:
-          action === 'publish'
-            ? sql`COALESCE(${posts.publishedAt}, NOW())`
-            : null,
-        updatedAt: new Date(),
-      })
-      .where(inArray(posts.id, ids))
+    await admin.setPostsStatus(ids, action === 'publish' ? 'published' : 'draft')
   } else {
-    await db
-      .update(posts)
-      .set({ featured: action === 'feature', updatedAt: new Date() })
-      .where(inArray(posts.id, ids))
+    await admin.setPostsFeatured(ids, action === 'feature')
   }
   await invalidateOgImages()
 }

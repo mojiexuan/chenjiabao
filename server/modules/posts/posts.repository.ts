@@ -3,6 +3,7 @@ import { and, count, desc, eq, ilike, notInArray, or, sql } from 'drizzle-orm'
 import type { AdjacentPosts } from '#shared/types/post'
 
 import { db } from '../../db'
+import { livePostFilter } from '../../db/filters/posts'
 import { categories, postCovers, posts, postsToTags, tags } from '../../db/schema'
 
 export const POST_SELECTION = {
@@ -20,16 +21,6 @@ export const POST_SELECTION = {
     name: categories.name,
     color: categories.color,
   },
-}
-
-/**
- * 「文章已对外可见」的唯一定义：已发布**且**发布时间已到。
- *
- * 只判 `status = 'published'` 是不够的 —— 后台允许填未来时间；
- * 漏掉时间比对，定时发布就会立刻出现在列表、详情、sitemap 和 RSS 里。
- */
-export function livePostFilter() {
-  return and(eq(posts.status, 'published'), sql`${posts.publishedAt} <= NOW()`)!
 }
 
 export async function getPosts(

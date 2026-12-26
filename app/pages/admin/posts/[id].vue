@@ -9,7 +9,7 @@ definePageMeta({ layout: 'admin', middleware: 'admin' })
 const route = useRoute()
 const id = computed(() => route.params.id as string)
 
-const [{ data: post }, { data: categories }] = await Promise.all([
+const [detail, { data: categories }] = await Promise.all([
   useFetch<AdminPostDetail>(() => postsApi.admin.detailPath(Number(id.value)), {
     key: () => `admin-post:${id.value}`,
   }),
@@ -19,9 +19,7 @@ const [{ data: post }, { data: categories }] = await Promise.all([
   }),
 ])
 
-if (!post.value) {
-  throw createError({ statusCode: 404, statusMessage: '文章不存在', fatal: true })
-}
+const { data: post } = usePageData(detail)
 
 useHead({ title: `编辑：${post.value.title} · 管理后台` })
 // 面包屑尾节点显示文章标题，比「编辑」有信息量

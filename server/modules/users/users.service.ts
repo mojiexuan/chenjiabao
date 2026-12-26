@@ -1,5 +1,15 @@
-import { deleteUserRecord, getUserById, renameUser as renameUserInDb } from './users.repository'
+import {
+  deleteUserRecord,
+  getAdminUsers,
+  getUserById,
+  renameUser as renameUserInDb,
+} from './users.repository'
 import type { DeleteUserOutcome } from './users.types'
+
+export function listAdminUsers(query: { page: number; limit: number; search?: string }) {
+  const { page, limit, search } = query
+  return getAdminUsers({ search, limit, offset: (page - 1) * limit })
+}
 
 export async function renameUser(id: number, name: string) {
   return renameUserInDb(id, name)

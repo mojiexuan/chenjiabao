@@ -22,7 +22,7 @@ Claude 官网风格的个人站点：文章、视频、图片墙、友链，配�
 
 ## 本地开发
 
-数据库和 Redis 用 compose 起，应用跑在宿主机上（改代码有热更新）：
+使用 Node.js 22.13+ 和项目指定的 pnpm 11。数据库和 Redis 由 Compose 启动，应用在宿主机上运行，支持热更新。
 
 ```bash
 pnpm install
@@ -78,7 +78,13 @@ pnpm dev                         # http://localhost:3000
 前端所有入参在服务端**独立重新校验一遍**（`shared/schemas` 那份 zod），
 登录用户的昵称邮箱一律取会话值，不接受前端传入。
 
-冒烟脚本：`BASE=http://localhost:3000 bash scripts/smoke-auth.sh`（28 个断言，覆盖越权与参数校验）。
+## 回归测试
+
+- `pnpm test` 检查 Markdown 目录与正文锚点、服务端依赖边界，无需构建或数据库。
+- 先执行 `pnpm build`，再执行 `pnpm test:production`。测试从临时目录启动构建产物，验证只配置 `.env` 时的启动行为和数据库断开时各页面的 HTTP 状态。
+- 如需验证正常读写，将 `TEST_PG_BIN` 设为本机 PostgreSQL 17 的 `bin` 目录，再执行 `pnpm test:production`。需要 `initdb`、`pg_ctl` 和 `pg_trgm` 扩展。测试会创建临时实例、执行迁移，检查空站、真实 404、后台列表、文章发布及撤回，结束后删除临时实例。未设置时会明确跳过这组测试。
+
+上述测试不使用项目的 `.env` 或已有数据库。原有的 `BASE=http://localhost:3000 bash scripts/smoke-auth.sh` 则检查正在运行的服务。设置 `SMOKE_EMAIL` 会通过脚本向配置的数据库写入测试验证码，请仅在测试环境使用。
 
 ## 部署
 
@@ -90,12 +96,12 @@ docker compose up -d postgres redis
 pnpm install --frozen-lockfile
 pnpm db:migrate
 pnpm build
-NODE_ENV=production node .output/server/index.mjs
+pnpm start
 ```
 
-用 systemd、pm2 或你习惯的进程管理器守护 `node .output/server/index.mjs` 即可。应用默认监听 `3000`，需要改端口时用 `PORT` 环境变量。
+在项目根目录执行 `pnpm start`，等价于 `node --env-file-if-exists=.env .output/server/index.mjs`。它会在加载服务端代码前读取当前工作目录的 `.env`，已注入的环境变量优先。使用 systemd 或 pm2 时也要设置工作目录。若进程管理器已提供全部配置，可以省略 `.env`。应用默认监听 `3000`，可通过 `PORT` 修改。
 
-起来之后用你自己的邮箱访问 `/login` 完成第一次登录。建议在 `.env` 配好 `ADMIN_EMAIL`，只有这个邮箱能获得超管。**生产环境必须配好 SMTP**，否则验证码发不出去，谁都登不进来（接口会明确返回 503 而不是静默失败）。
+生产环境必须配置 `ADMIN_EMAIL`，只有这个邮箱能获得超管权限。启动后用该邮箱访问 `/login` 完成第一次登录。**生产环境必须配好 SMTP**，否则验证码发不出去，登录接口会返回 503。
 
 上线前确认 `NUXT_PUBLIC_SITE_URL` 或后台「站点设置 → 站点地址」填的是正式域名。它决定 canonical、sitemap、RSS、OG 图和 JSON-LD 里的绝对地址；留成 localhost 会让搜索引擎和 AI 抓取器拿到本地地址。
 
@@ -191,6 +197,9 @@ client_max_body_size 50m;
 ```bash
 pnpm dev             # 开发
 pnpm build           # 构建
+pnpm start           # 启动生产构建，按需读取 .env
+pnpm test            # 单元测试
+pnpm test:production # 对刚构建的 .output 执行集成测试
 pnpm lint            # 代码规范检查
 pnpm check:structure # 模块边界、文件行数、接口路径检查
 pnpm typecheck       # 类型检查

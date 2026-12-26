@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from 'drizzle-orm'
+import { and, count, desc, eq, inArray } from 'drizzle-orm'
 
 import type {
   AdminCategoryRow,
@@ -8,8 +8,8 @@ import type {
 } from '#shared/types/taxonomy'
 
 import { db } from '../../db'
+import { livePostFilter } from '../../db/filters/posts'
 import { categories, posts, postsToTags, tags } from '../../db/schema'
-import { livePostFilter } from '../posts/posts.repository'
 
 export async function getCategoriesWithCount(): Promise<CategoryWithCount[]> {
   return db
@@ -85,4 +85,51 @@ export async function getAdminTags(): Promise<AdminTagRow[]> {
 export async function countCategoryPosts(id: number) {
   const [used] = await db.select({ n: count() }).from(posts).where(eq(posts.categoryId, id))
   return used?.n ?? 0
+}
+
+type CategoryValues = typeof categories.$inferInsert
+
+export async function insertCategory(values: CategoryValues) {
+  const [row] = await db.insert(categories).values(values).returning({ id: categories.id })
+  return row!.id
+}
+
+export async function updateCategory(id: number, values: CategoryValues) {
+  await db.update(categories).set(values).where(eq(categories.id, id))
+}
+
+export async function deleteCategory(id: number) {
+  await db.delete(categories).where(eq(categories.id, id))
+}
+
+export async function getTagsByName(names: string[]) {
+  return db.select({ id: tags.id, name: tags.name }).from(tags).where(inArray(tags.name, names))
+}
+
+/** 另一个请求可能刚好创建了同名标签，取回那条记录的 id。 */
+export async function insertOrFindTag(name: string, slug: string) {
+  const [row] = await db
+    .insert(tags)
+    .values({ name, slug })
+    .onConflictDoNothing({ target: tags.name })
+    .returning({ id: tags.id })
+  if (row) return row.id
+
+  const [existing] = await db.select({ id: tags.id }).from(tags).where(eq(tags.name, name)).limit(1)
+  if (!existing) throw new Error('标签创建失败')
+  return existing.id
+}
+
+export async function insertTag(name: string, slug: string) {
+  const [row] = await db.insert(tags).values({ name, slug }).returning({ id: tags.id })
+  return row!.id
+}
+
+export async function updateTag(id: number, name: string, slug: string) {
+  await db.update(tags).set({ name, slug }).where(eq(tags.id, id))
+}
+
+export async function deleteTag(id: number) {
+  // posts_to_tags 有级联删除，直接删标签即可
+  await db.delete(tags).where(eq(tags.id, id))
 }

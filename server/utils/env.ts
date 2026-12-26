@@ -32,7 +32,8 @@ const schema = z.object({
   ALIBABA_CLOUD_OSS_BUCKET_NAME: z.string().optional(),
   ALIBABA_CLOUD_OSS_ENDPOINT: z.string().optional(),
 
-  NODE_ENV: z.string().default('development'),
+  // Nitro 会在编译时替换静态的 process.env.NODE_ENV，动态读取 process.env[key] 则不会。
+  NODE_ENV: z.string().default(process.env.NODE_ENV || 'development'),
 })
 
 export type Env = z.infer<typeof schema>

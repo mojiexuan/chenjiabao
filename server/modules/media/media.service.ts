@@ -5,7 +5,13 @@ import {
   deleteAlbum as deleteAlbumInDb,
   deleteMediaRecord,
   deletePhoto as deletePhotoInDb,
+  getAdminAlbum as getAdminAlbumInDb,
+  getAdminAlbums,
+  getAdminMedia,
+  getAlbumBySlug,
   getAlbumMediaForDelete,
+  getAlbums,
+  getAllPhotos,
   getMediaRecord,
   getPhotoUrl,
   insertAlbum,
@@ -15,6 +21,32 @@ import {
   updatePhotoMeta as updatePhotoMetaInDb,
 } from './media.repository'
 import type { AlbumInput, AlbumWriteValues, PhotoInput } from './media.types'
+import type { AdminAlbumDetail, AdminAlbumRow, AlbumDetail, AlbumSummary, MediaList } from './media.vo'
+
+export function listAlbums(): Promise<AlbumSummary[]> {
+  return getAlbums()
+}
+
+export async function getGallery() {
+  const [albums, photos] = await Promise.all([listAlbums(), getAllPhotos(48)])
+  return { albums, photos }
+}
+
+export function getAlbum(slug: string): Promise<AlbumDetail | null> {
+  return getAlbumBySlug(slug)
+}
+
+export function listAdminAlbums(): Promise<AdminAlbumRow[]> {
+  return getAdminAlbums()
+}
+
+export function getAdminAlbum(id: number): Promise<AdminAlbumDetail | null> {
+  return getAdminAlbumInDb(id)
+}
+
+export function listAdminMedia({ page, limit }: { page: number; limit: number }): Promise<MediaList> {
+  return getAdminMedia({ limit, offset: (page - 1) * limit })
+}
 
 async function deleteOssObjects(urls: Array<string | null | undefined>) {
   const unique = [...new Set(urls.filter((url): url is string => Boolean(url)))]

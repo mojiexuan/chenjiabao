@@ -43,6 +43,31 @@ export async function renderMarkdown(markdown: string): Promise<string> {
   return String(file)
 }
 
+type HtmlTree = Awaited<ReturnType<typeof processor.run>>
+type HtmlNode = HtmlTree['children'][number]
+
+function headingText(node: HtmlNode): string {
+  if (node.type === 'text') return node.value
+  return node.type === 'element' ? node.children.map(headingText).join('') : ''
+}
+
+/** 直接取正文树中 rehype-slug 已生成的 id，包括跨标题级别的重名编号。 */
+function extractToc(tree: HtmlTree): TocItem[] {
+  const items: TocItem[] = []
+  function visit(node: HtmlNode) {
+    if (node.type !== 'element' || node.tagName === 'pre') return
+    if (node.tagName === 'h2' || node.tagName === 'h3') {
+      const id = node.properties.id
+      const text = headingText(node).trim()
+      if (id && text) items.push({ id, text, level: node.tagName === 'h2' ? 2 : 3 })
+      return
+    }
+    node.children.forEach(visit)
+  }
+  tree.children.forEach(visit)
+  return items
+}
+
 /**
  * 文章详情的渲染缓存。
  *
@@ -63,33 +88,11 @@ export async function renderPost(post: { id: number; updatedAt: Date; content: s
     renderCache.set(key, hit)
     return hit
   }
-  const value = { html: await renderMarkdown(post.content), toc: extractToc(post.content) }
+  const tree = await processor.run(processor.parse(post.content), post.content)
+  const value = { html: processor.stringify(tree), toc: extractToc(tree) }
   renderCache.set(key, value)
   if (renderCache.size > RENDER_CACHE_LIMIT) {
     renderCache.delete(renderCache.keys().next().value!)
   }
   return value
-}
-
-/** 从 Markdown 原文抽 h2/h3 生成目录，跳过代码块内的 # */
-export function extractToc(markdown: string): TocItem[] {
-  const withoutCode = markdown.replace(/```[\s\S]*?```/g, '')
-  const items: TocItem[] = []
-  const re = /^(#{2,3})\s+(.+)$/gm
-  let m: RegExpExecArray | null
-  while ((m = re.exec(withoutCode))) {
-    const level = m[1]!.length
-    const text = m[2]!.replace(/[*_`]/g, '').trim()
-    items.push({ id: slugifyHeading(text), text, level })
-  }
-  return items
-}
-
-/** 与 rehype-slug (github-slugger) 保持一致的 id 生成规则 */
-function slugifyHeading(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w一-龥\s-]/g, '')
-    .replace(/\s+/g, '-')
 }

@@ -4,7 +4,7 @@ import { homeApi, type HomePayload } from '~/api/home'
 const settings = useSettings()
 const siteUrl = useSiteUrl()
 
-const { data } = await useFetch<HomePayload>(homeApi.path, { key: 'home' })
+const { data } = usePageData(await useFetch<HomePayload>(homeApi.path, { key: 'home' }))
 
 useSiteSeo({
   title: `${settings.value.siteName} · 个人站点`,
@@ -36,15 +36,15 @@ useJsonLd({
 })
 
 const stats = computed(() => [
-  { label: '文章', value: data.value?.stats.posts ?? 0 },
-  { label: '视频', value: data.value?.stats.videos ?? 0 },
-  { label: '照片', value: data.value?.stats.photos ?? 0 },
-  { label: '阅读', value: data.value?.stats.views ?? 0 },
+  { label: '文章', value: data.value.stats.posts },
+  { label: '视频', value: data.value.stats.videos },
+  { label: '照片', value: data.value.stats.photos },
+  { label: '阅读', value: data.value.stats.views },
 ])
 
 /** 精选：第一篇做大图主角，其余排在右侧一列 */
-const lead = computed(() => data.value?.showcase[0])
-const rest = computed(() => data.value?.showcase.slice(1, 3) ?? [])
+const lead = computed(() => data.value.showcase[0])
+const rest = computed(() => data.value.showcase.slice(1, 3))
 </script>
 
 <template>

@@ -3,7 +3,7 @@ import { ALBUM_COVER_ASPECT } from '#shared/constants/media'
 
 import { galleryApi, type GalleryIndex } from '~/api/gallery'
 
-const { data } = await useFetch<GalleryIndex>(galleryApi.path, { key: 'gallery' })
+const { data } = usePageData(await useFetch<GalleryIndex>(galleryApi.path, { key: 'gallery' }))
 
 const siteUrl = useSiteUrl()
 

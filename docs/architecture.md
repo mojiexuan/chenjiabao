@@ -46,6 +46,7 @@ server/
     <domain>.constants.ts   # 仅该域使用的常量
   api/**                    # 薄 adapter，默认 export controller
   db/schema/<table>.ts      # 一张表一个文件，index.ts 汇总
+  db/filters/               # 多个仓储共同使用的无 IO 查询条件
   utils/                    # 跨域基础设施：env/redis/mail/oss/rate-limit/auth/session/settings
   plugins/ middleware/ routes/
 
@@ -87,6 +88,7 @@ server/api/**（adapter）
 - repository 不抛 `createError`，只返回数据/`null`，由 controller 决定 HTTP 语义。
 - 读接口同样走 service；不要把 SQL 写回 handler。
 - 模块之间通过 service 组合，不跨模块直连 repository。
+- 多个仓储需要相同的 SQL 条件时复用 `server/db/filters` 中的纯函数。例如公开文章列表、搜索和统计共用 `livePostFilter()`。
 
 ## 6. 前端数据访问
 
@@ -96,6 +98,7 @@ server/api/**（adapter）
 - 页面/组件不出现 `'/api/...'` 字符串，不手写响应类型。
 - 响应类型来自 `shared/types`；请求参数类型来自 `shared/schemas` 的 `z.infer`。
 - cookie 认证由浏览器自动携带，前端不读写 token。
+- 页面主请求使用 `usePageData` 处理 `await useFetch(...)` 的结果，保留接口的错误状态码。有效的空列表按正常页面渲染，次要内容可独立降级。
 
 ## 7. 命名
 
@@ -113,8 +116,10 @@ server/api/**（adapter）
 pnpm lint
 pnpm check:components
 pnpm check:structure
+pnpm test
 pnpm typecheck
 pnpm build
+pnpm test:production
 ```
 
 `check:structure` 至少检查：
@@ -123,6 +128,8 @@ pnpm build
 - 页面/组件不出现 `'/api/`；
 - 业务文件不超过 300 行；
 - `server/modules/**` 不得缺失 controller/service（简单模块可只有 service）；
+- `server/api/**` 与 `server/routes/**` 不可直接引用仓储、数据库或 ORM；
+- 仓储仅可在同一业务域内部引用，controller 只能经由 service 访问仓储；
 - `server/utils` 不得新增业务域文件。
 
 ## 9. 变更流程

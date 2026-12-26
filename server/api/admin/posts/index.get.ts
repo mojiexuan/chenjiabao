@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { getAdminPosts } from '~~/server/modules/posts/posts.admin.repository'
+import { listAdminPosts } from '~~/server/modules/posts/posts.service'
 
 const querySchema = z.object({
   status: z.enum(['draft', 'published']).optional(),
@@ -11,6 +11,5 @@ const querySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
-  const { status, search, page, limit } = validateQuery(event, querySchema)
-  return getAdminPosts({ status, search, limit, offset: (page - 1) * limit })
+  return listAdminPosts(validateQuery(event, querySchema))
 })

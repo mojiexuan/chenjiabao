@@ -1,4 +1,3 @@
-import { countCategoryPosts } from '~~/server/modules/taxonomy/taxonomy.repository'
 import { deleteCategory } from '~~/server/modules/taxonomy/taxonomy.service'
 
 export default defineEventHandler(async (event) => {
@@ -6,8 +5,7 @@ export default defineEventHandler(async (event) => {
 
   const id = requireIdParam(event, 'id')
 
-  // 有文章占用时不允许删，避免文章莫名变成未分类
-  const used = await countCategoryPosts(id)
+  const used = await deleteCategory(id)
   if (used > 0) {
     throw createError({
       statusCode: 409,
@@ -15,6 +13,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await deleteCategory(id)
   return { ok: true }
 })

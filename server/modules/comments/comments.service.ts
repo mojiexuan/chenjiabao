@@ -3,15 +3,46 @@ import type { CommentStatus } from '#shared/enums/comment'
 import {
   bulkCommentAction as bulkCommentActionInDb,
   deleteComment as deleteCommentInDb,
+  getAdminComments,
   parentCommentExists,
   setCommentStatus as setCommentStatusInDb,
 } from './comments.admin.repository'
-import { approvedParentExists, createComment, getLiveCommentTarget } from './comments.repository'
+import {
+  approvedParentExists,
+  createComment,
+  getApprovedComments,
+  getLiveCommentTarget,
+  getUserComments,
+} from './comments.repository'
 import type {
   AuthorReplyInput,
   SubmitCommentInput,
   SubmitCommentResult,
 } from './comments.types'
+import type { AdminCommentList, CommentPage, UserCommentPage } from './comments.vo'
+
+type CommentPagination = { page: number; perPage: number }
+
+export function listApprovedComments(
+  postId: number,
+  pagination: CommentPagination = { page: 1, perPage: 10 },
+): Promise<CommentPage> {
+  return getApprovedComments(postId, pagination)
+}
+
+export function listMyComments(userId: number, pagination: CommentPagination): Promise<UserCommentPage> {
+  return getUserComments(userId, pagination)
+}
+
+export function listAdminComments(query: {
+  status?: CommentStatus
+  search?: string
+  page: number
+  limit: number
+}): Promise<AdminCommentList> {
+  const { page, limit, status, search } = query
+  return getAdminComments({ status, search, limit, offset: (page - 1) * limit })
+}
 
 /**
  * 访客/登录用户留言。

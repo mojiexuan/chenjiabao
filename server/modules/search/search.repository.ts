@@ -3,8 +3,8 @@ import { and, desc, eq, ilike, or } from 'drizzle-orm'
 import type { SearchAlbum, SearchPost, SearchVideo } from '#shared/types/search'
 
 import { db } from '../../db'
+import { livePostFilter } from '../../db/filters/posts'
 import { albums, posts, videos } from '../../db/schema'
-import { livePostFilter } from '../posts/posts.repository'
 
 /** 命令面板搜索：只查已发布 / 可见的内容，每类由 service 限定条数。 */
 export async function searchPosts(q: string, limit: number): Promise<SearchPost[]> {
