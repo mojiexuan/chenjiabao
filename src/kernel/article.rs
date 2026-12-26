@@ -32,6 +32,21 @@ pub struct ArticleExtensions {
 }
 
 impl ArticleExtensions {
+    /// A native renderer can trip its latch on another page in this mount.
+    pub(crate) fn healthy(&self) -> bool {
+        let active = |flag: &std::sync::Arc<std::sync::atomic::AtomicBool>| {
+            !flag.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        self.filters
+            .iter()
+            .all(|h| h.failed.as_ref().is_none_or(active))
+            && self
+                .share
+                .iter()
+                .chain(self.slots.iter().flat_map(Chain::iter))
+                .all(|h| h.failed.as_ref().is_none_or(active))
+    }
+
     pub(super) fn register(&mut self, slot: Slot, renderer: Handler<Render>) {
         self.slots[slot as usize].insert(renderer);
     }

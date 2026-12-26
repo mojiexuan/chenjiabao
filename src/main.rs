@@ -22,7 +22,9 @@ use axum::http::StatusCode;
 use axum::{Router, ServiceExt, extract::DefaultBodyLimit, middleware, routing::get};
 use std::{env, net::SocketAddr, time::Duration};
 use tower_http::{
-    catch_panic::CatchPanicLayer, compression::CompressionLayer, timeout::TimeoutLayer,
+    catch_panic::CatchPanicLayer,
+    compression::{CompressionLayer, CompressionLevel},
+    timeout::TimeoutLayer,
 };
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -129,7 +131,13 @@ fn http_app(state: AppState, routes: Router<AppState>) -> Router {
             state.clone(),
             http_layer::session,
         ))
-        .layer(CompressionLayer::new().gzip(true))
+        // Dynamic responses contain per-request fields and cannot reuse a
+        // compressed body. Spend the compression budget on assets at build time.
+        .layer(
+            CompressionLayer::new()
+                .gzip(true)
+                .quality(CompressionLevel::Fastest),
+        )
         .layer(DefaultBodyLimit::max(3 << 20));
     Router::new()
         .merge(routes)

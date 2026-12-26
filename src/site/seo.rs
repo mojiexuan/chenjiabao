@@ -60,6 +60,11 @@ impl<'a> Page<'a> {
     }
 
     pub fn render(self, body: &str) -> Response {
+        use axum::response::IntoResponse;
+        self.html(body).map(Html).into_response()
+    }
+
+    pub fn html(self, body: &str) -> Result<String> {
         let settings = &self.ctx.settings;
         let mut title = self.title;
         let mut canonical = format!("{}{}", self.ctx.base, self.path);
@@ -146,7 +151,7 @@ impl<'a> Page<'a> {
         if self.path != "/" {
             let _ = write!(title, " · {}", settings.text("siteName"));
         }
-        layout(
+        crate::pages::document(
             self.ctx,
             &title,
             &head,

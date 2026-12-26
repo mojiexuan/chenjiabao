@@ -57,6 +57,19 @@ pub enum Layout {
 }
 
 pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, kind: Layout) -> Response {
+    match document(ctx, title, head, body, kind) {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub(crate) fn document(
+    ctx: &Context,
+    title: &str,
+    head: &str,
+    body: &str,
+    kind: Layout,
+) -> crate::Result<String> {
     let admin = kind == Layout::Admin;
     let analytics = if admin || kind == Layout::AdminError {
         String::new()
@@ -84,10 +97,7 @@ pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, kind: Layout) 
         version: assets::VERSION,
         analytics,
     };
-    match html.render() {
-        Ok(html) => Html(html).into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
+    html.render().map_err(|_| crate::Error::internal())
 }
 pub fn error(ctx: &Context, path: &str, status: StatusCode) -> Response {
     let (title, detail) = match status {

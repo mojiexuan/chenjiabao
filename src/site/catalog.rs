@@ -46,71 +46,80 @@ pub async fn posts(
     } else {
         taxonomy?
     };
-    let groups = taxonomy[if tags { "tags" } else { "categories" }].list();
-    let mut title = String::from("文章");
-    let mut desc = String::from("技术笔记、项目复盘，以及一些还没想透的念头。");
-    let mut eyebrow = "Writing";
-    let mut missing = "没有找到文章";
-    let mut hint = if term.is_empty() {
-        "第一篇还在酝酿中。"
-    } else {
-        "换个关键词试试？"
-    };
-    if !active.is_empty() {
-        let item = groups
-            .iter()
-            .find(|v| slug(v) == active)
-            .ok_or_else(Error::not_found)?;
-        title = item.text("name").to_owned();
-        desc = item.text("description").to_owned();
-        hint = "";
-        if tags {
-            title.insert(0, '#');
-            eyebrow = "Tag";
-            missing = "这个标签下还没有文章";
-        } else {
-            eyebrow = "Category";
-            missing = "这个分类下还没有文章";
-        }
-    }
-    let total = articles.num("total");
-    let mut html = page_header(eyebrow, &title, &desc, &format!("共 {total} 篇"));
-    html.push_str(r#"<div class="container-page pt-10" id="post-catalog">"#);
-    html += &filters(groups, tags, active, &term);
-    if !term.is_empty() {
-        let _ = write!(
-            html,
-            r#"<p class="eyebrow -mt-8 mb-10">「{}」· 找到 <span class="text-accent">{total}</span> 篇</p>"#,
-            esc(&term)
-        );
-    }
-    let items = articles["items"].list();
-    if items.is_empty() {
-        html += &empty("feather", missing, hint);
-    } else {
-        html += &cards::grid(items, |item, priority| {
-            cards::post(item, priority, false, false)
-        });
-    }
-    html += &pagination(path, &term, page, articles.num("totalPages"));
-    html.push_str("</div>");
-    if tags {
-        desc = format!("所有带「{}」标签的文章。", title.trim_start_matches('#'));
-    } else if !active.is_empty() {
-        if desc.is_empty() {
-            desc = format!("「{title}」分类下的全部文章。");
-        }
-        title += " · 分类";
-    } else {
-        desc = "技术笔记、项目复盘和一些零散的想法。".to_string();
-    }
-    if !term.is_empty() {
-        title = format!("搜索「{term}」");
-    }
-    let mut view = Page::new(&ctx, path, title, &desc);
-    view.page = page;
-    view.noindex = !term.is_empty() || (!active.is_empty() && total == 0);
-    Ok(view.render(&html))
+    hot::render(
+        &state,
+        &ctx,
+        &uri,
+        &[&articles, &taxonomy],
+        hot::Blocks::default(),
+        |ctx, _| {
+            let groups = taxonomy[if tags { "tags" } else { "categories" }].list();
+            let mut title = String::from("文章");
+            let mut desc = String::from("技术笔记、项目复盘，以及一些还没想透的念头。");
+            let mut eyebrow = "Writing";
+            let mut missing = "没有找到文章";
+            let mut hint = if term.is_empty() {
+                "第一篇还在酝酿中。"
+            } else {
+                "换个关键词试试？"
+            };
+            if !active.is_empty() {
+                let item = groups
+                    .iter()
+                    .find(|v| slug(v) == active)
+                    .ok_or_else(Error::not_found)?;
+                title = item.text("name").to_owned();
+                desc = item.text("description").to_owned();
+                hint = "";
+                if tags {
+                    title.insert(0, '#');
+                    eyebrow = "Tag";
+                    missing = "这个标签下还没有文章";
+                } else {
+                    eyebrow = "Category";
+                    missing = "这个分类下还没有文章";
+                }
+            }
+            let total = articles.num("total");
+            let mut html = page_header(eyebrow, &title, &desc, &format!("共 {total} 篇"));
+            html.push_str(r#"<div class="container-page pt-10" id="post-catalog">"#);
+            html += &filters(groups, tags, active, &term);
+            if !term.is_empty() {
+                let _ = write!(
+                    html,
+                    r#"<p class="eyebrow -mt-8 mb-10">「{}」· 找到 <span class="text-accent">{total}</span> 篇</p>"#,
+                    esc(&term)
+                );
+            }
+            let items = articles["items"].list();
+            if items.is_empty() {
+                html += &empty("feather", missing, hint);
+            } else {
+                html += &cards::grid(items, |item, priority| {
+                    cards::post(item, priority, false, false)
+                });
+            }
+            html += &pagination(path, &term, page, articles.num("totalPages"));
+            html.push_str("</div>");
+            if tags {
+                desc = format!("所有带「{}」标签的文章。", title.trim_start_matches('#'));
+            } else if !active.is_empty() {
+                if desc.is_empty() {
+                    desc = format!("「{title}」分类下的全部文章。");
+                }
+                title += " · 分类";
+            } else {
+                desc = "技术笔记、项目复盘和一些零散的想法。".to_string();
+            }
+            if !term.is_empty() {
+                title = format!("搜索「{term}」");
+            }
+            let mut view = Page::new(ctx, path, title, &desc);
+            view.page = page;
+            view.noindex = !term.is_empty() || (!active.is_empty() && total == 0);
+            view.html(&html)
+        },
+    )
 }
 
 fn link(path: &str, active: bool, label: &str) -> String {

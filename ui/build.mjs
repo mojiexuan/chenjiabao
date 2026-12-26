@@ -25,7 +25,10 @@ function add(name,data) {
   const compress = /\.(css|js|txt)$/.test(name) && bytes.length>750
   outputFile(name,bytes)
   if (compress) {
-    outputFile(name+'.br',brotliCompressSync(bytes,{params:{[constants.BROTLI_PARAM_QUALITY]:6}}))
+    outputFile(name+'.br',brotliCompressSync(bytes,{params:{
+      [constants.BROTLI_PARAM_MODE]:constants.BROTLI_MODE_TEXT,
+      [constants.BROTLI_PARAM_QUALITY]:process.env.PROFILE === 'release' ? 9 : 6,
+    }}))
     outputFile(name+'.gz',gzipSync(bytes,{level:9}))
   }
   assets.set(name,{hash,compress})
@@ -120,7 +123,7 @@ const inc=name=>'include_bytes!(concat!(env!("OUT_DIR"), "/'+name+'"))'
 const mime={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.png':'image/png','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'}
 for(const [name,{hash,compress}] of assets){
   const data=inc(name)
-  code+='"'+name+'"=>Asset{data:'+data+', mime:"'+mime[extname(name)]+'",etag:"'+hash+'",'
+  code+='"'+name+'"=>Asset{data:'+data+', mime:"'+mime[extname(name)]+'",etag:'+JSON.stringify('W/"'+hash+'"')+','
     +'br:'+(compress?inc(name+'.br'):'&[]')+',gz:'+(compress?inc(name+'.gz'):'&[]')+'},\n'
 }
 outputFile('assets.rs',code+'_=>return None,})}\n')

@@ -495,6 +495,24 @@ async fn panic_pauses_only_the_optional_owners_callbacks_until_remount() {
 }
 
 #[tokio::test]
+async fn a_late_cache_fill_cannot_restore_a_previous_content_version() {
+    let state = state(build(&[SEARCH, BASE]).extensions);
+    let first = state
+        .cached("post".into(), async {
+            state.invalidate();
+            Ok(json!(1))
+        })
+        .await
+        .unwrap();
+    let latest = state
+        .cached("post".into(), async { Ok(json!(2)) })
+        .await
+        .unwrap();
+    assert_eq!(*first, json!(1));
+    assert_eq!(*latest, json!(2));
+}
+
+#[tokio::test]
 async fn switching_theme_preserves_cached_article_data() {
     let state = state(
         Registry::new(PLUGINS)

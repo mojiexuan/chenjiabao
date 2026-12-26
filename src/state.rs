@@ -7,7 +7,10 @@ use moka::future::Cache;
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{
-    sync::{Arc, Mutex, Weak},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -41,6 +44,7 @@ fn value_size(v: &Value) -> usize {
 }
 
 pub type Context = Arc<RequestContext>;
+#[derive(Clone)]
 pub struct RequestContext {
     pub options: Arc<Options>,
     pub theme: &'static crate::themes::Theme,
@@ -71,7 +75,8 @@ pub struct Services {
     pub extensions: Extensions,
     pub options: Arc<Options>,
     pub navigation: Arc<crate::site::Navigation>,
-    cache: Cache<String, Arc<Value>>,
+    cache: Cache<(u64, String), Arc<Value>>,
+    pub(crate) pages: crate::site::hot::Pages,
     pub(crate) manager: Weak<Manager>,
     pub(crate) lifecycle: Lifecycle,
     pub(crate) shared: Arc<Shared>,
@@ -87,6 +92,7 @@ impl std::ops::Deref for Services {
 // Process-wide resources must survive a remount. In particular reconfiguring
 // a plugin cannot reset a rate limit or create another database pool.
 pub struct Shared {
+    content_version: AtomicU64,
     fallback: &'static crate::themes::Theme,
     pub db: PgPool,
     pub production: bool,
@@ -137,6 +143,7 @@ impl Shared {
         fallback: &'static crate::themes::Theme,
     ) -> Arc<Self> {
         Arc::new(Self {
+            content_version: AtomicU64::new(0),
             fallback,
             db,
             secret,
@@ -201,7 +208,7 @@ impl AppState {
                     Arc::new(crate::site::Navigation::new(modules)),
                     Cache::builder()
                         .max_capacity(32 << 20)
-                        .weigher(|_: &String, v: &Arc<Value>| {
+                        .weigher(|_: &(u64, String), v: &Arc<Value>| {
                             value_size(v).clamp(1 << 14, u32::MAX as usize) as u32
                         })
                         .time_to_live(Duration::from_secs(5))
@@ -209,6 +216,8 @@ impl AppState {
                 ),
             };
         Self(Arc::new(Services {
+            // Native callbacks, module selection and options belong to this mount.
+            pages: Default::default(),
             business: Default::default(),
             packages,
             shared,
@@ -260,6 +269,9 @@ impl AppState {
         )
     }
     pub fn invalidate(&self) {
+        // A query that started before a write may still finish after this call.
+        // Its key belongs to the old version, even across a concurrent remount.
+        self.content_version.fetch_add(1, Ordering::Release);
         self.cache.invalidate_all();
         self.og.invalidate_all();
     }
@@ -268,8 +280,9 @@ impl AppState {
     where
         F: std::future::Future<Output = Result<Value>>,
     {
+        let version = self.content_version.load(Ordering::Acquire);
         self.cache
-            .try_get_with(key, async { load.await.map(Arc::new) })
+            .try_get_with((version, key), async { load.await.map(Arc::new) })
             .await
             .map_err(|err: Arc<Error>| (*err).clone())
     }

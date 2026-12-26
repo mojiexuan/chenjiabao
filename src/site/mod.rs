@@ -1,5 +1,5 @@
 //! Public site. All pages and partial responses use the same server-rendered components.
-use crate::{AppState, Context, Error, Result, content, esc, icon, layout};
+use crate::{AppState, Context, Error, Result, content, esc, icon};
 use axum::{
     Extension, Router,
     extract::{OriginalUri, Path, State},
@@ -18,6 +18,7 @@ pub(crate) mod comments;
 mod components;
 mod gallery;
 mod home;
+pub(crate) mod hot;
 mod info;
 mod links;
 mod navigation;

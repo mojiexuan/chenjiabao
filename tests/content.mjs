@@ -1,5 +1,32 @@
 import assert from 'node:assert/strict'
 
+async function checkPublicPage(path, settings, admin) {
+  const url = 'http://' + settings.HOST + ':' + settings.PORT + path
+  async function visit(cookie) {
+    const res = await fetch(url, {headers:cookie ? {cookie} : {}})
+    assert.equal(res.status, 200)
+    const html = await res.text()
+    const csrf = res.headers.get('x-csrf-token')
+    const nonce = res.headers.get('content-security-policy').match(/'nonce-([a-f0-9]{32})'/)?.[1]
+    assert.match(csrf, /^[a-f0-9]{64}$/)
+    assert.ok(nonce && html.includes('nonce="' + nonce + '"'))
+    assert.ok(html.includes('name="csrf-token" content="' + csrf + '"'))
+    if (path === '/posts/example') assert.ok(html.includes('name="_csrf" value="' + csrf + '"'))
+    for (const m of html.matchAll(/<script\b[^>]* nonce="([^"]*)"/g)) assert.equal(m[1], nonce)
+    assert.equal(res.headers.get('cache-control'), 'private, no-store')
+    assert.doesNotMatch(html, /id="user-menu"|mjx_[a-f0-9]{32}_[0-5]/)
+    return {csrf, nonce, cookie:res.headers.get('set-cookie')?.split(';')[0]}
+  }
+  const first = await visit()
+  assert.ok(first.cookie)
+  assert.match(await admin(path), /id="user-menu"/)
+  const others = await Promise.all(Array.from({length:8}, () => visit()))
+  const again = await visit(first.cookie)
+  assert.equal(again.csrf, first.csrf)
+  assert.equal(new Set([first, ...others].map(v => v.csrf)).size, 9)
+  assert.equal(new Set([first, ...others, again].map(v => v.nonce)).size, 10)
+}
+
 export async function testContent(request,admin,settings) {
   await request('/about')
   await request('/robots.txt')
@@ -53,6 +80,8 @@ export async function testContent(request,admin,settings) {
     await admin(`/api/admin/categories/${category.id}`, 'DELETE', undefined, 409)
 
     async function checkHidden() {
+      await request('/posts/example', 404)
+      for (const path of ['/', '/posts']) assert.doesNotMatch(await request(path), /href="\/posts\/example"/)
       for (const suffix of ['', '/comments', '/export']) {
         await request('/api/posts/example' + suffix, 404)
       }
@@ -69,6 +98,7 @@ export async function testContent(request,admin,settings) {
     assert.equal(detail.post.content, undefined)
     assert.equal((await request('/api/home')).showcase[0].slug, 'example')
     assert.match(await request('/posts/example'), /foo_bar-1/)
+    for (const path of ['/', '/posts', '/posts/example']) await checkPublicPage(path, settings, admin)
     await admin('/admin/posts/'+id)
     assert.ok((await admin('/api/admin/preview','POST',{content:post.content})).html.includes('foo_bar-1'))
     await request('/og/posts/example.png')

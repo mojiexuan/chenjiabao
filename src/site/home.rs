@@ -103,6 +103,7 @@ fn recent(items: &[V]) -> String {
 pub async fn index(
     State(state): State<AppState>,
     Extension(ctx): Extension<Context>,
+    OriginalUri(uri): OriginalUri,
 ) -> Result<Response> {
     let settings = &ctx.settings;
     let home = content::get(&state, &ctx, "/api/home", "");
@@ -115,10 +116,19 @@ pub async fn index(
     } else {
         (home.await?, None)
     };
-    let mut html = hero(&ctx);
-    if let Some(output) = extension {
-        html.push_str(&output.after);
-    }
+    let blocks = hot::Blocks {
+        after: extension.as_ref().map_or("", |b| b.after.as_str()),
+        ..Default::default()
+    };
+    hot::render(&state, &ctx, &uri, &[&data], blocks, |ctx, blocks| {
+        render(ctx, &data, blocks.after)
+    })
+}
+
+fn render(ctx: &Context, data: &V, after: &str) -> Result<String> {
+    let settings = &ctx.settings;
+    let mut html = hero(ctx);
+    html.push_str(after);
     html += &stats(&data["stats"], ctx.modules.gallery());
     let showcase = data["showcase"].list();
     if let Some(lead) = showcase.first() {
@@ -195,9 +205,9 @@ pub async fn index(
     }
     let name = settings.text("siteName");
     let description = settings.text("siteDescription");
-    Ok(Page::new(&ctx,"/",format!("{name} · 个人站点"),description).schema(json!({
+    Page::new(ctx,"/",format!("{name} · 个人站点"),description).schema(json!({
         "@context":"https://schema.org","@type":"WebSite","name":name,"url":ctx.base,"description":description,"inLanguage":"zh-CN",
         "author":{"@type":"Person","name":settings.fallback("authorName",name),"url":format!("{}/about",ctx.base)},
         "potentialAction":{"@type":"SearchAction","target":format!("{}/posts?q={{search_term_string}}",ctx.base),"query-input":"required name=search_term_string"},
-    })).render(&html))
+    })).html(&html)
 }

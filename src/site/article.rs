@@ -187,6 +187,25 @@ pub async fn show(
     } else {
         (comments.await?, None)
     };
+    let blocks = hot::Blocks {
+        comments: &comments,
+        before: extension.as_ref().map_or("", |b| b.before.as_str()),
+        after: extension.as_ref().map_or("", |b| b.after.as_str()),
+        tail: extension.as_ref().map_or("", |b| b.tail.as_str()),
+    };
+    hot::render(&state, &ctx, &uri, &[&data], blocks, |ctx, blocks| {
+        render(&state, ctx, &path, &data, blocks)
+    })
+}
+
+fn render(
+    state: &AppState,
+    ctx: &Context,
+    path: &str,
+    data: &V,
+    blocks: hot::Blocks<'_>,
+) -> Result<String> {
+    let post = &data["post"];
     let (toc, drawer) = contents(data["toc"].list());
     let view = Article {
         theme: ctx.theme,
@@ -199,11 +218,9 @@ pub async fn show(
     let mut before = extensions.render(Slot::BeforeContent, &view);
     let mut after = extensions.render(Slot::AfterContent, &view);
     let mut tail = extensions.render(Slot::AfterArticle, &view);
-    if let Some(output) = extension {
-        before.push_str(&output.before);
-        after.push_str(&output.after);
-        tail.push_str(&output.tail);
-    }
+    before.push_str(blocks.before);
+    after.push_str(blocks.after);
+    tail.push_str(blocks.tail);
     let body = (ctx.theme.article)(&crate::themes::Article {
         back: &icon(
             "arrow-left",
@@ -215,13 +232,13 @@ pub async fn show(
         prose: &extensions.filter(&view, data.text("html")),
         after_content: &after,
         share: &extensions.share(&view, |v| share(v.post, v.canonical)),
-        author: &author(&ctx),
+        author: &author(ctx),
         adjacent: &adjacent(&data["adjacent"]),
-        comments: &comments,
+        comments: blocks.comments,
         toc: &toc,
         after_article: &tail,
         drawer: &drawer,
         top: &icon("arrow-up", "size-4"),
     });
-    Ok(seo::post(&ctx, &path, post).render(&body))
+    seo::post(ctx, path, post).html(&body)
 }
