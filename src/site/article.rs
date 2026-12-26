@@ -187,7 +187,21 @@ pub async fn show(
     } else {
         (comments.await?, None)
     };
+    let view = Article {
+        theme: ctx.theme,
+        options: &ctx.options,
+        post,
+        related: data["related"].list(),
+        canonical: &format!("{}{path}", ctx.base),
+    };
+    let share = state.extensions.article.share(&view, |v| {
+        extension
+            .as_ref()
+            .filter(|blocks| !blocks.share.is_empty())
+            .map_or_else(|| share(v.post, v.canonical), |blocks| blocks.share.clone())
+    });
     let blocks = hot::Blocks {
+        share: &share,
         comments: &comments,
         before: extension.as_ref().map_or("", |b| b.before.as_str()),
         after: extension.as_ref().map_or("", |b| b.after.as_str()),
@@ -231,7 +245,7 @@ fn render(
         before_content: &before,
         prose: &extensions.filter(&view, data.text("html")),
         after_content: &after,
-        share: &extensions.share(&view, |v| share(v.post, v.canonical)),
+        share: blocks.share,
         author: &author(ctx),
         adjacent: &adjacent(&data["adjacent"]),
         comments: blocks.comments,

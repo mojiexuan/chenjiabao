@@ -1,0 +1,11 @@
+{
+  "name": "chenjiabao-plugin-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.8"
+  }
+}

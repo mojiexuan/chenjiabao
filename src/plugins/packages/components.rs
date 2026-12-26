@@ -27,7 +27,7 @@ fn decode(raw: &str) -> Result<Output> {
 }
 
 // Check decoded strings too, since JSON escape sequences bypass the wire check.
-fn check_text(text: &str, max_chars: usize) -> Result<()> {
+pub(super) fn check_text(text: &str, max_chars: usize) -> Result<()> {
     if text.trim().is_empty()
         || text.chars().count() > max_chars
         || text.chars().any(|c| {

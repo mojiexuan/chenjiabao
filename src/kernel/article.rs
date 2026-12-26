@@ -72,7 +72,11 @@ impl ArticleExtensions {
         html
     }
 
-    pub fn share(&self, view: &Article<'_>, default: Render) -> String {
+    pub fn share(
+        &self,
+        view: &Article<'_>,
+        default: impl FnOnce(&Article<'_>) -> String,
+    ) -> String {
         self.share
             .as_ref()
             .and_then(|h| h.invoke(|f| f(view)))

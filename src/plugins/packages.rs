@@ -6,6 +6,8 @@ mod events;
 mod isolation;
 mod recovery;
 mod render;
+mod routes;
+mod runtime;
 #[cfg(test)]
 mod tests;
 pub(crate) use events::Receipt;
@@ -13,6 +15,8 @@ pub(super) use events::{dispatch, reset_receipts};
 pub(super) use isolation::{clear_fault, restore_faults};
 pub(super) use recovery::{decode_bundles, encode_bundles};
 pub(crate) use render::{Plan, admin_page};
+pub(crate) use routes::router;
+pub(super) use runtime::{reconfigure, start_tasks};
 
 use super::{
     PLUGINS,
@@ -31,11 +35,12 @@ use std::{
 
 pub(crate) const MAX_PACKAGE_BYTES: usize = 96 * 1024;
 pub(crate) const MAX_PACKAGES: usize = 12;
-const SLOTS: [&str; 4] = [
+const SLOTS: [&str; 5] = [
     "home.after-hero",
     "article.before-content",
     "article.after-content",
     "article.after-article",
+    "article.share",
 ];
 
 #[derive(Deserialize)]
@@ -45,25 +50,23 @@ struct Package {
     name: String,
     version: String,
     api: u16,
-    #[serde(default, deserialize_with = "permissions")]
+    #[serde(default, deserialize_with = "present")]
     permissions: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present")]
+    routes: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present", rename = "intervalSeconds")]
+    interval: Option<u32>,
     slot: String,
     requires: Vec<String>,
-    #[serde(default, deserialize_with = "legacy_wasm")]
+    #[serde(default, deserialize_with = "present")]
     wasm: Option<String>,
 }
 
-fn legacy_wasm<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
-}
-
 // Missing is distinct from null. Legacy packages cannot request capabilities.
-fn permissions<'de, D: serde::Deserializer<'de>>(
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
-) -> std::result::Result<Option<Vec<String>>, D::Error> {
-    Vec::deserialize(d).map(Some)
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 fn zero(n: &u64) -> bool {
@@ -104,6 +107,10 @@ pub(crate) struct Command {
     grant_event_posts: Option<String>,
     grant_event_comments: Option<String>,
     grant_event_links: Option<String>,
+    grant_routes: Option<String>,
+    grant_storage: Option<String>,
+    grant_tasks: Option<String>,
+    grant_share: Option<String>,
     _csrf: Option<String>,
 }
 
@@ -113,6 +120,9 @@ pub(crate) struct Info {
     pub broken: bool,
     pub api: u16,
     pub permissions: Vec<String>,
+    pub routes: Vec<String>,
+    pub interval: Option<u32>,
+    pub last_task: Option<(String, String)>,
     pub grants: Vec<String>,
     pub events: Vec<Receipt>,
     epoch: u64,
@@ -218,6 +228,7 @@ fn parse_parts(bytes: &[u8], manifest: &[u8], module: Option<Vec<u8>>) -> Result
     }
     let permissions = p.permissions.unwrap_or_default();
     api::validate(&permissions)?;
+    runtime::validate(&permissions, &p.slot, p.routes.as_deref(), p.interval)?;
     let mut seen = BTreeSet::new();
     if p.requires.len() > 8
         || p.requires.iter().any(|id| {
@@ -248,6 +259,9 @@ fn parse_parts(bytes: &[u8], manifest: &[u8], module: Option<Vec<u8>>) -> Result
             broken: false,
             api: p.api,
             permissions,
+            routes: p.routes.unwrap_or_default(),
+            interval: p.interval,
+            last_task: None,
             grants: Vec::new(),
             events: Vec::new(),
             epoch: 0,
@@ -307,6 +321,16 @@ fn resolve<'a>(
     let all: BTreeMap<_, _> = entries.map(|p| (p.id.as_str(), p)).collect();
     if all.len() > MAX_PACKAGES {
         return Err(Error::bad_request("最多安装 12 个第三方插件"));
+    }
+    if all
+        .values()
+        .filter(|p| p.enabled && p.allows(api::SHARE))
+        .count()
+        > 1
+    {
+        return Err(Error::bad_request(
+            "只允许一个已启用的插件替换文章分享区，请先撤销原授权",
+        ));
     }
     for p in all.values() {
         for dep in &p.requires {
@@ -440,6 +464,7 @@ impl Library {
 pub(crate) async fn panel(state: &AppState) -> Result<Panel> {
     let mut panel = manager::package_panel(state)?;
     events::populate(state, &mut panel.entries).await?;
+    runtime::populate(state, &mut panel.entries).await?;
     Ok(panel)
 }
 

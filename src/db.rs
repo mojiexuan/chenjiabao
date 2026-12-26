@@ -111,4 +111,9 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "0009_plugin_event_outbox",
         include_str!("../db/migrations/0009_plugin_event_outbox.sql"),
     ),
+    (
+        1800000000013,
+        "0013_plugin_runtime",
+        include_str!("../db/migrations/0013_plugin_runtime.sql"),
+    ),
 ];

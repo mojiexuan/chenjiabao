@@ -6,6 +6,7 @@ import { noteModule } from '../examples/plugins/build.mjs'
 import { pluginZip } from '../examples/plugins/zip.mjs'
 import { session, formSession } from './session.mjs'
 import { testExtensions, testExtensionsBrowser } from './extensions.mjs'
+import { testPluginRuntime } from './plugin-runtime.mjs'
 import { sample, unpack, variant } from './plugin-zip.mjs'
 import { testQuarantine } from './quarantine.mjs'
 import { testNativeDependency, testWorkers } from './workers.mjs'
@@ -246,6 +247,7 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
     }
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
     await testExtensions({pool, request, restart, withReplica, admin, visitor, owner, upload, inspect, submit})
+    await testPluginRuntime({pool, request, restart, admin, upload, inspect, submit, withReplica})
     await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
     await testWorkers({pool, getHost, request, admin, inspect, submit, restart, recovered:async () => {
       const {pluginCenter} = await settings(pool)

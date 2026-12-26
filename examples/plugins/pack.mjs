@@ -10,6 +10,7 @@ const native = new Set([
 const slots = ['home.after-hero', 'article.before-content', 'article.after-content', 'article.after-article']
 const permissions = new Set([
   'data.site', 'data.posts', 'ui.components', 'admin.page', 'events.posts', 'events.comments', 'events.links',
+  'routes.public', 'storage.private', 'tasks.interval', 'override.share',
 ])
 const validId = id => typeof id === 'string' && /^ext\.[a-z][a-z0-9-]{0,35}$/.test(id)
 
@@ -24,7 +25,11 @@ function read(path, limit) {
 function manifest(path) {
   const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(read(path, 8)))
   const fields = ['id','name','version','api','slot','requires']
-  if (data?.api === 2) fields.push('permissions')
+  if (data?.api === 2) {
+    fields.push('permissions')
+    if (Object.hasOwn(data, 'routes')) fields.push('routes')
+    if (Object.hasOwn(data, 'intervalSeconds')) fields.push('intervalSeconds')
+  }
   if (!data || Object.keys(data).length !== fields.length || !fields.every(k => Object.hasOwn(data, k))) {
     throw Error('清单须且仅须包含 ' + fields.join('、'))
   }
@@ -37,7 +42,7 @@ function manifest(path) {
       !version.split('.').every(v => /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) < 2n ** 64n)) {
     throw Error('请使用 1.0.0 这样的稳定版本号')
   }
-  if (![1,2].includes(api) || !(slots.includes(slot) || (api === 2 && slot === 'none'))) {
+  if (![1,2].includes(api) || !(slots.includes(slot) || (api === 2 && ['none','article.share'].includes(slot)))) {
     throw Error('不支持指定的 API 版本或展示位置')
   }
   if (!Array.isArray(requires) || requires.length > 8 || requires.length !== new Set(requires).size ||
@@ -50,8 +55,39 @@ function manifest(path) {
     if (!Array.isArray(requested) || requested.length !== new Set(requested).size ||
         requested.some(key => !permissions.has(key))) throw Error('插件权限无效或重复')
     info.permissions = requested
+    if (requested.includes('override.share') !== (slot === 'article.share')) {
+      throw Error('article.share 与 override.share 必须同时声明')
+    }
+    const { routes, intervalSeconds } = data
+    if (requested.includes('routes.public') !== Object.hasOwn(data,'routes') ||
+        (routes !== undefined && (!Array.isArray(routes) || routes.length < 1 || routes.length > 4 ||
+         new Set(routes).size !== routes.length || routes.some(key => typeof key !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(key))))) {
+      throw Error('routes.public 需要 1 至 4 个不同的合法路由名称')
+    }
+    if (requested.includes('tasks.interval') !== Object.hasOwn(data,'intervalSeconds') ||
+        (intervalSeconds !== undefined && (!Number.isInteger(intervalSeconds) || intervalSeconds < 60 || intervalSeconds > 86400))) {
+      throw Error('tasks.interval 需要 60 至 86400 秒的间隔')
+    }
+    if (routes) info.routes = routes
+    if (intervalSeconds) info.intervalSeconds = intervalSeconds
   }
   return info
+}
+
+// Called only after the platform's binary parser accepted the module.
+// Inspect section headers without instantiating untrusted code.
+function hasStart(wasm) {
+  for (let i = 8; i < wasm.length;) {
+    if (wasm[i++] === 8) return true
+    let size = 0, shift = 0, byte
+    do {
+      byte = wasm[i++]
+      size += (byte & 127) * 2 ** shift
+      shift += 7
+    } while (byte & 128)
+    i += size
+  }
+  return false
 }
 
 function pack(args) {
@@ -62,6 +98,7 @@ function pack(args) {
   const wasm = read(binary, 64)
   // 仅检查模块结构。打包时不实例化模块，也不运行插件代码。
   const module = new WebAssembly.Module(wasm)
+  if (hasStart(wasm)) throw Error('插件不能使用 Wasm 启动函数')
   const exports = WebAssembly.Module.exports(module)
   if (WebAssembly.Module.imports(module).length ||
       !exports.some(e => e.name === 'memory' && e.kind === 'memory') ||

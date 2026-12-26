@@ -166,7 +166,17 @@ fn reaches(
 // inherit their latches and can resume when the dependency is repaired.
 fn isolate_graph(entries: &mut BTreeMap<String, Loaded>) {
     let mut errors = Vec::new();
+    // A manually damaged registry must not prevent the host from booting.
+    let conflicts = entries
+        .values()
+        .filter(|p| p.info.enabled && p.info.allows(api::SHARE))
+        .count()
+        > 1;
     for (id, p) in entries.iter() {
+        if conflicts && p.info.enabled && p.info.allows(api::SHARE) {
+            errors.push((id.clone(), "文章分享区授权冲突".into()));
+            continue;
+        }
         for dep in &p.info.requires {
             if reaches(dep, id, entries, &mut BTreeSet::new()) {
                 errors.push((id.clone(), "第三方插件存在循环依赖".into()));
@@ -292,7 +302,10 @@ impl Library {
             .map(|id| &entries[id])
             .filter(|p| p.program.is_some() && !p.guard.blocked());
         let home = Plan::new(enabled.clone().filter(|p| p.info.slot == SLOTS[0]));
-        let articles = Plan::new(enabled.filter(|p| SLOTS[1..].contains(&p.info.slot.as_str())));
+        let articles = Plan::new(enabled.filter(|p| {
+            SLOTS[1..].contains(&p.info.slot.as_str())
+                && (p.info.slot != "article.share" || p.info.allows(api::SHARE))
+        }));
         Ok(Self {
             revision,
             native,

@@ -1,0 +1,14 @@
+{
+  "id": "ext.site-pulse",
+  "name": "站点节拍",
+  "version": "1.0.0",
+  "api": 2,
+  "slot": "article.share",
+  "requires": [],
+  "permissions": [
+    "routes.public", "storage.private", "tasks.interval",
+    "override.share", "admin.page", "ui.components"
+  ],
+  "routes": ["status"],
+  "intervalSeconds": 300
+}

@@ -10,6 +10,7 @@ pub(crate) struct Blocks {
     pub before: String,
     pub after: String,
     pub tail: String,
+    pub share: String,
 }
 
 pub(crate) struct Plan {
@@ -37,8 +38,12 @@ impl Plan {
         let cache = Cache::builder()
             .max_capacity(4 << 20)
             .weigher(|key: &(String, u16), b: &Arc<Blocks>| {
-                (key.0.len() + b.before.capacity() + b.after.capacity() + b.tail.capacity())
-                    .max(4096) as u32
+                (key.0.len()
+                    + b.before.capacity()
+                    + b.after.capacity()
+                    + b.tail.capacity()
+                    + b.share.capacity())
+                .max(4096) as u32
             })
             .build();
         let needs = api::Needs::collect(plugins.iter().map(|p| &p.info));
@@ -161,6 +166,7 @@ fn render(
         let target = match info.slot.as_str() {
             "article.before-content" => &mut blocks.before,
             "article.after-article" => &mut blocks.tail,
+            "article.share" => &mut blocks.share,
             _ => &mut blocks.after,
         };
         let class = if home || info.slot == "article.after-article" {

@@ -33,6 +33,7 @@ pub const PLUGINS: &[Plugin] = &[
     }),
     Plugin::native("site", &["content"], |r| {
         r.mount(site::router());
+        r.mount(packages::router());
         Ok(())
     }),
     Plugin::native("account", &["content"], |r| {

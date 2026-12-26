@@ -47,7 +47,8 @@
 | `article.before-content` | 文章正文之前 |
 | `article.after-content` | 文章正文之后 |
 | `article.after-article` | 文章底部，内置推荐之后 |
-| `none` | 关闭前台展示，仅限 API 2 |
+| `article.share` | 获授权后替换文章分享区，仅限 API 2，见 [SDK 与扩展指南](plugin-sdk.md) |
+| `none` | 关闭首页和文章插槽，仅限 API 2。独立页面由路由授权控制 |
 
 ## 编写模块
 

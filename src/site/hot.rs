@@ -60,6 +60,7 @@ pub(super) struct Blocks<'a> {
     pub after: &'a str,
     pub tail: &'a str,
     pub comments: &'a str,
+    pub share: &'a str,
 }
 
 struct Template {
@@ -76,7 +77,7 @@ impl Template {
         draw: impl FnOnce(&Context, Blocks<'_>) -> Result<String>,
     ) -> Result<Self> {
         let prefix = format!("mjx_{}_", hex::encode(rand::random::<[u8; 16]>()));
-        let [csrf, nonce, before, after, tail, comments] =
+        let [csrf, nonce, before, after, tail, comments, share] =
             std::array::from_fn(|i| format!("{prefix}{i}"));
         let anonymous = Context::new(crate::state::RequestContext {
             user: None,
@@ -93,11 +94,12 @@ impl Template {
                 after: &after,
                 tail: &tail,
                 comments: &comments,
+                share: &share,
             },
         )?;
         let mut slots = Vec::new();
         for (at, _) in html.match_indices(&prefix) {
-            let Some(digit @ b'0'..=b'5') = html.as_bytes().get(at + prefix.len()) else {
+            let Some(digit @ b'0'..=b'6') = html.as_bytes().get(at + prefix.len()) else {
                 return Err(Error::internal());
             };
             slots.push((at, usize::from(*digit - b'0')));
@@ -119,6 +121,7 @@ impl Template {
             blocks.after,
             blocks.tail,
             blocks.comments,
+            blocks.share,
         ];
         let size = self.html.len() - self.width * self.slots.len()
             + self
@@ -199,14 +202,15 @@ mod tests {
         let template = Template::build(&ctx, |view, blocks| {
             assert!(view.ip.is_empty());
             Ok(format!(
-                "{}-{}-{}-正文{}{}{}{}-mjx_0",
+                "{}-{}-{}-正文{}{}{}{}{}-mjx_0",
                 view.csrf,
                 view.nonce,
                 view.nonce,
                 blocks.before,
                 blocks.comments,
                 blocks.after,
-                blocks.tail
+                blocks.tail,
+                blocks.share
             ))
         })
         .unwrap();
@@ -218,9 +222,10 @@ mod tests {
                 comments: "<input>",
                 after: "B",
                 tail: "C",
+                share: "D",
             },
         );
-        assert_eq!(first, "abc123-def456-def456-正文A<input>BC-mjx_0");
+        assert_eq!(first, "abc123-def456-def456-正文A<input>BCD-mjx_0");
         let next = Context::new(crate::state::RequestContext {
             csrf: "123".into(),
             nonce: "456".into(),

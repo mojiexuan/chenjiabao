@@ -191,7 +191,7 @@ fn review(csrf: &str, candidate: &Preview) -> String {
         (
             "install",
             "确认安装",
-            "安装后会立即启用。此插件不在前台展示。",
+            "安装后会立即启用。此插件不占用首页或文章插槽。",
         )
     } else {
         (
@@ -379,7 +379,7 @@ fn uninstall(csrf: &str, revision: u64, info: &Info) -> String {
     let confirm = format!(
         r#"<label class="flex items-start gap-2 text-sm leading-6">
         <input class="mt-1 size-4 shrink-0" type="checkbox" name="confirm" value="1" required>
-        <span>确认卸载 <bdi class="break-all font-mono">{id}</bdi>。插件包将从站点移除，恢复时需重新上传。</span>
+        <span>确认卸载 <bdi class="break-all font-mono">{id}</bdi>。插件包和该插件的专属数据将从站点移除，恢复时需重新上传。</span>
         </label>"#
     );
     let remove = form(
@@ -457,6 +457,26 @@ fn grant_fields(info: &Info) -> String {
                 "grant_event_links",
                 "订阅友链申请",
                 "接收新申请通知，不含申请内容。",
+            ),
+            "routes.public" => (
+                "grant_routes",
+                "开放页面和接口",
+                "允许访客通过清单内的独立路径读取插件生成的页面和 JSON。插件不会收到访客身份或查询参数。",
+            ),
+            "storage.private" => (
+                "grant_storage",
+                "读写插件专属数据",
+                "可读取本插件的 1 KiB 存储并在获准的定时任务中更新。插件可将数据公开展示，请勿存放秘密。卸载会删除数据。",
+            ),
+            "tasks.interval" => (
+                "grant_tasks",
+                "执行定时任务",
+                "在后台按清单指定的间隔运行。授权存储后，任务可更新此插件的专属数据。",
+            ),
+            "override.share" => (
+                "grant_share",
+                "替换文章分享区",
+                "替换文章页的标签、导出和分享组件。仅允许一个已启用的插件获得此授权，停用后恢复。",
             ),
             _ => continue,
         };
@@ -585,11 +605,12 @@ fn identity(info: &Info, previous: Option<&str>) -> String {
 
 fn metadata(info: &Info) -> String {
     let slot = match info.slot.as_str() {
-        "none" => "不在前台展示",
+        "none" => "无首页或文章插槽",
         "home.after-hero" => "首页首屏下方",
         "article.before-content" => "文章正文前",
         "article.after-content" => "文章正文后",
         "article.after-article" => "文章页底部",
+        "article.share" => "替换文章分享区",
         _ => "其他位置",
     };
     let list = |items: &[String]| {
@@ -606,13 +627,49 @@ fn metadata(info: &Info) -> String {
             format!(r#"<a href="{path}#{kind}-{id}" target="_blank" rel="noopener" class="link-line mr-3 inline-block max-w-full font-mono text-xs">{id}</a>"#)
         }).collect()
     };
+    let mut details = String::new();
+    if !info.routes.is_empty() {
+        details += r#"<div class="min-w-0 sm:col-span-2"><dt class="field-label">公开页面与 JSON 接口</dt><dd class="break-all font-mono text-xs leading-relaxed">"#;
+        for route in &info.routes {
+            let path = format!("/plugins/{}/{}", esc(&info.id), esc(route));
+            for endpoint in [path.clone(), format!("/api{path}")] {
+                if info.enabled
+                    && !quarantined(info)
+                    && info.grants.iter().any(|g| g == "routes.public")
+                {
+                    let _ = write!(
+                        details,
+                        r#"<a href="{endpoint}" target="_blank" rel="noopener" class="block underline">{endpoint}</a>"#
+                    );
+                } else {
+                    let _ = write!(details, "<span class=\"block\">{endpoint}</span>");
+                }
+            }
+        }
+        details += "</dd></div>";
+    }
+    if let Some(seconds) = info.interval {
+        let _ = write!(
+            details,
+            r#"<div class="min-w-0 sm:col-span-2"><dt class="field-label">定时任务</dt><dd class="break-all text-sm">每 {seconds} 秒运行一次"#
+        );
+        if let Some((time, note)) = &info.last_task {
+            let _ = write!(
+                details,
+                r#"<span class="block text-muted" data-last-task>上次完成于 {}（北京时间） {}</span>"#,
+                esc(time),
+                esc(note)
+            );
+        }
+        details += "</dd></div>";
+    }
     format!(
         r#"<dl class="mt-5 grid min-w-0 gap-x-5 gap-y-4 text-sm sm:grid-cols-2">
         <div><dt class="field-label">展示位置</dt><dd>{slot} <span class="break-all font-mono text-xs text-muted">{}</span></dd></div>
         <div><dt class="field-label">模块大小</dt><dd class="font-mono text-xs">{} B</dd></div>
         <div><dt class="field-label">依赖插件</dt><dd class="break-all" data-requires>{}</dd></div>
         <div><dt class="field-label">依赖此插件</dt><dd class="break-all" data-dependents>{}</dd></div>
-        <div class="min-w-0 sm:col-span-2"><dt class="field-label">插件包 SHA-256</dt>
+        {details}<div class="min-w-0 sm:col-span-2"><dt class="field-label">插件包 SHA-256</dt>
         <dd class="break-all font-mono text-xs leading-relaxed text-muted" data-digest>{}</dd></div></dl>"#,
         esc(&info.slot),
         info.bytes,
