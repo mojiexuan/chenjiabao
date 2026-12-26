@@ -187,7 +187,8 @@ async fn deliver(state: AppState) -> Result<bool> {
         Ok((plugin, epoch, receipt)) => sqlx::query(
             "UPDATE site_settings SET value=jsonb_set(value::jsonb,'{entries}',
              (jsonb_build_array($1::jsonb) || (value::jsonb->'entries')) - 10)::text
-             WHERE key=$2 AND value::jsonb->>'epoch'=$3",
+             WHERE key=$2 AND value::jsonb->>'epoch'=$3
+               AND jsonb_typeof(value::jsonb->'entries')='array'",
         )
         .bind(Json(receipt))
         .bind(key(&plugin))
@@ -240,10 +241,13 @@ impl Job {
         let result = entry.invoke(&state.db, "事件处理", || {
             api::notify(&entry.info, program, &event)
         });
-        // A transport failure has no guest receipt. Keep the job pending
-        // for the automatic restart instead of acknowledging lost work.
+        // The worker can fail, or its guard can close between dispatch and
+        // invocation (including a dependency fault). Neither acknowledges work.
         if let Err(err) = &result
-            && err.status == axum::http::StatusCode::SERVICE_UNAVAILABLE
+            && matches!(
+                err.status,
+                axum::http::StatusCode::SERVICE_UNAVAILABLE | axum::http::StatusCode::NOT_FOUND
+            )
         {
             return Err(Error::internal());
         }

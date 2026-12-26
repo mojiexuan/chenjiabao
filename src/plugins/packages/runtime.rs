@@ -133,6 +133,7 @@ pub(in crate::plugins) async fn reconfigure(
 pub(super) async fn read_stores(
     db: &PgPool,
     wanted: &BTreeMap<String, u64>,
+    budget: Duration,
 ) -> BTreeMap<String, Store> {
     if wanted.is_empty() {
         return BTreeMap::new();
@@ -143,7 +144,7 @@ pub(super) async fn read_stores(
     )
     .bind(ids)
     .fetch_all(db);
-    let Ok(Ok(rows)) = tokio::time::timeout(Duration::from_millis(100), rows).await else {
+    let Ok(Ok(rows)) = tokio::time::timeout(budget, rows).await else {
         tracing::warn!("插件存储暂不可用");
         return BTreeMap::new();
     };

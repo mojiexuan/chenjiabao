@@ -97,6 +97,30 @@ impl Needs {
     }
 
     pub(super) async fn load(&self, state: &AppState, settings: &Value) -> Snapshot {
+        self.snapshot(state, settings, std::time::Duration::from_millis(100))
+            .await
+    }
+
+    // An optional block can be omitted after a short timeout. A dedicated
+    // route needs its store and should distinguish a transient error from 404.
+    pub(super) async fn route(&self, state: &AppState, settings: &Value) -> Result<Snapshot> {
+        let data = self
+            .snapshot(state, settings, std::time::Duration::from_secs(1))
+            .await;
+        if data.stores.len() != self.stores.len() {
+            return Err(Error::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "插件存储暂不可用",
+            ));
+        }
+        Ok(data)
+    }
+    async fn snapshot(
+        &self,
+        state: &AppState,
+        settings: &Value,
+        budget: std::time::Duration,
+    ) -> Snapshot {
         let site = self.site.then(|| Site::public(settings));
         let posts = if self.posts {
             // Coalesce concurrent requests, and reuse the site's normal
@@ -120,7 +144,7 @@ impl Needs {
         } else {
             None
         };
-        let stores = runtime::read_stores(&state.db, &self.stores).await;
+        let stores = runtime::read_stores(&state.db, &self.stores, budget).await;
         Snapshot {
             site,
             posts,

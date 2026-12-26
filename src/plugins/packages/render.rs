@@ -205,8 +205,8 @@ pub(crate) async fn admin_page(state: &AppState, ctx: &Context, id: &str) -> Res
     let db = state.db.clone();
     let info = &entry.info;
     let data = api::Needs::collect(std::iter::once(info))
-        .load(state, &ctx.settings)
-        .await;
+        .route(state, &ctx.settings)
+        .await?;
     let permit = state.wasm_cpu.clone().try_acquire_owned().map_err(|_| {
         Error::new(
             axum::http::StatusCode::SERVICE_UNAVAILABLE,

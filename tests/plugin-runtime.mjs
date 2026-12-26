@@ -48,6 +48,13 @@ export async function testPluginRuntime({pool, request, restart, admin, upload, 
   assert.deepEqual(await request(api + '?secret=private', 200, auth), {count:'1'})
   assert.deepEqual(await request(api.replace(id,other)), {count:'0'})
   assert.deepEqual((await get(other)).data, {})
+  // A missing required store is temporary unavailability, not an empty value
+  // and not a missing route. The unrelated plugin remains available.
+  await pool.query("UPDATE plugin_runtime SET epoch='0' WHERE plugin_id=$1",[other])
+  await request(api.replace(id,other),503)
+  assert.deepEqual(await request(api),{count:'1'})
+  await submit({action:'restart',id:other})
+  assert.deepEqual(await request(api.replace(id,other)),{count:'0'})
   await request(api.replace('status','missing'), 404)
   await request(api.replace('status','%73tatus'), 404)
   await request(api, 403, {method:'POST'})

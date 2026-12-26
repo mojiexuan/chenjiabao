@@ -70,8 +70,8 @@ async fn dispatch(
     }
     let program = entry.program.clone().ok_or_else(Error::not_found)?;
     let data = api::Needs::collect(std::iter::once(&entry.info))
-        .load(&state, &ctx.settings)
-        .await;
+        .route(&state, &ctx.settings)
+        .await?;
     let permit = state
         .wasm_cpu
         .clone()

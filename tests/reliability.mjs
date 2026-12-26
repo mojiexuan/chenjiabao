@@ -55,6 +55,16 @@ export async function testOutbox({pool, request, owner, restart, withReplica, su
   } finally {
     await query('ALTER TABLE site_settings DROP CONSTRAINT reject_ack')
   }
+  // A ledger missing the array must not turn the whole JSON column into
+  // SQL NULL and acknowledge a job without actually persisting a receipt.
+  const intact = await ledger()
+  await query("UPDATE site_settings SET value=(value::jsonb-'entries')::text WHERE key=$1",['pluginEvents.'+permission.id])
+  await query('UPDATE plugin_event_outbox SET available_at=now() WHERE id=(SELECT min(id) FROM plugin_event_outbox)')
+  await wait(async () => (await pending())[0]?.attempts >= 2)
+  await query("UPDATE plugin_event_outbox SET available_at=now()+interval '1 hour'")
+  assert.equal((await pending()).length,3)
+  assert.equal((await ledger()).epoch,intact.epoch)
+  await query('UPDATE site_settings SET value=$1 WHERE key=$2',[JSON.stringify(intact),'pluginEvents.'+permission.id])
   await restart({})
   await withReplica(async () => {
     assert.equal((await pending()).length, 3)
