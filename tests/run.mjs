@@ -13,6 +13,7 @@ import { testAccount } from './rust-account.mjs'
 import { testContent } from './content.mjs'
 import { modules, testPlugins, testDisabledBrowser } from './plugins.mjs'
 import { testThemes, testThemeBrowser } from './themes.mjs'
+import { testPluginCenter, testPluginCenterBrowser } from './plugin-center.mjs'
 
 const ui = createRequire(new URL('../ui/package.json', import.meta.url))
 const { Pool } = ui('pg')
@@ -57,19 +58,27 @@ function checkRegistry() {
   assert.match(themes,/^paper\t[^\t\r\n]+\t/m)
   assert.match(themes,/^jade\t青瓷\t/m)
 }
-async function launch(settings) {
-  child = spawn(exe,[],{cwd,env:settings,windowsHide:true,stdio:'inherit'})
-  for(let i=0;i<100;i++){
-    if(child.exitCode!=null) throw Error('程序未能启动')
-    if(await fetch('http://'+host+':'+settings.PORT+'/healthz').then(r=>r.ok).catch(()=>false))return
-    await sleep(100)
+async function startServer(settings) {
+  const server = spawn(exe,[],{cwd,env:settings,windowsHide:true,stdio:'inherit'})
+  try {
+    for(let i=0;i<100;i++){
+      if(server.exitCode!=null) throw Error('程序未能启动')
+      if(await fetch('http://'+host+':'+settings.PORT+'/healthz').then(r=>r.ok).catch(()=>false))return server
+      await sleep(100)
+    }
+    throw Error('程序启动超时')
+  } catch (error) {
+    await stop(server)
+    throw error
   }
-  throw Error('程序启动超时')
 }
-async function stop() {
-  if(child && child.exitCode==null && child.signalCode==null){
-    const done=once(child,'exit')
-    child.kill()
+async function launch(settings) {
+  child = await startServer(settings)
+}
+async function stop(server = child) {
+  if(server && server.exitCode==null && server.signalCode==null){
+    const done=once(server,'exit')
+    server.kill()
     await done
   }
 }
@@ -146,6 +155,8 @@ try {
       console.log('通过前台浏览器测试')
       await testThemeBrowser(browser,base,pool)
       console.log('通过原生表单切换主题、移动端与深浅色浏览器测试')
+      await testPluginCenterBrowser(browser,base,pool)
+      console.log('通过插件中心无脚本表单、操作日志、移动端与深浅色浏览器测试')
       await stop()
       await launch({...settings,CMS_DISABLED_PLUGINS:modules.join(',')})
       await testDisabledBrowser(browser,base,pool)
@@ -197,14 +208,28 @@ try {
     execFileSync(exe,['--migrate'],{...args,env:pluginSettings})
     const pluginPool = new Pool({host,port,password,user:'test_user',database:pluginSettings.DB_NAME})
     try {
-      await testPlugins(pluginPool,request,async disabledPlugins => {
+      const restart = async overrides => {
         await stop()
-        await launch({...pluginSettings,CMS_DISABLED_PLUGINS:disabledPlugins.join(',')})
+        await launch({...pluginSettings, ...overrides})
+        return () => execFileSync(exe, ['--list-active-plugins'], {
+          ...args, encoding:'utf8', env:{...pluginSettings,...overrides},
+        })
+      }
+      await testPlugins(pluginPool,request,ids => restart({CMS_DISABLED_PLUGINS:ids.join(',')}))
+      console.log('通过评论、影像、友链和工具箱逐个停用、组合停用与恢复测试')
+      await testPluginCenter(base,pluginPool,request,restart,async check => {
+        const PORT = String(await freePort())
+        const replica = await startServer({...pluginSettings,PORT})
+        try {
+          await check('http://'+host+':'+PORT)
+        } finally {
+          await stop(replica)
+        }
       })
+      console.log('通过插件中心权限、在线启停、配置、依赖、持久化、并发与多实例同步测试')
     } finally {
       await pluginPool.end()
     }
-    console.log('通过评论、影像、友链和工具箱逐个停用、组合停用与恢复测试')
   }
   await pool.end()
   pool=null

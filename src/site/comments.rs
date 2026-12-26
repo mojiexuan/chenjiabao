@@ -245,7 +245,8 @@ fn render(ctx: &Context, post: &V, page: &V) -> String {
     };
     let plugin = ctx.theme.attr(r#" data-plugin="comments""#);
     format!(
-        r#"<section id="comments"{plugin} class="pt-8"><header class="mb-10"><p class="eyebrow">回响 / Comments</p><h2 class="mt-3 font-serif text-3xl">评论{count}</h2></header><div id="comment-box">{editor}</div>{tree}</section>"#
+        r#"<section id="comments"{plugin} class="pt-8"><header class="mb-10"><p class="eyebrow">回响 / Comments</p><h2 class="mt-3 font-serif text-3xl">{}{count}</h2></header><div id="comment-box">{editor}</div>{tree}</section>"#,
+        ctx.options.comments_html()
     )
 }
 

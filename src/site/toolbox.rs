@@ -14,7 +14,7 @@ pub(super) async fn render(state: &AppState, ctx: &Context, index: u8) -> String
     let plugin = ctx.theme.attr(r#" data-plugin="toolbox""#);
     let mut out = format!(
         r#"<section{plugin}>{}<div class="grid grid-cols-2 gap-x-6 gap-y-12 sm:gap-x-10 lg:grid-cols-4">"#,
-        section(index, "Toolbox", "在用的工具", "", "")
+        section(index, "Toolbox", ctx.options.toolbox_html(), "", "")
     );
     for (i, g) in groups.iter().enumerate() {
         let _ = write!(

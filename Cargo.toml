@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+arc-swap = "1"
+tower-service = "0.3"
 axum = { version = "0.8", features = ["multipart", "macros"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["compression-gzip", "timeout", "trace", "catch-panic"] }

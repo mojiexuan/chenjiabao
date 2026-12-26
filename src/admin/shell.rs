@@ -48,6 +48,9 @@ pub fn nav_items(modules: Modules) -> Vec<Nav> {
 }
 
 pub fn menu(path: &str) -> Option<Nav> {
+    if path == plugins::PATH {
+        return Some((plugins::PATH, plugins::TITLE, "lucide:blocks"));
+    }
     if path == themes::PATH {
         return Some((themes::PATH, themes::TITLE, "lucide:palette"));
     }

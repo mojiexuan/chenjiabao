@@ -1,6 +1,6 @@
 // 只在 tests/run.mjs 初始化的临时集群执行。借用既有文章、相册和账号，不修改正文。
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { session, formSession } from './session.mjs'
 import { modules } from './plugins.mjs'
 
 const path = '/admin/themes'
@@ -8,17 +8,6 @@ const article = '/posts/test-extensions'
 const extensions = ['article.copy-code', 'article.related']
 const stored = async pool => (await pool.query("SELECT value FROM site_settings WHERE key='siteTheme'")).rows[0]?.value
 const clear = pool => pool.query("DELETE FROM site_settings WHERE key='siteTheme'")
-
-async function session(pool, role = 'super_admin') {
-  const token = randomBytes(32).toString('base64url')
-  const hash = createHash('sha256').update(token).digest('hex')
-  const result = await pool.query(
-    "INSERT INTO sessions(user_id,token_hash,expires_at) SELECT id,$1,now()+interval '10 minutes' FROM users WHERE role=$2 ORDER BY id LIMIT 1",
-    [hash, role],
-  )
-  assert.equal(result.rowCount, 1)
-  return { token, remove: () => pool.query('DELETE FROM sessions WHERE token_hash=$1', [hash]) }
-}
 
 // 直接检查 HTTP 文档，避免浏览器脚本改变服务端结果。
 function theme(html, expected) {
@@ -47,14 +36,7 @@ function management(html, current) {
 }
 
 async function visitor(base, user) {
-  const initial = 'mjx_session=' + user.token
-  const response = await fetch(base + '/api/auth/session', { headers: { cookie: initial } })
-  assert.equal(response.status, 200)
-  await response.text()
-  const seed = response.headers.getSetCookie().find(v => v.includes('mjx_csrf='))
-  const csrf = response.headers.get('x-csrf-token')
-  assert.ok(seed && csrf)
-  const headers = { cookie: initial + '; ' + seed.split(';')[0] }
+  const { headers, csrf } = await formSession(base, user)
   const submit = async (value, status, token = csrf) => {
     const r = await fetch(base + path, {
       headers, redirect:'manual', method:'POST', body:new URLSearchParams({ _csrf:token,theme:value }),

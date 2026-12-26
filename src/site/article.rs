@@ -130,29 +130,38 @@ fn related(items: &[V], theme: &crate::themes::Theme) -> String {
     )
 }
 
-pub(crate) fn code_copy(view: &Article<'_>, prose: &str) -> Option<String> {
-    fn button(attr: &str) -> String {
+pub(crate) fn copy_buttons(label: &str) -> [String; 2] {
+    let label = esc(label);
+    let title = if label == crate::plugins::options::COPY.default {
+        String::new()
+    } else {
+        format!(r#" title="{label}""#)
+    };
+    ["", r#" data-plugin="article.copy-code""#].map(|attr| {
         format!(
-            r#"<button type="button" data-copy="code" class="code-copy"{attr} aria-label="复制代码">{}{}</button></pre>"#,
+            r#"<button type="button" data-copy="code" class="code-copy"{attr} aria-label="{label}"{title}>{}{}</button></pre>"#,
             icon("copy", "size-4"),
             icon("check", "size-4 copy-ok")
         )
-    }
-    static BASE: LazyLock<String> = LazyLock::new(|| button(""));
-    static THEMED: LazyLock<String> =
-        LazyLock::new(|| button(r#" data-plugin="article.copy-code""#));
+    })
+}
+
+pub(crate) fn code_copy(view: &Article<'_>, prose: &str) -> Option<String> {
+    static DEFAULTS: LazyLock<[String; 2]> =
+        LazyLock::new(|| copy_buttons(crate::plugins::options::COPY.default));
     prose.contains("</pre>").then(|| {
-        let html = if view.theme.is_default() {
-            &*BASE
-        } else {
-            &*THEMED
-        };
-        prose.replace("</pre>", html)
+        let buttons = view
+            .options
+            .copy_buttons
+            .as_ref()
+            .unwrap_or_else(|| LazyLock::force(&DEFAULTS));
+        prose.replace("</pre>", &buttons[usize::from(!view.theme.is_default())])
     })
 }
 
 pub(crate) fn recommendations(view: &Article<'_>) -> String {
-    related(view.related, view.theme)
+    let count = view.options.related_limit().min(view.related.len());
+    related(&view.related[..count], view.theme)
 }
 
 pub async fn show(
@@ -172,6 +181,7 @@ pub async fn show(
     let (toc, drawer) = contents(data["toc"].list());
     let view = Article {
         theme: ctx.theme,
+        options: &ctx.options,
         post,
         related: data["related"].list(),
         canonical: &format!("{}{path}", ctx.base),

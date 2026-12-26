@@ -174,6 +174,7 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         serde_json::json!([]).into()
     };
     let ctx = Context::new(crate::state::RequestContext {
+        options: s.options.clone(),
         theme,
         modules,
         navigation: s.navigation.clone(),

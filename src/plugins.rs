@@ -3,6 +3,8 @@
 pub(crate) mod comments;
 pub(crate) mod gallery;
 pub(crate) mod links;
+pub(crate) mod manager;
+pub(crate) mod options;
 pub(crate) mod toolbox;
 
 use crate::{
@@ -10,7 +12,6 @@ use crate::{
     kernel::{Event, Kernel, Plugin, Registry, Slot, Topic},
     site, syndication,
 };
-use std::env;
 
 pub const SEARCH_DEFAULT: &str = "search.postgres";
 pub const PLUGINS: &[Plugin] = &[
@@ -63,6 +64,15 @@ pub const PLUGINS: &[Plugin] = &[
 ];
 
 fn clear_public_cache(state: &AppState, event: Event<'_>) {
+    invalidate_view(state, event);
+    // A write accepted before a remount can commit after the new cache has
+    // already been populated. Clear both views without replaying listeners.
+    if let Some(manager) = state.manager.upgrade() {
+        manager.invalidate_newer_view(state, event);
+    }
+}
+
+fn invalidate_view(state: &AppState, event: Event<'_>) {
     if let Event::AdminChanged { resource, .. } = event {
         if matches!(resource, "themes" | "settings") {
             state.config.invalidate();
@@ -76,13 +86,8 @@ fn clear_public_cache(state: &AppState, event: Event<'_>) {
 }
 
 pub fn build() -> Result<Kernel, String> {
-    let disabled = env::var("CMS_DISABLED_PLUGINS").unwrap_or_default();
-    let provider = env::var("CMS_SEARCH_PROVIDER").unwrap_or_default();
-    let provider = match provider.trim() {
-        "" => SEARCH_DEFAULT,
-        id => id,
-    };
-    Registry::new(PLUGINS).build(&disabled, provider)
+    let policy = manager::Policy::environment();
+    Registry::new(PLUGINS).build(&policy.disabled.join(","), &policy.provider)
 }
 
 pub fn list(kernel: &Kernel) {

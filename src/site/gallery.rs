@@ -7,7 +7,7 @@ pub async fn index(
     let data = crate::plugins::gallery::index(&state).await?;
     let albums = data["albums"].list();
     let photos = data["photos"].list();
-    let desc = "一些光影，一些日常。点开看大图，方向键可以翻页。";
+    let desc = ctx.options.gallery_intro();
     let mut body = page_header("Gallery", "影像", desc, "");
     body.push_str("<div");
     body.push_str(ctx.theme.attr(r#" data-plugin="gallery""#));

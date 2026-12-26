@@ -1,7 +1,8 @@
-//! Native extension API. The mutable registration phase ends before the listener
-//! starts. Requests see only preselected handlers, never the plugin graph.
+//! Each published generation is immutable. Requests see only preselected
+//! handlers, never the plugin graph or partially installed routes.
 mod article;
 mod events;
+mod lifecycle;
 mod modules;
 mod registry;
 
@@ -9,6 +10,8 @@ use crate::{AppState, Result};
 pub use article::{Article, ArticleExtensions, Filter, Render, Slot};
 use axum::Router;
 pub use events::{Event, Listener, Topic};
+pub(crate) use lifecycle::Lifecycle;
+pub use lifecycle::{Start, Stop};
 pub use modules::{Module, Modules};
 pub use registry::{Kernel, Plugin, Registry};
 use serde_json::Value;
@@ -88,8 +91,8 @@ struct Assembly {
     providers: Vec<(&'static str, SearchProvider)>,
 }
 
-/// A plugin receives this only during startup. Route conflicts fail the entire
-/// build, before the server binds. The host always installs the security layers.
+/// Plugins receive this only when assembling a candidate. Route conflicts fail
+/// the entire build before publication. The host installs the security layers.
 pub struct Registrar<'a> {
     owner: &'static str,
     modules: Modules,

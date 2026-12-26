@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 pub struct Article<'a> {
     pub theme: &'static crate::themes::Theme,
+    pub(crate) options: &'a crate::plugins::options::Options,
     pub post: &'a Value,
     pub related: &'a [Value],
     pub canonical: &'a str,

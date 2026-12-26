@@ -144,6 +144,9 @@ fn results(modules: Modules, role: Audience, target: &str, term: &str, data: &V)
         if !q.is_empty() && (matches("主题管理") || matches("/admin/themes")) {
             admin_items += &option(&mut i, "/admin/themes", "主题管理", "palette", "");
         }
+        if !q.is_empty() && (matches("插件管理") || matches("/admin/plugins")) {
+            admin_items += &option(&mut i, "/admin/plugins", "插件管理", "blocks", "");
+        }
         html += &group("后台", &admin_items);
     }
     let mut actions = vec![
@@ -227,6 +230,17 @@ pub async fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_entry_requires_an_admin_search() {
+        let search = |role, term| results(Modules::default(), role, "/", term, &V::Null);
+        for term in ["插件", "plugins"] {
+            assert!(search(Audience::Admin, term).contains("/admin/plugins"));
+            assert!(!search(Audience::Member, term).contains("/admin/plugins"));
+            assert!(!search(Audience::Guest, term).contains("/admin/plugins"));
+        }
+        assert!(!search(Audience::Admin, "").contains("/admin/plugins"));
+    }
 
     #[test]
     fn precomputed_panels_separate_roles_and_omit_disabled_modules() {

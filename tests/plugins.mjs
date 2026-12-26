@@ -305,6 +305,14 @@ async function readOnly(request, admin) {
   }
 }
 
+// 同一组公开页面、聚合查询和写入断言也用于验证后台在线变更。
+export async function checkModules(request, admin, on) {
+  await publicSite(request, on)
+  await comments(request, admin, on.comments)
+  await management(request, admin, on)
+  await writes(admin, on)
+}
+
 export async function testPlugins(pool, request, restart) {
   const token = await seed(pool)
   const baseline = await snapshot(pool)
@@ -319,10 +327,7 @@ export async function testPlugins(pool, request, restart) {
     const on = Object.fromEntries(modules.map(id => [id, !disabled.includes(id)]))
     await restart(disabled)
     try {
-      await publicSite(request, on)
-      await comments(request, admin, on.comments)
-      await management(request, admin, on)
-      await writes(admin, on)
+      await checkModules(request, admin, on)
       if (!disabled.length) await readOnly(request, admin)
       assert.deepEqual(await snapshot(pool), baseline, '停用或重启后不应改动已有内容和设置')
     } catch (error) {

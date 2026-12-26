@@ -19,7 +19,7 @@ pub use pages::{Layout, esc, icon, layout};
 pub use state::{AppState, Context};
 
 use axum::http::StatusCode;
-use axum::{Router, extract::DefaultBodyLimit, middleware, routing::get};
+use axum::{Router, ServiceExt, extract::DefaultBodyLimit, middleware, routing::get};
 use std::{env, net::SocketAddr, time::Duration};
 use tower_http::{
     catch_panic::CatchPanicLayer, compression::CompressionLayer, timeout::TimeoutLayer,
@@ -59,6 +59,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Err("请设置 DB_PASSWORD".into());
     }
     let pool = db::pool().await?;
+    if env::args().any(|s| s == "--list-active-plugins") {
+        plugins::list(&plugins::manager::configured(&pool).await?);
+        return Ok(());
+    }
     if env::args().any(|s| s == "--migrate") {
         db::migrate(&pool).await?;
         tracing::info!("数据库已就绪");
@@ -82,14 +86,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     .parse()?;
     let base =
         env::var("NUXT_PUBLIC_SITE_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
-    let kernel = plugins::build()?;
-    tracing::info!(
-        plugins = kernel.active.len(),
-        search = kernel.search_provider,
-        "插件装配完成"
-    );
-    let state = AppState::new(pool, secret, production, base, kernel.extensions, fallback).await;
-    let app = http_app(state, kernel.routes);
+    let shared = state::Shared::new(pool, secret, production, base, fallback).await;
+    let app = plugins::manager::Live::start(shared).await?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("Listening on http://{}", listener.local_addr()?);
     axum::serve(

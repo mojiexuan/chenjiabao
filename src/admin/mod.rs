@@ -22,6 +22,7 @@ mod forms;
 mod gallery;
 mod lists;
 mod pages;
+mod plugins;
 mod posts;
 mod read;
 mod settings;
@@ -54,6 +55,7 @@ pub fn router() -> Router<AppState> {
     .route("/admin", get(page))
     .route("/admin/", get(page))
     .route(themes::PATH, get(page).post(themes::activate))
+    .route(plugins::PATH, get(plugins::page).post(plugins::change))
     .route(ENCODED_API, any(api))
 }
 
@@ -157,13 +159,17 @@ async fn page(
         }
         _ => title,
     };
-    Ok(layout(
-        &ctx,
+    Ok(document(&ctx, &title, &full))
+}
+
+fn document(ctx: &Context, title: &str, full: &str) -> Response {
+    layout(
+        ctx,
         &format!("{} · 管理后台 · {}", title, text(&ctx.settings, "siteName")),
         r#"<meta name="robots" content="noindex,nofollow">"#,
-        &full,
+        full,
         crate::Layout::Admin,
-    ))
+    )
 }
 
 async fn api(

@@ -1,9 +1,13 @@
-use crate::{Error, Result};
+use crate::{
+    Error, Result,
+    kernel::{Extensions, Lifecycle},
+    plugins::{manager::Manager, options::Options},
+};
 use moka::future::Cache;
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
 
@@ -38,6 +42,7 @@ fn value_size(v: &Value) -> usize {
 
 pub type Context = Arc<RequestContext>;
 pub struct RequestContext {
+    pub options: Arc<Options>,
     pub theme: &'static crate::themes::Theme,
     pub modules: crate::kernel::Modules,
     pub navigation: Arc<crate::site::Navigation>,
@@ -60,14 +65,31 @@ impl std::ops::Deref for AppState {
     }
 }
 pub struct Services {
-    pub config: crate::content::SettingsCache,
-    pub extensions: crate::kernel::Extensions,
+    pub config: Arc<crate::content::SettingsCache>,
+    pub extensions: Extensions,
+    pub options: Arc<Options>,
     pub navigation: Arc<crate::site::Navigation>,
+    cache: Cache<String, Arc<Value>>,
+    pub(crate) manager: Weak<Manager>,
+    pub(crate) lifecycle: Lifecycle,
+    pub(crate) shared: Arc<Shared>,
+}
+
+impl std::ops::Deref for Services {
+    type Target = Shared;
+    fn deref(&self) -> &Shared {
+        &self.shared
+    }
+}
+
+// Process-wide resources must survive a remount. In particular reconfiguring
+// a plugin cannot reset a rate limit or create another database pool.
+pub struct Shared {
+    fallback: &'static crate::themes::Theme,
     pub db: PgPool,
     pub production: bool,
     pub secret: String,
     pub base: String,
-    cache: Cache<String, Arc<Value>>,
     pub rendered: Cache<String, Arc<crate::markdown::Rendered>>,
     pub og: Cache<String, axum::body::Bytes>,
     limits: Cache<String, Arc<Mutex<Window>>>,
@@ -75,15 +97,14 @@ pub struct Services {
     pub trust_proxy: bool,
     pub cpu: Arc<tokio::sync::Semaphore>,
 }
-impl AppState {
+impl Shared {
     pub async fn new(
         db: PgPool,
         secret: String,
         production: bool,
         base: String,
-        extensions: crate::kernel::Extensions,
         fallback: &'static crate::themes::Theme,
-    ) -> Self {
+    ) -> Arc<Self> {
         let redis = match (std::env::var("REDIS_HOST"), std::env::var("REDIS_PORT")) {
             (Ok(host), Ok(port)) if !host.is_empty() && !port.is_empty() => {
                 let connect = async {
@@ -100,7 +121,7 @@ impl AppState {
             }
             _ => None,
         };
-        Self::from_parts(db, secret, production, base, extensions, redis, fallback)
+        Self::from_parts(db, secret, production, base, redis, fallback)
     }
 
     pub(crate) fn from_parts(
@@ -108,26 +129,16 @@ impl AppState {
         secret: String,
         production: bool,
         base: String,
-        extensions: crate::kernel::Extensions,
         redis: Option<redis::aio::ConnectionManager>,
         fallback: &'static crate::themes::Theme,
-    ) -> Self {
-        Self(Arc::new(Services {
-            config: crate::content::SettingsCache::new(fallback),
-            navigation: Arc::new(crate::site::Navigation::new(extensions.modules)),
-            extensions,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            fallback,
             db,
             secret,
             production,
             base,
             redis,
-            cache: Cache::builder()
-                .max_capacity(32 << 20)
-                .weigher(|_: &String, v: &Arc<Value>| {
-                    value_size(v).clamp(1 << 14, u32::MAX as usize) as u32
-                })
-                .time_to_live(Duration::from_secs(5))
-                .build(),
             rendered: Cache::builder()
                 .max_capacity(32 << 20)
                 .weigher(|_: &String, v: &Arc<crate::markdown::Rendered>| {
@@ -146,6 +157,50 @@ impl AppState {
             cpu: Arc::new(tokio::sync::Semaphore::new(
                 std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8)),
             )),
+        })
+    }
+}
+
+impl AppState {
+    pub(crate) fn mount(
+        shared: Arc<Shared>,
+        manager: Weak<Manager>,
+        extensions: Extensions,
+        options: Options,
+        lifecycle: Lifecycle,
+        previous: Option<&AppState>,
+    ) -> Self {
+        let modules = extensions.modules;
+        // Settings, aggregate queries and navigation depend on the module set.
+        // A late read from the outgoing generation cannot refill the new cache.
+        let (config, navigation, cache) =
+            match previous.filter(|old| old.extensions.modules == modules) {
+                Some(old) => (
+                    old.config.clone(),
+                    old.navigation.clone(),
+                    old.cache.clone(),
+                ),
+                None => (
+                    Arc::new(crate::content::SettingsCache::new(shared.fallback)),
+                    Arc::new(crate::site::Navigation::new(modules)),
+                    Cache::builder()
+                        .max_capacity(32 << 20)
+                        .weigher(|_: &String, v: &Arc<Value>| {
+                            value_size(v).clamp(1 << 14, u32::MAX as usize) as u32
+                        })
+                        .time_to_live(Duration::from_secs(5))
+                        .build(),
+                ),
+            };
+        Self(Arc::new(Services {
+            shared,
+            manager,
+            extensions,
+            options: Arc::new(options),
+            lifecycle,
+            config,
+            navigation,
+            cache,
         }))
     }
 

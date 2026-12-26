@@ -15,6 +15,7 @@ pub struct Plugin {
     pub optional: bool,
     pub(super) module: Option<Module>,
     pub install: fn(&mut Registrar<'_>) -> Registration,
+    pub(super) start: Option<super::Start>,
 }
 
 impl Plugin {
@@ -31,10 +32,18 @@ impl Plugin {
             requires,
             optional: false,
             install,
+            start: None,
         }
     }
     pub const fn optional(mut self) -> Self {
         self.optional = true;
+        self
+    }
+
+    /// Prepare generation-local resources. Release is deferred until the last
+    /// request that can use this instance has completed.
+    pub const fn lifecycle(mut self, start: super::Start) -> Self {
+        self.start = Some(start);
         self
     }
 

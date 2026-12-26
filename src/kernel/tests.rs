@@ -18,14 +18,21 @@ fn state(extensions: Extensions) -> AppState {
     let pool = PgPoolOptions::new()
         .connect_lazy("postgres://127.0.0.1:1/unused")
         .unwrap();
-    AppState::from_parts(
+    let shared = crate::state::Shared::from_parts(
         pool,
         String::new(),
         false,
         String::new(),
-        extensions,
         None,
         crate::themes::default_theme(),
+    );
+    AppState::mount(
+        shared,
+        Default::default(),
+        extensions,
+        Default::default(),
+        Lifecycle::default(),
+        None,
     )
 }
 
@@ -183,8 +190,11 @@ async fn search_is_resolved_once_and_bad_selections_fail_fast() {
 }
 
 fn view() -> Article<'static> {
+    static OPTIONS: std::sync::LazyLock<crate::plugins::options::Options> =
+        std::sync::LazyLock::new(Default::default);
     Article {
         post: &Value::Null,
+        options: &OPTIONS,
         related: &[],
         canonical: "https://example.invalid/posts/example",
         theme: crate::themes::default_theme(),
@@ -244,6 +254,43 @@ fn optional_article_extensions_preserve_unmodified_content_when_disabled() {
         .article;
     assert!(matches!(off.filter(&v, html), Cow::Borrowed(_)));
     assert_eq!(off.render(Slot::AfterArticle, &v), "");
+}
+
+#[test]
+fn article_options_affect_only_the_selected_view() {
+    let hooks = Registry::new(PLUGINS)
+        .build("", SEARCH_DEFAULT)
+        .unwrap()
+        .extensions
+        .article;
+    let options = crate::plugins::options::Options::parse(&std::collections::BTreeMap::from([
+        ("article.copy-code".into(), "复制 & 试用".into()),
+        ("article.related".into(), "1".into()),
+    ]))
+    .unwrap();
+    let posts = [json!({"slug":"first"}), json!({"slug":"second"})];
+    let original = Article {
+        related: &posts,
+        ..view()
+    };
+    let custom = Article {
+        options: &options,
+        ..original
+    };
+    let html = "<pre>test</pre>";
+    assert!(
+        hooks
+            .filter(&custom, html)
+            .contains(r#"title="复制 &amp; 试用""#)
+    );
+    let cards = hooks.render(Slot::AfterArticle, &custom);
+    assert!(cards.contains("/posts/first") && !cards.contains("/posts/second"));
+    assert!(
+        hooks
+            .render(Slot::AfterArticle, &original)
+            .contains("/posts/second")
+    );
+    assert!(!hooks.filter(&original, html).contains(" title="));
 }
 
 #[tokio::test]

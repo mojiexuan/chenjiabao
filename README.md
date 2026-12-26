@@ -28,6 +28,7 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/me` | 个人资料、评论与登录设备 |
 | `/admin` | 内容、素材、用户、站点管理 |
 | `/admin/themes` | 超级管理员切换前台主题 |
+| `/admin/plugins` | 超级管理员管理插件、依赖与操作记录 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
 
 ## 切换主题
@@ -38,15 +39,17 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 
 ## 内置插件
 
-运行 `./chenjiabao --list-plugins` 查看装配结果、接口版本、依赖关系和当前搜索服务。该命令无需连接数据库。默认启用全部内置插件，升级无须修改现有配置。
+超级管理员打开 [插件管理](http://127.0.0.1:3000/admin/plugins)，或按 `Ctrl+K` 搜索“插件”。评论、相册、友链、工具箱、代码复制和相关推荐可以单独启用、停用和重启。展开“配置与依赖”可保存选项、恢复默认值、查看依赖和反向依赖。切换在本进程即时生效，已有请求正常完成。多实例通常在约 5 秒内同步。
 
-四个业务插件可独立启停，包括评论 `comments`、相册 `gallery`、友链 `links` 和工具箱 `toolbox`。例如只想隐藏相册与工具箱，在启动目录的 `.env` 中写入以下配置并重启服务。
+运行 `./chenjiabao --list-plugins` 离线查看内置清单、启动环境限制和当前搜索服务。运行 `./chenjiabao --list-active-plugins` 会额外读取 PostgreSQL 中保存的插件状态，展示该环境下的有效装配结果。正式启动也会先读取数据库，确保已停用的插件不会意外开放。请先启动 PostgreSQL 并完成首次迁移。
+
+部署时如需强制关闭某些功能，可在启动目录的 `.env` 中写入以下配置并重启服务。
 
 ```dotenv
 CMS_DISABLED_PLUGINS=gallery,toolbox
 ```
 
-前台、后台、搜索和接口会同步调整。清空该变量并重启即可恢复全部模块，启停本身不会改动原数据或设置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。插件随二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
+管理中心无法解除部署限制。清空变量并重启后会沿用管理中心已保存的启停状态。停用保留数据和配置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。所有插件随单个二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
 
 ## 从源码构建
 
@@ -89,6 +92,7 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 插件管理中心引入前的第三阶段回退点为 [a71d558](https://github.com/mojiexuan/chenjiabao/commit/a71d5586f9f8c6d5c8c25cf1a3704d1866b911e2)。第三阶段会忽略数据库内的插件设置。回退前用 `CMS_DISABLED_PLUGINS` 明确指定需要继续停用的插件。
 - 主题引擎引入前的第二阶段回退点为 [e7b87fb](https://github.com/mojiexuan/chenjiabao/commit/e7b87fb7f2f5e38ffc604640d6df59cfd7c12784)。选择的主题 ID 记录在现有站点设置表，旧版会忽略这个键。
 - 业务插件拆分前的第一阶段回退点为 [9376317](https://github.com/mojiexuan/chenjiabao/commit/93763170ade3980e61c45512ae82277972e2fb9c)。回退前从 `CMS_DISABLED_PLUGINS` 移除旧程序不认识的四个业务插件 ID。
 - 微内核重构前的 Rust 回退点为 [080e1ca](https://github.com/mojiexuan/chenjiabao/commit/080e1ca18e7b557aee28a8bf00f98a8a62623d48)。本阶段没有数据库结构变更。

@@ -11,12 +11,7 @@ pub(super) async fn index(
     } else {
         format!("{} 位邻居", list.len())
     };
-    let mut out = page_header(
-        "Friends",
-        "友链",
-        "互联网上还有很多认真写东西的人，这些是我常逛的。",
-        &count,
-    );
+    let mut out = page_header("Friends", "友链", ctx.options.links_intro(), &count);
     out.push_str("<div");
     out.push_str(ctx.theme.attr(r#" data-plugin="links""#));
     out.push_str(r#" class="container-page space-y-28 pt-10 md:space-y-36">"#);
