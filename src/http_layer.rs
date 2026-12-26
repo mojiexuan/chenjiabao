@@ -76,9 +76,16 @@ async fn extract_package(req: &mut Request) -> Result<Option<String>> {
                 token = Some(field.text().await.map_err(|_| bad())?)
             }
             Some("package") if package.is_none() => {
+                if !field
+                    .file_name()
+                    .and_then(|name| name.rsplit_once('.'))
+                    .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("zip"))
+                {
+                    return Err(Error::bad_request("请选择扩展名为 .zip 的插件包"));
+                }
                 let bytes = field.bytes().await.map_err(|_| bad())?;
                 if bytes.is_empty() || bytes.len() > MAX_PACKAGE_BYTES {
-                    return Err(Error::bad_request("请选择不超过 96 KiB 的插件包"));
+                    return Err(Error::bad_request("请选择不超过 96 KiB 的 ZIP 插件包"));
                 }
                 package = Some(bytes);
             }
@@ -282,4 +289,40 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         headers.insert("content-security-policy",format!("default-src 'self'; connect-src {connect}; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'nonce-{}'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https:; worker-src 'self' blob:",ctx.nonce).parse().unwrap());
     }
     Ok(res)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn multipart(filename: &str) -> Request {
+        let body = format!(
+            "--sample\r\nContent-Disposition: form-data; name=\"package\"{filename}\r\nContent-Type: application/zip\r\n\r\npayload\r\n--sample--\r\n"
+        );
+        Request::builder()
+            .method("POST")
+            .uri("/admin/plugins/packages/preview")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=sample")
+            .header("x-csrf-token", "token")
+            .body(Body::from(body))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn header_csrf_does_not_skip_the_package_filename_check() {
+        for filename in [
+            "",
+            r#"; filename="file.mjx.json""#,
+            r#"; filename="bundle.zip.txt""#,
+        ] {
+            let error = validate_csrf(&mut multipart(filename), "token")
+                .await
+                .unwrap_err();
+            assert_eq!(error.status, StatusCode::BAD_REQUEST);
+        }
+        let mut req = multipart(r#"; filename="bundle.ZiP""#);
+        validate_csrf(&mut req, "token").await.unwrap();
+        // Archive contents are checked in the package registry.
+        assert_eq!(to_bytes(req.into_body(), 16).await.unwrap(), "payload");
+    }
 }

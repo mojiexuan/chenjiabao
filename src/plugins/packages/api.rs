@@ -209,7 +209,8 @@ impl Snapshot {
             }
             match request.data.posts {
                 Some([rest @ .., _]) => request.data.posts = Some(rest),
-                _ => return Err(Error::bad_request("插件输入超过 4096 字节")),
+                // A host input that does not fit the ABI is not a guest fault.
+                _ => return Ok(String::new()),
             }
         }
     }

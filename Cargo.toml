@@ -8,6 +8,8 @@ publish = false
 arc-swap = "1"
 tower-service = "0.3"
 semver = "1"
+flate2 = "1"
+crc32fast = "1"
 wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
 wasmparser = { version = "0.228.0", default-features = false }
 axum = { version = "0.8", features = ["multipart", "macros"] }

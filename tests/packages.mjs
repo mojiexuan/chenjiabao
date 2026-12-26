@@ -1,24 +1,28 @@
 // These flows use only the isolated Postgres databases created by run.mjs.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { noteModule } from '../examples/plugins/build.mjs'
+import { pluginZip } from '../examples/plugins/zip.mjs'
 import { session, formSession } from './session.mjs'
 import { testExtensions, testExtensionsBrowser } from './extensions.mjs'
+import { sample, unpack, variant } from './plugin-zip.mjs'
+import { testQuarantine } from './quarantine.mjs'
 
 const path = '/admin/plugins/packages'
 const preview = path + '/preview'
 const article = '/posts/center-post'
-const example = n => fileURLToPath(new URL('../examples/plugins/reading-note-v' + n + '.mjx.json', import.meta.url))
-const first = readFileSync(example(1))
-const second = readFileSync(example(2))
-const { id } = JSON.parse(first)
+const original = sample('reading-note-v1')
+const replacement = sample('reading-note-v2')
+const first = original.bytes
+const second = replacement.bytes
+const { id } = original.manifest
+const legacy = Buffer.from(JSON.stringify({...original.manifest, wasm:original.wasm.toString('base64')}))
+const emptyWasm = Buffer.from('AGFzbQEAAAA=', 'base64')
 const marker = 'data-extension="' + id + '"'
 const tip = '读到这里，哪一句最值得记下来？'
 const updated = '合上这一页之前，试着用自己的话，给今天读到的内容起一个新标题。'
-const pack = patch => Buffer.from(JSON.stringify({ ...JSON.parse(first), ...patch }))
+const pack = (patch, deflate) => variant(original, patch, deflate)
 const digest = data => createHash('sha256').update(data).digest('hex')
 
 const settings = async pool => {
@@ -54,19 +58,20 @@ export async function testPackages(base, pool, request, restart, withReplica) {
   const initial = await settings(pool)
   let revision = initial.pluginCenter.revision
 
-  const upload = (bytes, status = 200, user = admin, csrf = user.csrf) => {
+  const upload = (bytes, status = 200, user = admin, csrf = user.csrf, filename = 'note.zip') => {
     const form = new FormData()
     form.append('_csrf', csrf)
-    form.append('package', new Blob([bytes], {type:'application/json'}), 'note.mjx.json')
+    form.append('package', new Blob([bytes], {type:'application/zip'}), filename)
     return request(preview, status, { method:'POST', headers:user.headers, body:form })
   }
 
-  // Submit the actual inspected bytes, including whitespace and trailing newline.
+  // Confirm exactly the original ZIP bytes, including compression and metadata.
   const inspect = async (bytes, action, checked = []) => {
+    const {manifest, wasm} = unpack(bytes)
     const html = await upload(bytes)
     assert.ok(html.includes('data-action="' + action + '"'))
     const fields = html.match(/<input\b[^>]*name="grant_[^>]*>/g) || []
-    assert.equal(fields.length, JSON.parse(bytes).permissions?.length || 0)
+    assert.equal(fields.length, manifest.permissions?.length || 0)
     assert.deepEqual(fields.filter(tag => tag.includes(' checked')).map(tag => tag.match(/name="([^"]+)"/)[1]).sort(), checked)
     const hidden = name => {
       const input = html.match(/<input\b[^>]*>/g).find(tag => tag.includes('name="' + name + '"'))
@@ -76,8 +81,8 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     assert.equal(hidden('revision'), String(revision))
     assert.equal(hidden('bundle'), bytes.toString('base64'))
     assert.equal(hidden('digest'), digest(bytes))
-    assert.ok(!html.includes(JSON.parse(bytes).wasm))
-    return { action, id:JSON.parse(bytes).id, digest:hidden('digest'), bundle:hidden('bundle') }
+    assert.ok(!html.replace(hidden('bundle'), '').includes(wasm.toString('base64')))
+    return { action, id:manifest.id, digest:hidden('digest'), bundle:hidden('bundle') }
   }
   const submit = async (params, status = 303, user = admin, target = path) => {
     await request(target, status, {
@@ -102,17 +107,31 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     await upload(first, 403, admin, '')
     await upload(first, 403, admin, visitor.csrf)
     await upload(Buffer.alloc(96 * 1024 + 1, 32), 400)
+    await upload(first, 400, admin, admin.csrf, 'note.json')
+    await upload(first, 200, admin, admin.csrf, 'note.ZIP')
+    await upload(legacy, 400)
+    await upload(pluginZip(JSON.parse(legacy), original.wasm), 400)
+    await upload(first.subarray(0, -1), 400)
+    await upload(pack({wasm:Buffer.alloc(65537)}, true), 400)
+    await upload(pack({name:'x'.repeat(8193)}, true), 400)
+    // Flip only a UTF-8 continuation byte. The resulting text and Wasm are
+    // still valid, so the checksum is what must reject this archive.
+    const corrupt = Buffer.from(first)
+    const textAt = corrupt.indexOf(tip)
+    assert.ok(textAt > 0)
+    corrupt[textAt + 2] ^= 1
+    await upload(corrupt, 400)
     const duplicate = new FormData()
     duplicate.append('_csrf', admin.csrf)
-    for (const bytes of [first, second]) duplicate.append('package', new Blob([bytes]), 'note.mjx.json')
+    for (const bytes of [first, second]) duplicate.append('package', new Blob([bytes]), 'note.zip')
     await request(preview, 400, {method:'POST', headers:admin.headers, body:duplicate})
     const query = '/fragments/search?q=' + encodeURIComponent('插件包')
     assert.ok((await request(query, 200, {headers:admin.headers})).includes(path))
     assert.ok(!(await request(query, 200, {headers:visitor.headers})).includes(path))
     for (const fields of [
       {id:'comments'}, {id:'ext.invalid/path'}, {api:99}, {version:'next'}, {slot:'unknown'},
-      {requires:['ext.unknown']}, {requires:[id]}, {wasm:'not wasm'}, {wasm:'AGFzbQEAAAA='},
-      {wasm:Buffer.alloc(64 * 1024 + 1).toString('base64')},
+      {requires:['ext.unknown']}, {requires:[id]}, {wasm:Buffer.from('not wasm')}, {wasm:emptyWasm},
+      {wasm:Buffer.alloc(64 * 1024 + 1)},
     ]) await upload(pack(fields), 400)
 
     const install = await inspect(first, 'install')
@@ -124,9 +143,11 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     await submit({...install, grant_admin:'1'}, 400)
     await submit({...install, digest:'0'.repeat(64)}, 400)
     await submit({...install, bundle:second.toString('base64')}, 400)
-    const invalid = pack({wasm:'AGFzbQEAAAA='})
-    await submit({...install, bundle:invalid.toString('base64'), digest:digest(invalid)}, 400)
+    for (const invalid of [pack({wasm:emptyWasm}), legacy, corrupt]) {
+      await submit({...install, bundle:invalid.toString('base64'), digest:digest(invalid)}, 400)
+    }
     await submit(install)
+    assert.equal((await settings(pool)).pluginPackages[id].bundle, first.toString('base64'))
     await submit({action:'permissions', grant_site:'1'}, 400)
     await submit({...install, revision:revision - 1}, 409)
     await upload(first, 400)
@@ -145,8 +166,8 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     const untrusted = '引用 <b>"&'
     const dependent = pack({
       id:child, name:untrusted, slot:'home.after-hero', requires:[id,'comments'],
-      wasm:noteModule(untrusted).toString('base64'),
-    })
+      wasm:noteModule(untrusted),
+    }, true)
     await submit(await inspect(dependent, 'install'))
     for (const html of [await request('/'), await request(path, 200, {headers:admin.headers})]) {
       assert.ok(html.includes('引用 &lt;b&gt;&quot;&amp;'))
@@ -185,7 +206,7 @@ export async function testPackages(base, pool, request, restart, withReplica) {
       await waitForReplica(replica)
     })
     await upload(first, 400)
-    await upload(pack({version:'3.0.0', wasm:'AGFzbQEAAAA='}), 400)
+    await upload(pack({version:'3.0.0', wasm:emptyWasm}), 400)
     assert.ok((await request(article)).includes(updated))
     await submit({action:'disable'})
     await upload(dependent, 400)
@@ -209,7 +230,7 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     // Even a request with an admin cookie must only expose public page data.
     const echo = pack({
       id:'ext.echo', slot:'article.after-article',
-      wasm:'AGFzbQEAAAABBwFgAn9/AX4DAgEABQQBAQEBBxMCBm1lbW9yeQIABnJlbmRlcgAACg4BDAAgAK1CIIYgAa2ECw==',
+      wasm:Buffer.from('AGFzbQEAAAABBwFgAn9/AX4DAgEABQQBAQEBBxMCBm1lbW9yeQIABnJlbmRlcgAACg4BDAAgAK1CIIYgAa2ECw==', 'base64'),
     })
     await submit(await inspect(echo, 'install'))
     for (const [url, title] of [[article, '插件设置'], ['/posts/center-a', '推荐一']]) {
@@ -220,6 +241,7 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     }
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
     await testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit})
+    await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
   } finally {
     await reader.remove()
     await owner.remove()
@@ -252,7 +274,9 @@ export async function testPackagesBrowser(browser, base, pool) {
       await fits(editor)
     }
     const publish = async (major, action) => {
-      await form('preview').locator('input[type=file]').setInputFiles(example(major))
+      const input = form('preview').locator('input[type=file]')
+      assert.ok((await input.getAttribute('accept')).includes('.zip'))
+      await input.setInputFiles(major === 1 ? original.path : replacement.path)
       await post('preview', 200)
       assert.equal(await card.getAttribute('data-version'), major + '.0.0')
       assert.ok((await editor.locator('main').innerText()).includes(digest(major === 1 ? first : second)))

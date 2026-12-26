@@ -1,6 +1,7 @@
-// node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json
+// node examples/plugins/pack.mjs manifest.json plugin.wasm output.zip
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { pluginZip } from './zip.mjs'
 
 const native = new Set([
   'cache', 'search.postgres', 'content', 'site', 'account', 'admin', 'syndication',
@@ -21,7 +22,7 @@ function read(path, limit) {
 }
 
 function manifest(path) {
-  const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(read(path, 96)))
+  const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(read(path, 8)))
   const fields = ['id','name','version','api','slot','requires']
   if (data?.api === 2) fields.push('permissions')
   if (!data || Object.keys(data).length !== fields.length || !fields.every(k => Object.hasOwn(data, k))) {
@@ -54,8 +55,9 @@ function manifest(path) {
 }
 
 function pack(args) {
-  if (args.length !== 3) throw Error('用法 node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json')
+  if (args.length !== 3) throw Error('用法 node examples/plugins/pack.mjs manifest.json plugin.wasm output.zip')
   const [metadata, binary, output] = args
+  if (!output.toLowerCase().endsWith('.zip')) throw Error('插件包文件名必须以 .zip 结尾')
   const fields = manifest(metadata)
   const wasm = read(binary, 64)
   // 仅检查模块结构。打包时不实例化模块，也不运行插件代码。
@@ -66,10 +68,10 @@ function pack(args) {
       !exports.some(e => e.name === 'render' && e.kind === 'function')) {
     throw Error('插件不能包含导入项，必须导出 memory 和 render')
   }
-  const json = JSON.stringify({...fields, wasm:wasm.toString('base64')}, null, 2) + '\n'
-  if (Buffer.byteLength(json) > 96 * 1024) throw Error('插件包超过 96 KiB')
-  writeFileSync(output, json, {flag:'wx'})
-  console.log(createHash('sha256').update(json).digest('hex'))
+  const zip = pluginZip(fields, wasm)
+  if (zip.length > 96 * 1024) throw Error('插件包超过 96 KiB')
+  writeFileSync(output, zip, {flag:'wx'})
+  console.log(createHash('sha256').update(zip).digest('hex'))
 }
 
 try {

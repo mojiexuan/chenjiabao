@@ -50,6 +50,47 @@ fn resolve_dependencies_before_install_and_keep_stable_ties() {
     assert_eq!(kernel.active.len(), 2);
 }
 
+#[tokio::test]
+async fn optional_route_panics_block_the_owners_routes_and_callbacks_only() {
+    use axum::{body::Body, http::Request, routing::get};
+    use tower_service::Service;
+    async fn failed() -> &'static str {
+        panic!("broken route")
+    }
+    let fragile = Plugin::native("fragile", &[], |r| {
+        r.mount(Router::new().route("/bad", get(failed)).route(
+            "/input",
+            get(|| async { axum::http::StatusCode::BAD_REQUEST }),
+        ));
+        r.mount(Router::new().route("/same", get(|| async { "ok" })));
+        r.slot(Slot::AfterContent, 0, |_| "extra".into());
+        Ok(())
+    })
+    .optional();
+    let other = Plugin::native("other", &[], |r| {
+        r.mount(Router::new().route("/other", get(|| async { "ok" })));
+        Ok(())
+    })
+    .optional();
+    let kernel = build(&[SEARCH, fragile, other]);
+    let state = state(kernel.extensions);
+    let mut app: Router = kernel.routes.with_state(state.clone());
+    for (url, expected) in [
+        ("/input", 400),
+        ("/same", 200),
+        ("/bad", 503),
+        ("/same", 503),
+        ("/other", 200),
+    ] {
+        let request = Request::builder().uri(url).body(Body::empty()).unwrap();
+        assert_eq!(app.call(request).await.unwrap().status(), expected);
+    }
+    assert_eq!(
+        state.extensions.article.render(Slot::AfterContent, &view()),
+        ""
+    );
+}
+
 #[test]
 fn business_routes_and_shared_settings_follow_all_sixteen_combinations() {
     let registry = Registry::new(PLUGINS);
@@ -173,6 +214,99 @@ fn collisions_fail_startup_instead_of_overwriting_another_plugin() {
             .unwrap()
             .contains("other")
     );
+}
+
+#[test]
+fn cold_boot_rebuilds_modules_and_discards_partial_registrations() {
+    let observer = Plugin::native("observer", &[], |r| {
+        if r.modules().comments() {
+            r.slot(Slot::BeforeContent, 0, |_| "stale".into());
+        }
+        Ok(())
+    });
+    let broken = Plugin::business(Module::Comments, &[], |r| {
+        r.slot(Slot::BeforeContent, 0, |_| "partial".into());
+        Err("failed after registration".into())
+    });
+    let panicking = Plugin::native("panicking", &[], |r| {
+        r.override_share(|_| "partial".into())?;
+        panic!("route conflict")
+    })
+    .optional();
+    let plugins = [SEARCH, observer, broken, panicking];
+    let registry = Registry::new(&plugins);
+    assert!(registry.build("", "search").is_err());
+    let (kernel, _) = registry.restore("", "search", &Default::default()).unwrap();
+    assert_eq!(
+        kernel.disabled.iter().map(|p| p.id).collect::<Vec<_>>(),
+        ["comments", "panicking"]
+    );
+    assert!(!kernel.extensions.modules.comments());
+    let article = kernel.extensions.article;
+    assert!(article.render(Slot::BeforeContent, &view()).is_empty());
+    assert_eq!(article.share(&view(), |_| "default".into()), "default");
+}
+
+#[test]
+fn cold_boot_releases_partial_lifecycles_before_each_retry() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static OPEN: AtomicUsize = AtomicUsize::new(0);
+    let base = BASE.lifecycle(|_, _| {
+        assert_eq!(OPEN.fetch_add(1, SeqCst), 0);
+        Ok(Box::new(|| {
+            OPEN.fetch_sub(1, SeqCst);
+        }))
+    });
+    let broken = EXTRA.lifecycle(|_, _| Err("start failed".into()));
+    let panicking = Plugin::native("panicking", &[], |_| Ok(()))
+        .optional()
+        .lifecycle(|_, _| panic!("start panic"));
+    let plugins = [SEARCH, base, broken, panicking];
+    let registry = Registry::new(&plugins);
+    let strict = registry.build("", "search").unwrap();
+    assert!(
+        Lifecycle::prepare(
+            &strict.active,
+            &Default::default(),
+            None,
+            Default::default()
+        )
+        .is_err()
+    );
+    assert_eq!(OPEN.load(SeqCst), 0);
+    let (kernel, resources) = registry.restore("", "search", &Default::default()).unwrap();
+    assert_eq!(
+        kernel.active.iter().map(|p| p.id).collect::<Vec<_>>(),
+        ["search", "base"]
+    );
+    assert_eq!(OPEN.load(SeqCst), 1);
+    drop(resources);
+    assert_eq!(OPEN.load(SeqCst), 0);
+}
+
+#[test]
+fn cold_boot_preserves_configuration_dependency_and_required_failures() {
+    let required = Plugin::native("required", &[], |_| Err("optional extra failed".into()));
+    let optional = EXTRA.lifecycle(|_, _| Err("start failed".into()));
+    let consumer = Plugin::native("consumer", &["extra"], |_| Ok(()));
+    let provider = SEARCH
+        .optional()
+        .lifecycle(|_, _| Err("provider failed".into()));
+    for (plugins, disabled, provider) in [
+        (vec![SEARCH, BASE, EXTRA, required], "", "search"),
+        (vec![SEARCH, BASE, optional, consumer], "", "search"),
+        (vec![provider], "", "search"),
+        (vec![SEARCH.optional()], "search", "search"),
+        (vec![SEARCH], "unknown", "search"),
+        (vec![SEARCH], "", "unknown"),
+        (vec![SEARCH, EXTRA], "", "search"),
+    ] {
+        assert!(
+            Registry::new(&plugins)
+                .restore(disabled, provider, &Default::default())
+                .is_err()
+        );
+    }
 }
 
 #[tokio::test]
@@ -324,6 +458,40 @@ async fn events_route_by_topic_and_a_failed_listener_cannot_block_following_list
     });
     state.emit(Event::LinkSubmitted);
     assert_eq!(*TRACE.lock().unwrap(), [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn panic_pauses_only_the_optional_owners_callbacks_until_remount() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+    let fragile = Plugin::native("fragile", &[], |r| {
+        r.on(Topic::LinkSubmitted, 0, |_, _| {
+            ATTEMPTS.fetch_add(1, SeqCst);
+            panic!("listener failed");
+        });
+        r.slot(Slot::AfterContent, 0, |_| "A".into());
+        r.filter_article(0, |_, _| Some("filtered".into()));
+        r.override_share(|_| "custom".into())
+    })
+    .optional();
+    let other = Plugin::native("other", &[], |r| {
+        r.slot(Slot::AfterContent, 0, |_| "B".into());
+        Ok(())
+    })
+    .optional();
+    let plugins = [SEARCH, fragile, other];
+    let state = state(build(&plugins).extensions);
+    let article = &state.extensions.article;
+    assert_eq!(article.render(Slot::AfterContent, &view()), "AB");
+    state.emit(Event::LinkSubmitted);
+    state.emit(Event::LinkSubmitted);
+    assert_eq!(ATTEMPTS.load(SeqCst), 1);
+    assert_eq!(article.render(Slot::AfterContent, &view()), "B");
+    assert_eq!(article.filter(&view(), "original"), "original");
+    assert_eq!(article.share(&view(), |_| "default".into()), "default");
+    let remounted = build(&plugins).extensions.article;
+    assert_eq!(remounted.render(Slot::AfterContent, &view()), "AB");
+    assert_eq!(article.render(Slot::AfterContent, &view()), "B");
 }
 
 #[tokio::test]

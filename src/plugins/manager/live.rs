@@ -55,21 +55,67 @@ async fn load(db: &mut PgConnection) -> Result<Config> {
         "SELECT (SELECT value FROM site_settings WHERE key='pluginCenter'),
                                (SELECT value FROM site_settings WHERE key='pluginPackages')",
     )
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await?;
-    let invalid = |e: serde_json::Error| {
-        tracing::error!(error = %e, "无法解析插件配置，已拒绝加载");
-        Error::internal()
-    };
     let mut config: Config = match value {
-        Some(json) => serde_json::from_str(&json).map_err(invalid)?,
+        Some(json) => match serde_json::from_str(&json) {
+            Ok(config) => config,
+            Err(_) => return Ok(restricted()),
+        },
         None if bundles.is_none() => Config::default(),
-        None => return Err(Error::internal()),
+        None => return Ok(restricted()),
     };
+    // Invalid persisted options isolate the corresponding optional module.
+    // Never let stored data disable the core or override an environment lock.
+    let policy = Policy::environment();
+    config.disabled.retain(|id| {
+        super::PLUGINS
+            .iter()
+            .any(|p| p.id == id && p.optional && p.id != policy.provider)
+    });
+    config.values.retain(|id, value| {
+        if super::options::validate(id, value).is_ok() {
+            return true;
+        }
+        if super::PLUGINS
+            .iter()
+            .any(|p| p.id == id && p.optional && p.id != policy.provider)
+        {
+            tracing::error!(plugin=%id,"原生插件配置异常，已停用");
+            config.disabled.insert(id.clone());
+        }
+        false
+    });
     if let Some(data) = bundles {
-        config.bundles = serde_json::from_str(&data).map_err(invalid)?;
+        match packages::decode_bundles(&data) {
+            Ok((bundles, read_only)) => {
+                config.bundles = bundles;
+                config.storage_error = read_only;
+            }
+            Err(_) => {
+                tracing::error!("第三方插件存储损坏，已暂停加载并保护原始数据");
+                config.storage_error = true;
+            }
+        }
     }
+    packages::restore_faults(db, &mut config.bundles).await?;
     Ok(config)
+}
+
+fn restricted() -> Config {
+    tracing::error!("插件控制记录损坏，已暂停可选插件及管理写入");
+    let policy = Policy::environment();
+    let disabled = super::PLUGINS
+        .iter()
+        .filter(|p| p.optional && p.id != policy.provider)
+        .map(|p| p.id.to_owned())
+        .collect();
+    Config {
+        disabled,
+        invalid_center: true,
+        storage_error: true,
+        ..Default::default()
+    }
 }
 
 /// Read the effective configuration without starting lifecycle hooks or binding
@@ -80,8 +126,9 @@ pub(crate) async fn configured(db: &sqlx::PgPool) -> Result<(Kernel, packages::L
     let kernel = Policy::environment()
         .kernel(&config)
         .map_err(Error::bad_request)?;
-    let library =
-        packages::Library::build(config.revision, &kernel.active, &config.bundles, None, None)?;
+    let mut library =
+        packages::Library::restore(config.revision, &kernel.active, &config.bundles, None, None)?;
+    library.storage_error = config.storage_error;
     Ok((kernel, library))
 }
 
@@ -94,8 +141,18 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn prepare(policy: &Policy, config: Config, previous: Option<&Snapshot>) -> Result<Self> {
-        let kernel = policy.kernel(&config).map_err(Error::bad_request)?;
+    fn prepare(
+        policy: &Policy,
+        mut config: Config,
+        previous: Option<&Snapshot>,
+        restore: bool,
+    ) -> Result<Self> {
+        let (kernel, initial) = if previous.is_none() {
+            let (kernel, lifecycle) = policy.restore(&mut config)?;
+            (kernel, Some(lifecycle))
+        } else {
+            (policy.kernel(&config).map_err(Error::bad_request)?, None)
+        };
         let options = Options::parse(&config.values)?;
         // A replica may skip revisions. If the journal no longer covers that
         // interval, safely recreate all instances instead of guessing.
@@ -104,23 +161,33 @@ impl Candidate {
         let changed = events.clone().map(|e| e.id.as_str()).collect();
         let reusable =
             previous.filter(|_| from.checked_add(events.count() as u64) == Some(config.revision));
-        let packages = packages::Library::build(
+        let assemble = if restore {
+            packages::Library::restore
+        } else {
+            packages::Library::build
+        };
+        let mut packages = assemble(
             config.revision,
             &kernel.active,
             &config.bundles,
             reusable.map(|s| s.state.packages.as_ref()),
             Some(&changed),
         )?;
-        let lifecycle = Lifecycle::prepare(
-            &kernel.active,
-            &config.values,
-            reusable.map(|s| &s.state.lifecycle),
-            changed,
-        )
-        .map_err(|reason| {
-            tracing::error!(%reason, "无法启动插件，已放弃此次装配");
-            Error::internal()
-        })?;
+        packages.storage_error = config.storage_error;
+        let lifecycle = if let Some(initial) = initial {
+            initial
+        } else {
+            Lifecycle::prepare(
+                &kernel.active,
+                &config.values,
+                reusable.map(|s| &s.state.lifecycle),
+                changed,
+            )
+            .map_err(|reason| {
+                tracing::error!(%reason, "无法启动插件，已放弃此次装配");
+                Error::internal()
+            })?
+        };
         Ok(Self {
             config,
             kernel,
@@ -181,7 +248,7 @@ impl Manager {
     }
 
     fn new(shared: Arc<Shared>, policy: Policy, config: Config) -> Result<Arc<Self>> {
-        let initial = Candidate::prepare(&policy, config, None)?;
+        let initial = Candidate::prepare(&policy, config, None, true)?;
         tracing::info!(
             plugins = initial.kernel.active.len(),
             search = initial.kernel.search_provider,
@@ -202,8 +269,8 @@ impl Manager {
         }
     }
 
-    fn stage(&self, config: Config, old: &Snapshot) -> Result<Arc<Snapshot>> {
-        let next = Candidate::prepare(&self.policy, config, Some(old))?;
+    fn stage(&self, config: Config, old: &Snapshot, restore: bool) -> Result<Arc<Snapshot>> {
+        let next = Candidate::prepare(&self.policy, config, Some(old), restore)?;
         Ok(Arc::new(next.mount(
             old.state.shared.clone(),
             old.state.manager.clone(),
@@ -215,9 +282,10 @@ impl Manager {
         self: &Arc<Self>,
         config: Config,
         old: &Arc<Snapshot>,
+        restore: bool,
     ) -> Result<Arc<Snapshot>> {
         if config.bundles.is_empty() {
-            return self.stage(config, old);
+            return self.stage(config, old, restore);
         }
         let permit = old
             .state
@@ -230,7 +298,7 @@ impl Manager {
         let manager = self.clone();
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            manager.stage(config, &old)
+            manager.stage(config, &old, restore)
         })
         .await
         .map_err(|_| Error::internal())?
@@ -255,12 +323,13 @@ impl Manager {
         .fetch_optional(&mut *db)
         .await?;
         if !revision.is_some_and(|s| s.parse::<u64>().is_ok_and(|r| r > old.config.revision)) {
+            old.state.packages.sync_faults(&mut db).await?;
             return Ok(());
         }
         let config = load(&mut db).await?;
         drop(db);
         if config.revision > old.config.revision {
-            self.publish(self.prepare(config, &old).await?);
+            self.publish(self.prepare(config, &old, true).await?);
         }
         Ok(())
     }
@@ -319,25 +388,31 @@ async fn commit(
         .execute(&mut *tx)
         .await?;
     let mut config = load(&mut tx).await?;
+    if config.invalid_center || (write_bundles && config.storage_error) {
+        return Err(Error::bad_request("插件存储异常，请先恢复配置"));
+    }
     if config.revision != revision {
         tx.rollback().await?;
         if config.revision > old.config.revision {
-            manager.publish(manager.prepare(config, &old).await?);
+            manager.publish(manager.prepare(config, &old, true).await?);
         }
         return Err(stale());
     }
+    if !old.config.invalid_center {
+        config.disabled.extend(old.config.disabled.iter().cloned());
+    }
     edit(&mut config, &manager.policy, &old.state.packages)?;
-    let next = manager.prepare(config, &old).await?;
+    let next = manager.prepare(config, &old, false).await?;
     if write_bundles {
         let record = next.config.history.first().ok_or_else(Error::internal)?;
+        packages::clear_fault(&mut tx, &record.id).await?;
         packages::reset_receipts(&mut tx, &record.id, &next.state.packages).await?;
         if next.config.bundles.is_empty() {
             sqlx::query("DELETE FROM site_settings WHERE key='pluginPackages'")
                 .execute(&mut *tx)
                 .await?;
         } else {
-            let data =
-                serde_json::to_string(&next.config.bundles).map_err(|_| Error::internal())?;
+            let data = packages::encode_bundles(&next.config.bundles)?;
             sqlx::query(
                 "INSERT INTO site_settings(key,value) VALUES ('pluginPackages',$1)
                          ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -399,7 +474,7 @@ mod tests {
             _csrf: None,
         };
         config.update(&manager.policy, command, 1).unwrap();
-        manager.publish(manager.stage(config, &old).unwrap());
+        manager.publish(manager.stage(config, &old, false).unwrap());
     }
 
     #[tokio::test]

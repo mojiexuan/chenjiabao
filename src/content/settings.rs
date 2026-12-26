@@ -70,7 +70,7 @@ impl SettingsCache {
 
     async fn load(&self, s: &AppState) -> Result<Settings> {
         let raw: Value = sqlx::query_scalar(
-            "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings WHERE key NOT IN ('pluginCenter','pluginPackages') AND key NOT LIKE 'pluginEvents.%'",
+            "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings WHERE key NOT IN ('pluginCenter','pluginPackages') AND key NOT LIKE 'pluginEvents.%' AND key NOT LIKE 'pluginFault.%'",
         )
         .fetch_one(&s.db)
         .await?;

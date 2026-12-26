@@ -30,7 +30,7 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/admin/themes` | 超级管理员切换前台主题 |
 | `/admin/plugins` | 超级管理员管理插件、依赖与操作记录 |
 | `/admin/plugins/packages` | 管理第三方 WebAssembly 插件、权限和事件记录 |
-| `/admin/plugins/packages/{id}` | 已启用且获授权的插件后台页，仅超级管理员可访问 |
+| `/admin/plugins/packages/{id}` | 已启用、未隔离且获授权的插件后台页，仅超级管理员可访问 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
 
 ## 切换主题
@@ -51,15 +51,17 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 CMS_DISABLED_PLUGINS=gallery,toolbox
 ```
 
-管理中心无法解除部署限制。清空变量并重启后会沿用管理中心已保存的启停状态。停用保留数据和配置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。所有插件随单个二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
+管理中心无法解除部署限制。清空变量并重启后会沿用管理中心已保存的启停状态。停用保留数据和配置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。所有内置插件随单个二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
 
 ## 第三方插件
 
-超级管理员进入 [第三方插件](http://127.0.0.1:3000/admin/plugins/packages) 或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](examples/plugins/reading-note-v1.mjx.json)，检查摘要和权限后确认安装。刷新文章页可见正文下方的阅读提示。再次上传 [2.0.0](examples/plugins/reading-note-v2.mjx.json) 即可试用升级。停用会保留包，卸载会删除包。
+超级管理员进入 [第三方插件](http://127.0.0.1:3000/admin/plugins/packages) 或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](examples/plugins/reading-note-v1.zip)，点击「检查插件包」，核对来源、摘要和权限后确认安装。刷新文章页即可看到正文下方的阅读提示。上传 [2.0.0](examples/plugins/reading-note-v2.zip) 并确认升级，可在线替换同一插件。安装和升级都无需重新编译或重启服务器。
 
-API 1 仍然接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.mjx.json)。首次安装默认不勾选任何权限。可以分别授权读取站点简介、公开文章摘要、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整，原有页面无需修改。
+**安装和升级只接受 ZIP 文件。** 压缩包最大 96 KiB，根目录只能包含 `manifest.json` 和 `plugin.wasm`。数据库中已安装的旧 JSON 包可以继续使用。停用保留插件包，卸载会删除插件包。
 
-WebAssembly 解释器随应用发布。安装和升级不需要重新编译或重启。包、启停状态、授权与事件记录使用现有 PostgreSQL 存储。宿主负责数据筛选、HTML 渲染和缓存。没有文件、网络、直接数据库访问或 WASI 接口。每次调用限制线性内存、执行预算和输出大小。沙箱与站点共享进程，请核对来源。回退至仅支持 API 1 的版本前，先卸载所有 API 2 包，包括已停用的包。详见 [插件包开发指南](docs/wasm-plugins.md)。
+API 1 接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.zip)。首次安装默认不勾选任何权限。可分别授权读取站点简介、公开文章标题和路径、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整。
+
+程序内置 WebAssembly 解释器，插件包、授权和运行记录保存在 PostgreSQL。宿主负责筛选数据、渲染 HTML 和缓存输出。插件无法直接访问文件、网络、数据库或 WASI。运行时插件首次执行失败会触发隔离，依赖它的插件也会暂停。管理页显示原因和恢复操作。沙箱与站点共享进程，请仅安装可信来源的插件。详见 [插件包开发与故障恢复](docs/wasm-plugins.md)。
 
 ## 从源码构建
 
@@ -102,6 +104,7 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- ZIP 在线安装和故障隔离引入前的第六阶段回退点为 [6f72886](https://github.com/mojiexuan/chenjiabao/commit/6f72886e161d4fa1ff3ac12864987986fa7a8aee)。回退前先卸载所有已安装或升级为 ZIP 的插件，包括已停用的插件。旧 JSON 包的状态记录也可能发生变化，建议恢复与旧程序匹配的插件配置备份。见 [同步与回退步骤](docs/wasm-plugins.md#数据同步与回退)。
 - 第三方插件引擎引入前的第四阶段回退点为 [def8e94](https://github.com/mojiexuan/chenjiabao/commit/def8e947418af1508e2f08e4d8e28b5bac6f564e)。第四阶段不执行数据库中的第三方包。重新升级前请检查依赖配置。
 - 插件管理中心引入前的第三阶段回退点为 [a71d558](https://github.com/mojiexuan/chenjiabao/commit/a71d5586f9f8c6d5c8c25cf1a3704d1866b911e2)。第三阶段会忽略数据库内的插件设置。回退前用 `CMS_DISABLED_PLUGINS` 明确指定需要继续停用的插件。
 - 主题引擎引入前的第二阶段回退点为 [e7b87fb](https://github.com/mojiexuan/chenjiabao/commit/e7b87fb7f2f5e38ffc604640d6df59cfd7c12784)。选择的主题 ID 记录在现有站点设置表，旧版会忽略这个键。

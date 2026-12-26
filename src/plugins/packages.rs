@@ -1,12 +1,17 @@
 //! Uploaded data never becomes a host path, Rust plugin, HTML template or SQL.
 mod api;
+mod archive;
 mod components;
 mod events;
+mod isolation;
+mod recovery;
 mod render;
 #[cfg(test)]
 mod tests;
 pub(super) use events::reset_receipts;
 pub(crate) use events::{Dispatcher, Receipt};
+pub(super) use isolation::{clear_fault, restore_faults};
+pub(super) use recovery::{decode_bundles, encode_bundles};
 pub(crate) use render::{Plan, admin_page};
 
 use super::{
@@ -44,7 +49,14 @@ struct Package {
     permissions: Option<Vec<String>>,
     slot: String,
     requires: Vec<String>,
-    wasm: String,
+    #[serde(default, deserialize_with = "legacy_wasm")]
+    wasm: Option<String>,
+}
+
+fn legacy_wasm<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 // Missing is distinct from null. Legacy packages cannot request capabilities.
@@ -58,9 +70,13 @@ fn zero(n: &u64) -> bool {
     *n == 0
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Stored {
+    #[serde(skip)]
+    malformed: Option<serde_json::Value>,
+    #[serde(skip)]
+    fault: Option<String>,
     bundle: String,
     digest: String,
     enabled: bool,
@@ -91,9 +107,10 @@ pub(crate) struct Command {
     _csrf: Option<String>,
 }
 
-#[derive(Clone)]
-#[cfg_attr(test, derive(Default))]
+#[derive(Clone, Default)]
 pub(crate) struct Info {
+    pub fault: Option<String>,
+    pub broken: bool,
     pub api: u16,
     pub permissions: Vec<String>,
     pub grants: Vec<String>,
@@ -118,6 +135,7 @@ pub(crate) struct Preview {
 }
 
 pub(crate) struct Panel {
+    pub storage_error: bool,
     pub revision: u64,
     pub entries: Vec<Info>,
     pub history: Vec<Record>,
@@ -127,12 +145,14 @@ pub(crate) struct Panel {
 struct Loaded {
     info: Info,
     program: Option<Arc<Program>>,
+    guard: isolation::Guard,
 }
 
 // One immutable instance per generation. The uploaded bytes live only in the
 // control plane. Normal requests see a pair of preselected rendering plans.
 #[derive(Default)]
 pub(crate) struct Library {
+    pub(super) storage_error: bool,
     revision: u64,
     native: BTreeSet<&'static str>,
     entries: BTreeMap<String, Loaded>,
@@ -161,11 +181,24 @@ fn version(raw: &str) -> Result<Version> {
         .ok_or_else(|| Error::bad_request("版本号应使用稳定版本格式，例如 1.0.0"))
 }
 
+// The compatibility path is used exclusively for existing database rows.
 fn parse(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
+    if bytes.starts_with(b"PK") {
+        return parse_zip(bytes);
+    }
+    parse_parts(bytes, bytes, None)
+}
+
+fn parse_zip(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
+    let (manifest, wasm) = archive::unpack(bytes)?;
+    parse_parts(bytes, &manifest, Some(wasm))
+}
+
+fn parse_parts(bytes: &[u8], manifest: &[u8], module: Option<Vec<u8>>) -> Result<(Info, Vec<u8>)> {
     if bytes.len() > MAX_PACKAGE_BYTES {
         return Err(Error::bad_request("插件包超过 96 KiB"));
     }
-    let p: Package = serde_json::from_slice(bytes)
+    let p: Package = serde_json::from_slice(manifest)
         .map_err(|_| Error::bad_request("插件包格式错误，请检查 JSON 字段"))?;
     if !valid_id(&p.id) || PLUGINS.iter().any(|native| native.id == p.id) {
         return Err(Error::bad_request(
@@ -196,14 +229,24 @@ fn parse(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
     {
         return Err(Error::bad_request("插件依赖无效、重复或超过 8 项"));
     }
-    let wasm = STANDARD
-        .decode(p.wasm)
-        .map_err(|_| Error::bad_request("模块编码无效"))?;
+    let wasm = match (module, p.wasm) {
+        (Some(wasm), None) => wasm,
+        (None, Some(encoded)) => STANDARD
+            .decode(encoded)
+            .map_err(|_| Error::bad_request("模块编码无效"))?,
+        _ => {
+            return Err(Error::bad_request(
+                "请单独提供 plugin.wasm，清单不能包含 wasm 字段",
+            ));
+        }
+    };
     if wasm.is_empty() || wasm.len() > MAX_WASM_BYTES {
         return Err(Error::bad_request("模块不能为空或超过 64 KiB"));
     }
     Ok((
         Info {
+            fault: None,
+            broken: false,
             api: p.api,
             permissions,
             grants: Vec::new(),
@@ -240,6 +283,9 @@ fn compile(info: &Info, wasm: &[u8]) -> Result<Arc<Program>> {
 
 impl Stored {
     fn bytes(&self) -> Result<Vec<u8>> {
+        if self.malformed.is_some() {
+            return Err(Error::bad_request("插件存储记录格式无效"));
+        }
         if self.bundle.len() > MAX_PACKAGE_BYTES * 4 / 3 {
             return Err(Error::bad_request("插件包超过大小上限"));
         }
@@ -266,7 +312,7 @@ fn resolve<'a>(
     for p in all.values() {
         for dep in &p.requires {
             let enabled = match all.get(dep.as_str()) {
-                Some(other) => other.enabled,
+                Some(other) => other.enabled || other.broken,
                 None if PLUGINS.iter().any(|n| n.id == dep) => native.contains(dep.as_str()),
                 None => {
                     return Err(Error::bad_request(format!(
@@ -275,7 +321,7 @@ fn resolve<'a>(
                     )));
                 }
             };
-            if p.enabled && !enabled {
+            if p.enabled && p.fault.is_none() && !enabled {
                 return Err(Error::bad_request(format!("插件 {} 需要启用 {dep}", p.id)));
             }
         }
@@ -309,85 +355,12 @@ impl Library {
             .collect()
     }
 
-    pub(super) fn build(
-        revision: u64,
-        active: &[Plugin],
-        stored: &Bundles,
-        previous: Option<&Self>,
-        changed: Option<&HashSet<&str>>,
-    ) -> Result<Self> {
-        if stored.len() > MAX_PACKAGES {
-            return Err(Error::bad_request("最多安装 12 个第三方插件"));
-        }
-        let native = active.iter().map(|p| p.id).collect();
-        let mut entries = BTreeMap::new();
-        for (id, raw) in stored {
-            let bytes = raw.bytes()?;
-            let mut loaded = if let Some(old) = previous.and_then(|p| p.entries.get(id))
-                && old.info.digest == raw.digest
-                && old.info.enabled == raw.enabled
-                && old.info.grants == raw.grants
-                && old.info.epoch == raw.epoch
-                && !changed.is_some_and(|events| events.contains(id.as_str()))
-            {
-                old.clone()
-            } else {
-                let (mut info, wasm) = parse(&bytes)?;
-                if info.id != *id {
-                    return Err(Error::bad_request("插件标识不一致"));
-                }
-                if (info.api == 2) != (raw.epoch > 0) || raw.epoch > revision {
-                    return Err(Error::bad_request("插件授权版本无效"));
-                }
-                info.epoch = raw.epoch;
-                info.authorize(raw.grants.clone())?;
-                // A list operation never executes a guest. A disabled module
-                // is only probed when its replacement is submitted for review.
-                // No compiled code for it survives deactivation.
-                let program = if changed.is_none() {
-                    Program::compile(&wasm)?;
-                    None
-                } else if raw.enabled {
-                    Some(compile(&info, &wasm)?)
-                } else {
-                    if previous
-                        .and_then(|p| p.entries.get(id))
-                        .is_some_and(|old| old.info.digest != raw.digest)
-                    {
-                        compile(&info, &wasm)?;
-                    }
-                    None
-                };
-                Loaded { info, program }
-            };
-            loaded.info.enabled = raw.enabled;
-            entries.insert(id.clone(), loaded);
-        }
-        let order = resolve(&native, entries.values().map(|p| &p.info))?;
-        let enabled = order
-            .iter()
-            .map(|id| &entries[*id])
-            .filter(|p| p.program.is_some());
-        let home = Plan::new(enabled.clone().filter(|p| p.info.slot == SLOTS[0]));
-        let articles = Plan::new(
-            enabled
-                .clone()
-                .filter(|p| SLOTS[1..].contains(&p.info.slot.as_str())),
-        );
-        let listeners = events::Listeners::new(enabled);
-        Ok(Self {
-            revision,
-            native,
-            entries,
-            home,
-            articles,
-            listeners,
-        })
-    }
-
     fn check(&self, info: &mut Info) -> Result<Option<String>> {
         let previous = self.entries.get(&info.id);
         if let Some(old) = previous {
+            if old.info.broken {
+                return Err(Error::bad_request("请先卸载损坏的插件，再重新安装"));
+            }
             if version(&info.version)? <= version(&old.info.version)? {
                 return Err(Error::bad_request("升级包的版本必须高于当前版本"));
             }
@@ -401,6 +374,13 @@ impl Library {
                 .collect();
         }
         info.dependents = self.dependents(&info.id);
+        if info
+            .requires
+            .iter()
+            .any(|id| self.entries.get(id).is_some_and(|p| p.guard.blocked()))
+        {
+            return Err(Error::bad_request("依赖的插件已隔离，请先修复依赖"));
+        }
         resolve(
             &self.native,
             self.entries
@@ -414,12 +394,14 @@ impl Library {
 
     pub(super) fn panel(&self, history: &[Record]) -> Panel {
         Panel {
+            storage_error: self.storage_error,
             revision: self.revision,
             entries: self
                 .entries
                 .values()
                 .map(|p| {
                     let mut info = p.info.clone();
+                    info.fault = p.guard.reason().or(info.fault);
                     info.dependents = self.dependents(&info.id);
                     info
                 })
@@ -433,8 +415,18 @@ impl Library {
     }
 
     pub(crate) fn list(&self) {
-        for p in self.entries.values().map(|p| &p.info) {
-            let status = if p.enabled { "enabled" } else { "disabled" };
+        if self.storage_error {
+            eprintln!("第三方插件存储异常，已暂停加载或变更");
+        }
+        for entry in self.entries.values() {
+            let p = &entry.info;
+            let status = if entry.guard.blocked() {
+                "quarantined"
+            } else if p.enabled {
+                "enabled"
+            } else {
+                "disabled"
+            };
             println!(
                 "{status}\t{}\t{}\tapi={}\twasm\trequires=[{}]",
                 p.id,
@@ -453,6 +445,9 @@ pub(crate) async fn panel(state: &AppState) -> Result<Panel> {
 }
 
 pub(crate) async fn preview(state: &AppState, body: &[u8]) -> Result<Preview> {
+    if state.packages.storage_error {
+        return Err(Error::bad_request("插件存储异常，请先修复"));
+    }
     if body.len() > MAX_PACKAGE_BYTES {
         return Err(Error::bad_request("插件包过大"));
     }
@@ -466,9 +461,9 @@ pub(crate) async fn preview(state: &AppState, body: &[u8]) -> Result<Preview> {
     let bytes = body.to_vec();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let (mut info, wasm) = parse(&bytes)?;
+        let (mut info, wasm) = isolation::protect(|| parse_zip(&bytes))?;
         let previous = library.check(&mut info)?;
-        compile(&info, &wasm)?;
+        isolation::protect(|| compile(&info, &wasm))?;
         Ok(Preview {
             revision: library.revision,
             info,
@@ -486,6 +481,9 @@ impl Command {
             return Err(Error::bad_request("第三方插件标识无效"));
         }
         let action = self.action.as_str();
+        if action != "uninstall" && current.entries.get(&self.id).is_some_and(|p| p.info.broken) {
+            return Err(Error::bad_request("请先卸载损坏的插件"));
+        }
         let grants = self.grants()?;
         let epoch = self.revision.checked_add(1).ok_or_else(Error::internal)?;
         if action == "install" || action == "upgrade" {
@@ -495,9 +493,10 @@ impl Command {
                 digest: self.digest.ok_or_else(missing)?,
                 enabled: true,
                 grants: Vec::new(),
-                epoch: 0,
+                epoch,
+                ..Stored::default()
             };
-            let (mut info, _) = parse(&raw.bytes()?)?;
+            let (mut info, _) = isolation::protect(|| parse_zip(&raw.bytes()?))?;
             if info.id != self.id
                 || self.confirm.is_some()
                 || current.check(&mut info)?.is_some() != (action == "upgrade")
@@ -507,9 +506,6 @@ impl Command {
             raw.enabled = info.enabled;
             info.authorize(grants)?;
             raw.grants = info.grants;
-            if info.api == 2 {
-                raw.epoch = epoch;
-            }
             stored.insert(self.id, raw);
             return Ok(());
         }
@@ -523,11 +519,15 @@ impl Command {
         let p = stored
             .get_mut(&self.id)
             .ok_or_else(|| Error::bad_request("插件未安装"))?;
-        if p.epoch != 0 {
-            p.epoch = epoch;
-        }
+        p.epoch = epoch;
+        p.fault = None;
         match action {
-            "permissions" if p.epoch != 0 => {
+            "permissions"
+                if current
+                    .entries
+                    .get(&self.id)
+                    .is_some_and(|p| p.info.api == 2) =>
+            {
                 let info = &current
                     .entries
                     .get(&self.id)

@@ -1,6 +1,6 @@
 # 插件扩展 API 2
 
-[站点速览](../examples/plugins/site-digest.mjx.json) 是一个可直接上传的示例。它在首页展示文章，在独立后台页显示授权状态，还能为文章、评论和友链事件返回处理说明。使用它无需安装编译工具。
+[站点速览](../examples/plugins/site-digest.zip) 是一个可直接上传的 ZIP 示例包。它在首页展示文章，在独立后台页显示授权状态，还能为文章、评论和友链事件返回处理说明。使用它无需安装编译工具或重启服务器。
 
 ## 在管理中心试用
 
@@ -13,7 +13,7 @@
 
 ## 清单和权限
 
-在 [API 1 包格式](wasm-plugins.md) 基础上将 `api` 设为 2 并增加 `permissions`。该字段必须是数组，允许空数组，未知权限、重复权限和未声明的授权都会被拒绝。只做后台页或事件订阅时，使用 `"slot": "none"`。声明依赖不会获得依赖项的权限。
+沿用 [ZIP 包格式](wasm-plugins.md#包格式)，在根目录的 `manifest.json` 中将 `api` 设为 2 并增加 `permissions`。该字段必须是数组，允许空数组，未知权限、重复权限和未声明的授权都会被拒绝。只做后台页或事件订阅时，使用 `"slot": "none"`。声明依赖不会获得依赖项的权限。
 
 ```json
 {
@@ -81,7 +81,7 @@
 
 卡片标题最多 80 个字符，组件正文最多 512 个字符，标签和指标值最多 48 个字符。所有内容字段均为非空字符串。提示类型可用 `info`、`success`、`warning`。链接限站内公开路径，包括 `/`、`/posts`、`/about`、`/projects`、`/videos`、`/links`、`/gallery`，以及 `/posts/`、`/tags/`、`/categories/`、`/gallery/` 后接 1 至 191 个小写英文字母、数字或短横线。链接不接受参数、片段或外部地址。
 
-宿主校验结构、转义内容并使用主题样式生成 HTML。禁止自带 HTML、脚本、CSS、事件属性和任意链接。未获组件权限却返回组件、出现未知字段或违反长度限制时，该次输出校验失败。前台跳过该插件，其他模块继续渲染。
+宿主校验结构、转义内容并使用主题样式生成 HTML。禁止自带 HTML、脚本、CSS、事件属性和任意链接。未获组件权限却返回组件、出现未知字段或违反长度限制时，输出校验会失败。试运行失败会阻止安装或升级。正式运行时首次失败将触发[故障隔离](wasm-plugins.md#故障隔离与恢复)，同时暂停依赖该插件的扩展。请为每项可选权限设计未授权时的输出，必要时返回长度 0。
 
 ## 事件
 
@@ -101,7 +101,7 @@
 | `comments.created` | 评论编号 `id`、文章编号 `postId`、审核状态 `approved` |
 | `links.submitted` | 无 |
 
-返回长度 0 表示成功且无备注，也可以返回 `{"text":"已收到新评论"}`。解码后的备注最多 512 字节。事件处理不支持组件输出或写入业务数据。插件失败只会影响自己的处理记录。
+返回长度 0 表示成功且无备注，也可以返回 `{"text":"已收到新评论"}`。解码后的备注最多 512 字节。事件处理不支持组件输出或写入业务数据。事件回调执行失败或返回无效备注时，插件会被隔离，已提交的业务数据不受影响。
 
 业务写入成功后异步通知。每个进程使用一个容量为 128 的队列，无订阅者时不创建工作任务。队列满、进程退出、数据库异常或授权切换时，通知或记录可能丢失，不保证重试。请勿依赖它执行必须送达的业务。每个订阅插件最近 10 条处理记录保存在 PostgreSQL，时间为北京时间。服务重启后仍保留。升级、保存权限、单独重启插件、停用或卸载会清空记录。旧任务无法覆盖新授权版本的记录。
 
@@ -111,7 +111,7 @@
 
 ```sh
 zig cc -target wasm32-freestanding -Oz -nostdlib '-Wl,--no-entry,--export=render,--global-base=36864,-z,stack-size=8192,--strip-all' examples/plugins/site-digest.c -o site-digest.wasm
-node examples/plugins/pack.mjs examples/plugins/site-digest.manifest.json site-digest.wasm demo.mjx.json
+node examples/plugins/pack.mjs examples/plugins/site-digest.manifest.json site-digest.wasm demo.zip
 ```
 
 隔离边界、发布包、同步和回退步骤见 [插件运维说明](wasm-plugins.md)。本实例提交后对新请求生效，已开始的请求沿用原快照，其他实例通常在约 5 秒内同步。

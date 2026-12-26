@@ -19,6 +19,7 @@ fn package(id: &str, body: &str, enabled: bool) -> Stored {
         enabled,
         grants: Vec::new(),
         epoch: 0,
+        ..Stored::default()
     }
 }
 
@@ -34,6 +35,29 @@ fn disabled_guests_and_offline_inspection_do_not_execute() {
     bundles.get_mut("ext.stopped").unwrap().enabled = true;
     assert!(Library::build(2, &[], &bundles, None, None).is_ok());
     assert!(Library::build(2, &[], &bundles, Some(&stopped), Some(&HashSet::new())).is_err());
+}
+
+#[test]
+fn startup_isolates_bad_keys_and_temporarily_missing_native_dependencies() {
+    let mut raw = package("ext.optional", "i64.const 0", true);
+    let mut value: serde_json::Value = serde_json::from_slice(&raw.bytes().unwrap()).unwrap();
+    value["requires"] = json!(["comments"]);
+    let bytes = serde_json::to_vec(&value).unwrap();
+    raw.bundle = STANDARD.encode(&bytes);
+    raw.digest = hex::encode(Sha256::digest(&bytes));
+    let (bundles, read_only) =
+        decode_bundles(&json!({"ext.optional":raw,"bad/path":{}}).to_string()).unwrap();
+    assert!(read_only);
+    assert_eq!(bundles.len(), 1);
+    let changes = HashSet::new();
+    let initial = Library::restore(1, &[], &bundles, None, Some(&changes)).unwrap();
+    let guest = &initial.entries["ext.optional"];
+    assert!(!guest.info.broken && guest.guard.blocked());
+    assert!(initial.articles.is_none());
+    let kernel = Registry::new(PLUGINS).build("", SEARCH_DEFAULT).unwrap();
+    let next = Library::build(2, &kernel.active, &bundles, Some(&initial), Some(&changes)).unwrap();
+    assert!(next.articles.is_some());
+    assert!(Library::build(3, &[], &bundles, Some(&next), Some(&changes)).is_err());
 }
 
 #[test]

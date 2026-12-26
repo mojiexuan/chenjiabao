@@ -1,8 +1,9 @@
 use super::{
-    API_VERSION, AppState, Assembly, Extensions, Module, Modules, Registrar, Registration, Router,
+    API_VERSION, AppState, Assembly, Extensions, Lifecycle, Module, Modules, Registrar,
+    Registration, Router, StartupFailure,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
@@ -139,7 +140,43 @@ impl<'a> Registry<'a> {
     }
 
     pub fn build(&self, disabled: &str, provider: &str) -> Result<Kernel, String> {
+        self.assemble(disabled, provider)
+            .map_err(|failure| failure.reason)
+    }
+
+    /// Cold boot only. Each failure discards the whole candidate, including
+    /// partial routes, module flags and any started resources. Every retry
+    /// removes one active optional plugin and revalidates the entire graph.
+    pub(crate) fn restore(
+        &self,
+        disabled: &str,
+        provider: &str,
+        values: &BTreeMap<String, String>,
+    ) -> Result<(Kernel, Lifecycle), String> {
+        let mut disabled = disabled.to_owned();
+        loop {
+            let result = self.assemble(&disabled, provider).and_then(|kernel| {
+                let lifecycle = Lifecycle::stage(&kernel.active, values, None, HashSet::new())?;
+                Ok((kernel, lifecycle))
+            });
+            let failure = match result {
+                Ok(pair) => return Ok(pair),
+                Err(failure) => failure,
+            };
+            let Some(owner) = failure.optional_owner.filter(|id| *id != provider) else {
+                return Err(failure.reason);
+            };
+            tracing::error!(plugin = owner, reason = %failure.reason, "可选插件启动失败，停用后重新装配");
+            disabled.push(',');
+            disabled.push_str(owner);
+        }
+    }
+
+    fn assemble(&self, disabled: &str, provider: &str) -> Result<Kernel, StartupFailure> {
         let (active, disabled) = self.resolve(disabled)?;
+        if !active.iter().any(|p| p.id == provider) {
+            return Err(format!("搜索服务 {provider:?} 未注册或已停用").into());
+        }
         let modules = Modules::from_active(active.iter().filter_map(|p| p.module));
         let mut assembly = Assembly::default();
         for plugin in &active {
@@ -148,12 +185,15 @@ impl<'a> Registry<'a> {
                 owner,
                 modules,
                 assembly: &mut assembly,
+                failed: (plugin.optional && owner != provider).then(Default::default),
             };
             // Axum signals conflicting method/path registrations by panicking.
             // Never publish or reuse a partially installed registry.
             catch_unwind(AssertUnwindSafe(|| (plugin.install)(&mut registrar)))
-                .map_err(|_| format!("插件 {owner} 注册失败，请检查路由冲突或初始化错误"))?
-                .map_err(|msg| format!("插件 {owner} 注册失败，{msg}"))?;
+                .unwrap_or_else(|_| Err("请检查路由冲突或初始化错误".into()))
+                .map_err(|msg| {
+                    StartupFailure::callback(plugin, format!("插件 {owner} 注册失败，{msg}"))
+                })?;
         }
         let (search_provider, search) = assembly
             .providers

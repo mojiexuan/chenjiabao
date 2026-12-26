@@ -4,10 +4,7 @@ use super::{Info, Library, Loaded, api};
 use crate::{AppState, Error, Result, kernel::Event, plugins::manager::Manager};
 use chrono::{FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
-use std::{
-    panic::{AssertUnwindSafe, catch_unwind},
-    sync::{Arc, OnceLock, Weak},
-};
+use std::sync::{Arc, OnceLock, Weak};
 use tokio::sync::mpsc;
 
 #[derive(Serialize, Clone, Copy)]
@@ -162,14 +159,17 @@ impl Job {
                 let Some(program) = entry.program.as_ref() else {
                     continue;
                 };
-                if entry.info.epoch != *epoch || !entry.info.allows(self.event.permission()) {
+                if entry.guard.blocked()
+                    || entry.info.epoch != *epoch
+                    || !entry.info.allows(self.event.permission())
+                {
                     continue;
                 }
-                let result = catch_unwind(AssertUnwindSafe(|| {
-                    api::notify(&entry.info, program, &self.event)
-                }))
-                .ok()
-                .and_then(Result::ok);
+                let result = entry
+                    .invoke(&current.db, "事件处理", || {
+                        api::notify(&entry.info, program, &self.event)
+                    })
+                    .ok();
                 let receipt = Receipt {
                     topic: self.event.topic().into(),
                     at: Utc::now()

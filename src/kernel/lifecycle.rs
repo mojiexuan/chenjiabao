@@ -1,6 +1,6 @@
 //! Registration describes routes. This separate lifetime owns resources that
 //! must survive an unrelated registry rebuild and drain with in-flight work.
-use super::Plugin;
+use super::{Plugin, StartupFailure};
 use std::{
     collections::{BTreeMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -35,8 +35,17 @@ impl Lifecycle {
         active: &[Plugin],
         values: &BTreeMap<String, String>,
         previous: Option<&Self>,
-        mut changed: HashSet<&str>,
+        changed: HashSet<&str>,
     ) -> Result<Self, String> {
+        Self::stage(active, values, previous, changed).map_err(|failure| failure.reason)
+    }
+
+    pub(super) fn stage(
+        active: &[Plugin],
+        values: &BTreeMap<String, String>,
+        previous: Option<&Self>,
+        mut changed: HashSet<&str>,
+    ) -> Result<Self, StartupFailure> {
         let mut next = Self::default();
         for plugin in active {
             let id = plugin.id;
@@ -57,7 +66,8 @@ impl Lifecycle {
                     .map_err(|_| format!("插件 {id} 启动时发生异常"))?
                     .map_err(|reason| format!("插件 {id} 启动失败，{reason}"))
                 })
-                .transpose()?;
+                .transpose()
+                .map_err(|reason| StartupFailure::callback(plugin, reason))?;
             next.0.push(Arc::new(Instance { id, stop }));
         }
         Ok(next)

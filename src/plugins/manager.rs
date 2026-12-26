@@ -5,7 +5,7 @@ pub(crate) use live::{Live, Manager, change, change_package, configured, package
 use super::{PLUGINS, SEARCH_DEFAULT, options, packages};
 use crate::{
     Error, Result,
-    kernel::{Kernel, Plugin, Registry},
+    kernel::{Kernel, Lifecycle, Plugin, Registry},
 };
 use axum::http::StatusCode;
 use chrono::{FixedOffset, Utc};
@@ -51,21 +51,39 @@ impl Policy {
         }
     }
 
-    fn kernel(&self, config: &Config) -> std::result::Result<Kernel, String> {
+    fn disabled_ids(&self, config: &Config) -> std::result::Result<String, String> {
         // A stored ID is one ID, never a second comma-separated list.
         for id in &config.disabled {
             if !PLUGINS.iter().any(|p| p.id == id) {
                 return Err(format!("配置中存在未知插件 {id}"));
             }
         }
-        let disabled = self
+        Ok(self
             .disabled
             .iter()
             .chain(&config.disabled)
             .map(String::as_str)
             .collect::<Vec<_>>()
-            .join(",");
-        Registry::new(PLUGINS).build(&disabled, &self.provider)
+            .join(","))
+    }
+
+    fn kernel(&self, config: &Config) -> std::result::Result<Kernel, String> {
+        Registry::new(PLUGINS).build(&self.disabled_ids(config)?, &self.provider)
+    }
+
+    fn restore(&self, config: &mut Config) -> Result<(Kernel, Lifecycle)> {
+        let disabled = self.disabled_ids(config).map_err(Error::bad_request)?;
+        let (kernel, lifecycle) = Registry::new(PLUGINS)
+            .restore(&disabled, &self.provider, &config.values)
+            .map_err(Error::bad_request)?;
+        // Reflect quarantined plugins in the panel without persisting
+        // environment-only restrictions as administrator preferences.
+        for plugin in &kernel.disabled {
+            if !self.disabled.iter().any(|id| id == plugin.id) {
+                config.disabled.insert(plugin.id.to_owned());
+            }
+        }
+        Ok((kernel, lifecycle))
     }
 }
 
@@ -107,6 +125,10 @@ pub(crate) struct Record {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
+    #[serde(skip)]
+    storage_error: bool,
+    #[serde(skip)]
+    invalid_center: bool,
     #[serde(skip)]
     bundles: packages::Bundles,
     revision: u64,

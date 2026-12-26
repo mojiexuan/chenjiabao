@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { Agent, get } from 'node:http'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { sample, variant } from './plugin-zip.mjs'
 
 assert.equal(process.argv.length, 4, '用法：node tests/bench.mjs <基线程序> <待测程序>')
 assert.ok(process.env.TEST_PG_BIN, '请设置 TEST_PG_BIN 指向 PostgreSQL bin 目录')
@@ -75,15 +76,14 @@ async function sql(database, query) {
 
 // 同一个发布包，分别测量无插件和首页、正文各启用一个示例包的情况。
 async function seedPackages(database) {
-  const file = api2 ? 'site-digest.mjx.json' : 'reading-note-v1.mjx.json'
-  const data = await readFile(new URL('../examples/plugins/' + file, import.meta.url))
-  const article = api2 ? Buffer.from(JSON.stringify({...JSON.parse(data), slot:'article.after-content'})) : data
-  const home = Buffer.from(JSON.stringify({...JSON.parse(article), id:'ext.home', slot:'home.after-hero'}))
+  const source = sample(api2 ? 'site-digest' : 'reading-note-v1')
+  const article = api2 ? variant(source, {slot:'article.after-content'}) : source.bytes
+  const home = variant(source, {id:'ext.home', slot:'home.after-hero'})
   const bundles = {}
-  for (const bytes of [article, home]) {
-    bundles[JSON.parse(bytes).id] = {
+  for (const [id, bytes] of [[source.manifest.id, article], ['ext.home', home]]) {
+    bundles[id] = {
       enabled:true, digest:createHash('sha256').update(bytes).digest('hex'), bundle:bytes.toString('base64'),
-      ...(api2 ? {epoch:1, grants:JSON.parse(bytes).permissions} : {}),
+      ...(api2 ? {epoch:1, grants:source.manifest.permissions} : {}),
     }
   }
   await sql(database, {

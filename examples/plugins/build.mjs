@@ -1,7 +1,8 @@
 // node examples/plugins/build.mjs
 // 仅依赖 Node.js。可把 noteModule(...) 换成 readFileSync('my-plugin.wasm')。
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { pluginZip } from './zip.mjs'
 
 // Wasm 长度和非负整数采用 LEB128，i64.const 的最后一个字节需保留符号位。
 function leb(value, signed = false) {
@@ -36,20 +37,13 @@ export function noteModule(message) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const manifest = JSON.parse(readFileSync(new URL('./reading-note.manifest.json', import.meta.url)))
   for (const [major, message] of [
     [1, '读到这里，哪一句最值得记下来？'],
     [2, '合上这一页之前，试着用自己的话，给今天读到的内容起一个新标题。'],
   ]) {
-    const plugin = {
-      id: 'ext.reading-note',
-      name: '阅读小记',
-      version: major + '.0.0',
-      api: 1,
-      slot: 'article.after-content',
-      requires: [],
-      wasm: noteModule(message).toString('base64'),
-    }
-    const target = new URL('./reading-note-v' + major + '.mjx.json', import.meta.url)
-    writeFileSync(target, JSON.stringify(plugin, null, 2) + '\n')
+    const plugin = {...manifest, version:major + '.0.0'}
+    const target = new URL('./reading-note-v' + major + '.zip', import.meta.url)
+    writeFileSync(target, pluginZip(plugin, noteModule(message)))
   }
 }

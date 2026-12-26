@@ -3,11 +3,7 @@
 use super::{Loaded, SLOTS, api};
 use crate::{AppState, Context, Error, Result, esc, plugins::sandbox::MAX_INPUT_BYTES};
 use moka::future::Cache;
-use std::{
-    fmt::Write,
-    panic::{AssertUnwindSafe, catch_unwind},
-    sync::Arc,
-};
+use std::{fmt::Write, sync::Arc};
 
 #[derive(Default)]
 pub(crate) struct Blocks {
@@ -19,7 +15,7 @@ pub(crate) struct Blocks {
 pub(crate) struct Plan {
     plugins: Arc<[Loaded]>,
     needs: api::Needs,
-    cache: Cache<String, Arc<Blocks>>,
+    cache: Cache<(String, u16), Arc<Blocks>>,
 }
 
 #[derive(serde::Serialize)]
@@ -40,9 +36,9 @@ impl Plan {
         }
         let cache = Cache::builder()
             .max_capacity(4 << 20)
-            .weigher(|key: &String, b: &Arc<Blocks>| {
-                (key.len() + b.before.capacity() + b.after.capacity() + b.tail.capacity()).max(4096)
-                    as u32
+            .weigher(|key: &(String, u16), b: &Arc<Blocks>| {
+                (key.0.len() + b.before.capacity() + b.after.capacity() + b.tail.capacity())
+                    .max(4096) as u32
             })
             .build();
         let needs = api::Needs::collect(plugins.iter().map(|p| &p.info));
@@ -60,17 +56,57 @@ impl Plan {
         title: &str,
         path: &str,
     ) -> Option<Arc<Blocks>> {
+        // The at-most-12 activation bits can only turn off within a generation.
+        // A trip from another page, an admin call or an event invalidates all
+        // dependent cache entries immediately, including in-flight fills.
+        loop {
+            let mask = self.active();
+            if mask == 0 {
+                return None;
+            }
+            let blocks = self.render_active(state, settings, title, path, mask).await;
+            if self.active() == mask {
+                return blocks;
+            }
+        }
+    }
+
+    fn active(&self) -> u16 {
+        self.plugins.iter().enumerate().fold(0, |mask, (i, p)| {
+            mask | (u16::from(!p.guard.blocked()) << i)
+        })
+    }
+
+    async fn render_active(
+        &self,
+        state: &AppState,
+        settings: &serde_json::Value,
+        title: &str,
+        path: &str,
+        mask: u16,
+    ) -> Option<Arc<Blocks>> {
         let page = input(title, path);
         let len = page.len();
         if len > MAX_INPUT_BYTES {
             return None;
         }
-        let data = self.needs.load(state, settings).await;
+        let data = if mask.count_ones() as usize == self.plugins.len() {
+            self.needs.load(state, settings).await
+        } else {
+            api::Needs::collect(
+                self.plugins
+                    .iter()
+                    .filter(|p| !p.guard.blocked())
+                    .map(|p| &p.info),
+            )
+            .load(state, settings)
+            .await
+        };
         let key = data.key(page);
         // Concurrent misses for this exact public input share a single job.
         // Never cache a result caused by worker pressure or cancellation.
         self.cache
-            .try_get_with(key.clone(), async {
+            .try_get_with((key.clone(), mask), async {
                 let permit = tokio::time::timeout(
                     std::time::Duration::from_millis(20),
                     state.wasm_cpu.clone().acquire_owned(),
@@ -79,11 +115,12 @@ impl Plan {
                 .map_err(|_| ())?
                 .map_err(|_| ())?;
                 let plugins = self.plugins.clone();
+                let db = state.db.clone();
                 let title = title.to_owned();
                 let path = path.to_owned();
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    Arc::new(render(&plugins, &key[..len], &data, &title, &path))
+                    Arc::new(render(&plugins, &key[..len], &data, &title, &path, &db))
                 })
                 .await
                 .map_err(|_| ())
@@ -99,6 +136,7 @@ fn render(
     data: &api::Snapshot,
     title: &str,
     path: &str,
+    db: &sqlx::PgPool,
 ) -> Blocks {
     let mut blocks = Blocks::default();
     for plugin in plugins {
@@ -106,15 +144,14 @@ fn render(
         let Some(program) = plugin.program.as_ref() else {
             continue;
         };
-        let value = catch_unwind(AssertUnwindSafe(|| {
+        let value = plugin.invoke(db, "前台渲染", || {
             if info.api == 1 {
                 program.render(input).map(|text| esc(&text))
             } else {
                 data.render(info, program, "page", title, path)
             }
-        }));
-        let Ok(Ok(text)) = value else {
-            tracing::warn!(plugin=%info.id, "第三方插件运行失败，已跳过该输出");
+        });
+        let Ok(text) = value else {
             continue;
         };
         if text.is_empty() {
@@ -132,7 +169,7 @@ fn render(
             "prose-column"
         };
         let extra = if info.api == 2 {
-            " [overflow-wrap:anywhere]"
+            " mb-8 [overflow-wrap:anywhere]"
         } else {
             ""
         };
@@ -155,11 +192,13 @@ pub(crate) async fn admin_page(state: &AppState, ctx: &Context, id: &str) -> Res
         .packages
         .entries
         .get(id)
-        .filter(|p| p.info.enabled && p.info.allows(api::ADMIN))
+        .filter(|p| p.info.enabled && !p.guard.blocked() && p.info.allows(api::ADMIN))
         .ok_or_else(Error::not_found)?;
     let program = entry.program.clone().ok_or_else(Error::not_found)?;
-    let info = entry.info.clone();
-    let data = api::Needs::collect(std::iter::once(&info))
+    let entry = entry.clone();
+    let db = state.db.clone();
+    let info = &entry.info;
+    let data = api::Needs::collect(std::iter::once(info))
         .load(state, &ctx.settings)
         .await;
     let permit = state.wasm_cpu.clone().try_acquire_owned().map_err(|_| {
@@ -170,10 +209,13 @@ pub(crate) async fn admin_page(state: &AppState, ctx: &Context, id: &str) -> Res
     })?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
+        let info = &entry.info;
         let path = format!("/admin/plugins/packages/{}", info.id);
-        let html = data.render(&info, &program, "admin", &info.name, &path)?;
+        let html = entry.invoke(&db, "后台渲染", || {
+            data.render(info, &program, "admin", &info.name, &path)
+        })?;
         Ok(AdminPage {
-            name: info.name,
+            name: info.name.clone(),
             html,
         })
     })

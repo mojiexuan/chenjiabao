@@ -61,7 +61,7 @@ pub(super) async fn preview(
     ensure_admin(&ctx)?;
     match registry::preview(&s, &body).await {
         Ok(candidate) => {
-            let body = review(&ctx, &candidate);
+            let body = review(&ctx.csrf, &candidate);
             let counts = read::badges(&s.db, ctx.modules).await?;
             Ok(render(&ctx, &body, StatusCode::OK, counts))
         }
@@ -109,7 +109,11 @@ async fn index(
     let mut body = heading(
         "系统",
         TITLE,
-        "上传新插件或同一插件的更高版本。核对来源和权限后，再确认安装或升级。",
+        if panel.storage_error {
+            "插件库暂时只读。恢复后即可继续管理第三方插件。"
+        } else {
+            "在线安装或升级插件，无需重启服务器。请先核对来源和申请的权限。"
+        },
         &btn(
             r#"href="/admin/plugins""#,
             "内置插件",
@@ -136,32 +140,46 @@ async fn index(
             esc(&record.id)
         );
     }
-    body += &format!(
-        r#"<form action="{PREVIEW}" method="post" enctype="multipart/form-data" data-action="preview" class="panel mb-10">
-        <input type="hidden" name="_csrf" value="{}">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <label for="package" class="flex items-center gap-2 font-serif text-xl">{}上传插件包</label>
-          <span class="font-mono text-xs text-muted">.mjx.json · 最大 {} KiB</span>
-        </div>
-        <div class="mt-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-          <input type="file" id="package" name="package" accept=".mjx.json,.json,application/json" aria-describedby="upload-note" required
-            class="block w-full min-w-0 truncate text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-hairline file:bg-page file:px-4 file:py-2 file:text-sm file:text-body hover:file:border-[var(--line-strong)] sm:flex-1">
-          {}
-        </div>
-        <p id="upload-note" class="mt-5 border-t border-hairline pt-4 text-sm leading-relaxed text-muted">WebAssembly 模块最大 {} KiB。检查通过后可核对文件摘要，确认前不会更改站点。</p>
-        </form>"#,
-        esc(&ctx.csrf),
-        icon("package-plus", "size-5"),
-        registry::MAX_PACKAGE_BYTES / 1024,
-        btn(r#"type="submit""#, "检查插件包", "arrow-right", ""),
-        crate::plugins::sandbox::MAX_WASM_BYTES / 1024
-    );
-    body += &installed(ctx, &panel);
+    if panel.storage_error {
+        body += r#"<div role="alert" data-storage-error class="panel mb-10">
+          <div class="border-l-2 border-[var(--danger)] pl-4 text-sm leading-relaxed">
+            <p class="font-medium">无法读取第三方插件库，已暂停插件管理操作。</p>
+            <p class="mt-2 text-muted">请先备份数据库，再从可用备份恢复插件库记录。恢复前请勿覆盖原有数据。</p>
+          </div></div>"#;
+    } else {
+        body += &upload(&ctx.csrf);
+    }
+    if !panel.storage_error || !panel.entries.is_empty() {
+        body += &installed(&ctx.csrf, &panel);
+    }
     body += &plugins::history(&panel.history);
     Ok(render(ctx, &body, status, counts))
 }
 
-fn review(ctx: &Context, candidate: &Preview) -> String {
+fn upload(csrf: &str) -> String {
+    format!(
+        r#"<form action="{PREVIEW}" method="post" enctype="multipart/form-data" data-action="preview" class="panel mb-10">
+        <input type="hidden" name="_csrf" value="{}">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <label for="package" class="flex items-center gap-2 font-serif text-xl">{}上传插件包</label>
+          <span class="font-mono text-xs text-muted">.zip · 最大 {} KiB</span>
+        </div>
+        <div class="mt-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+          <input type="file" id="package" name="package" accept=".zip,application/zip" aria-describedby="upload-note" required
+            class="block w-full min-w-0 truncate text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-hairline file:bg-page file:px-4 file:py-2 file:text-sm file:text-body hover:file:border-[var(--line-strong)] sm:flex-1">
+          {}
+        </div>
+        <p id="upload-note" class="mt-5 border-t border-hairline pt-4 text-sm leading-relaxed text-muted">ZIP 根目录只能包含 <code>manifest.json</code> 和 <code>plugin.wasm</code> 两个文件，模块最大 {} KiB。确认前不会更改站点。</p>
+        </form>"#,
+        esc(csrf),
+        icon("package-plus", "size-5"),
+        registry::MAX_PACKAGE_BYTES / 1024,
+        btn(r#"type="submit""#, "检查插件包", "arrow-right", ""),
+        crate::plugins::sandbox::MAX_WASM_BYTES / 1024
+    )
+}
+
+fn review(csrf: &str, candidate: &Preview) -> String {
     let info = &candidate.info;
     let (action, label, description) = if candidate.previous.is_some() {
         (
@@ -224,7 +242,7 @@ fn review(ctx: &Context, candidate: &Preview) -> String {
         metadata(info),
         icon16("shield-check"),
         form(
-            ctx,
+            csrf,
             candidate.revision,
             &info.id,
             action,
@@ -235,10 +253,14 @@ fn review(ctx: &Context, candidate: &Preview) -> String {
     body
 }
 
-fn installed(ctx: &Context, panel: &Panel) -> String {
+fn installed(csrf: &str, panel: &Panel) -> String {
     let total = panel.entries.len();
     let limit = registry::MAX_PACKAGES;
-    let enabled = panel.entries.iter().filter(|e| e.enabled).count();
+    let enabled = panel
+        .entries
+        .iter()
+        .filter(|e| e.enabled && !quarantined(e))
+        .count();
     let mut html = format!(
         r#"<section class="mb-12" aria-label="已安装">
         <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -250,57 +272,59 @@ fn installed(ctx: &Context, panel: &Panel) -> String {
     } else {
         html += r#"<div class="ledger">"#;
         for entry in &panel.entries {
-            html += &row(ctx, panel.revision, entry);
+            html += &row(csrf, panel, entry);
         }
         html += "</div>";
     }
     html + "</section>"
 }
 
-fn row(ctx: &Context, revision: u64, info: &Info) -> String {
-    let (state, tone, label, toggle, style) = if info.enabled {
-        ("enabled", "status-ok", "已启用", "disable", "sm secondary")
+fn quarantined(info: &Info) -> bool {
+    info.broken || info.fault.is_some()
+}
+
+fn fault_notice(info: &Info) -> String {
+    if !quarantined(info) {
+        return String::new();
+    }
+    let (flag, hint) = if info.broken {
+        (
+            " data-broken",
+            "此插件无法加载，仅可卸载。请卸载后重新上传有效的 ZIP 插件包。",
+        )
     } else {
-        ("disabled", "status-off", "已停用", "enable", "sm")
-    };
-    let id = esc(&info.id);
-    let button = |action, variant| {
-        let attrs = format!(r#"type="submit" aria-describedby="name-{id}""#);
-        form(
-            ctx,
-            revision,
-            &info.id,
-            action,
+        (
             "",
-            &btn(&attrs, plugins::action_label(action), "", variant),
+            "插件已暂停运行。如有依赖异常，请先恢复所依赖的插件，再重启此插件。",
         )
     };
-    let mut actions = button(toggle, style);
-    if info.enabled {
-        actions += &button("restart", "sm secondary");
-        if info.grants.iter().any(|g| g == "admin.page") {
-            actions += &btn(
-                &format!(r#"href="{PATH}/{id}" data-admin-page aria-describedby="name-{id}""#),
-                "插件页面",
-                "arrow-right",
-                "sm",
-            );
+    format!(
+        r#"<div role="alert" data-fault{flag} class="mt-4 border-l-2 border-[var(--danger)] pl-4 text-sm leading-relaxed">
+        <p class="[overflow-wrap:anywhere]">{}</p><p class="mt-1 text-muted">{hint}</p></div>"#,
+        esc(info.fault.as_deref().unwrap_or("插件包损坏"))
+    )
+}
+
+fn row(csrf: &str, panel: &Panel, info: &Info) -> String {
+    let (state, tone, label) = if quarantined(info) {
+        ("quarantined", "status-bad", "已隔离")
+    } else if info.enabled {
+        ("enabled", "status-ok", "已启用")
+    } else {
+        ("disabled", "status-off", "已停用")
+    };
+    let id = esc(&info.id);
+    let mut actions = String::new();
+    let mut extensions = String::new();
+    if !panel.storage_error {
+        if !info.broken {
+            actions = controls(csrf, panel.revision, info);
+            if info.api == 2 {
+                extensions = permissions(csrf, panel.revision, info);
+            }
         }
+        extensions += &uninstall(csrf, panel.revision, info);
     }
-    let confirm = format!(
-        r#"<label class="flex items-start gap-2 text-sm leading-6">
-        <input class="mt-1 size-4 shrink-0" type="checkbox" name="confirm" value="1" required>
-        <span>确认卸载 <bdi class="break-all font-mono">{id}</bdi>。插件包将从站点移除，恢复时需重新上传。</span>
-        </label>"#
-    );
-    let remove = form(
-        ctx,
-        revision,
-        &info.id,
-        "uninstall",
-        &confirm,
-        &btn(r#"type="submit""#, "确认卸载", "trash-2", "sm danger"),
-    );
     format!(
         r#"<article id="package-{id}" data-package-id="{id}" data-version="{}" data-state="{state}" class="scroll-mt-20 py-6 md:px-3">
         <div class="flex flex-wrap items-center justify-between gap-4">
@@ -309,24 +333,74 @@ fn row(ctx: &Context, revision: u64, info: &Info) -> String {
             <span class="status {tone}">{label}</span>{actions}
           </div>
         </div>
-        {}{extensions}
-        <details data-uninstall class="mt-4">
-          <summary class="flex w-fit list-none items-center gap-1 py-1 text-xs text-muted hover:text-body">{}卸载插件</summary>
-          <div class="panel mt-3">{remove}</div>
-        </details></article>"#,
+        {}{}{extensions}</article>"#,
         esc(&info.version),
         identity(info, None),
-        metadata(info),
-        icon("trash-2", "size-3.5"),
-        extensions = if info.api == 2 {
-            permissions(ctx, revision, info)
-        } else {
+        fault_notice(info),
+        if info.broken {
             String::new()
-        }
+        } else {
+            metadata(info)
+        },
     )
 }
 
-fn form(ctx: &Context, revision: u64, id: &str, action: &str, extra: &str, submit: &str) -> String {
+fn controls(csrf: &str, revision: u64, info: &Info) -> String {
+    let id = esc(&info.id);
+    let button = |action, variant| {
+        let attrs = format!(r#"type="submit" aria-describedby="name-{id}""#);
+        form(
+            csrf,
+            revision,
+            &info.id,
+            action,
+            "",
+            &btn(&attrs, plugins::action_label(action), "", variant),
+        )
+    };
+    if !info.enabled {
+        return button("enable", "sm");
+    }
+    let mut actions = button("disable", "sm secondary");
+    actions += &button("restart", "sm secondary");
+    if !quarantined(info) && info.grants.iter().any(|g| g == "admin.page") {
+        actions += &btn(
+            &format!(r#"href="{PATH}/{id}" data-admin-page aria-describedby="name-{id}""#),
+            "插件页面",
+            "arrow-right",
+            "sm",
+        );
+    }
+    actions
+}
+
+fn uninstall(csrf: &str, revision: u64, info: &Info) -> String {
+    let id = esc(&info.id);
+    let confirm = format!(
+        r#"<label class="flex items-start gap-2 text-sm leading-6">
+        <input class="mt-1 size-4 shrink-0" type="checkbox" name="confirm" value="1" required>
+        <span>确认卸载 <bdi class="break-all font-mono">{id}</bdi>。插件包将从站点移除，恢复时需重新上传。</span>
+        </label>"#
+    );
+    let remove = form(
+        csrf,
+        revision,
+        &info.id,
+        "uninstall",
+        &confirm,
+        &btn(r#"type="submit""#, "确认卸载", "trash-2", "sm danger"),
+    );
+    format!(
+        r#"
+        <details data-uninstall class="mt-4">
+          <summary class="flex w-fit list-none items-center gap-1 py-1 text-xs text-muted hover:text-body">{}卸载插件</summary>
+          <div class="panel mt-3">{remove}</div>
+        </details>"#,
+        icon("trash-2", "size-3.5"),
+    )
+}
+
+fn form(csrf: &str, revision: u64, id: &str, action: &str, extra: &str, submit: &str) -> String {
     let action = esc(action);
     format!(
         r#"<form method="post" action="{PATH}" data-action="{action}" class="flex flex-wrap items-center gap-4">
@@ -334,7 +408,7 @@ fn form(ctx: &Context, revision: u64, id: &str, action: &str, extra: &str, submi
         <input type="hidden" name="id" value="{}">
         <input type="hidden" name="revision" value="{revision}">
         <input type="hidden" name="action" value="{action}">{extra}{submit}</form>"#,
-        esc(&ctx.csrf),
+        esc(csrf),
         esc(id)
     )
 }
@@ -404,12 +478,12 @@ fn grant_fields(info: &Info) -> String {
     fields + "</div></fieldset>"
 }
 
-fn permissions(ctx: &Context, revision: u64, info: &Info) -> String {
+fn permissions(csrf: &str, revision: u64, info: &Info) -> String {
     if info.permissions.is_empty() {
         return format!(r#"<div class="mt-4">{}</div>"#, grant_fields(info));
     }
     let controls = form(
-        ctx,
+        csrf,
         revision,
         &info.id,
         "permissions",
@@ -446,7 +520,9 @@ fn events(info: &Info) -> String {
         icon("chevron-down", "size-3.5 group-open:rotate-180"),
     );
     if info.events.is_empty() {
-        let hint = if !info.enabled {
+        let hint = if quarantined(info) {
+            "插件已隔离，暂不接收事件。"
+        } else if !info.enabled {
             "插件已停用，暂不接收事件。"
         } else if !info.grants.iter().any(|g| g.starts_with("events.")) {
             "尚未授权事件订阅。请在「管理权限」中选择要接收的事件。"
@@ -487,16 +563,22 @@ fn identity(info: &Info, previous: Option<&str>) -> String {
     let before = previous
         .map(|v| format!(r#"<span class="text-muted">v{} → </span>"#, esc(v)))
         .unwrap_or_default();
+    let prefix = if info.version.is_empty() { "" } else { "v" };
+    let name = if info.name.is_empty() {
+        "无法读取插件名称"
+    } else {
+        &info.name
+    };
     let id = esc(&info.id);
     format!(
         r#"<div class="flex items-center gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-full border border-hairline">{}</span>
         <div class="min-w-0">
         <h3 id="name-{id}" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-serif text-lg">
-        <bdi class="break-all">{}</bdi><span class="break-all font-mono text-xs">{before}v{}</span></h3>
+        <bdi class="break-all">{}</bdi><span class="break-all font-mono text-xs">{before}{prefix}{}</span></h3>
         <p class="mt-1 break-all font-mono text-xs text-muted">{id}</p></div></div>"#,
         icon("package", "size-5"),
-        esc(&info.name),
+        esc(name),
         esc(&info.version)
     )
 }
@@ -570,6 +652,40 @@ mod tests {
         assert!(data.contains("href=\"/admin/plugins#plugin-comments\""));
         assert!(data.contains("href=\"/admin/plugins/packages#package-ext.reader\""));
         assert!(data.contains(&info.digest));
+    }
+
+    #[test]
+    fn quarantine_limits_controls_and_escapes_faults() {
+        let mut info = sample();
+        info.api = 2;
+        info.permissions = vec!["admin.page".into()];
+        info.grants = info.permissions.clone();
+        let mut panel = Panel {
+            revision: 3,
+            entries: vec![info],
+            history: vec![],
+            storage_error: false,
+        };
+        assert!(installed("csrf", &panel).contains("data-admin-page"));
+
+        panel.entries[0].fault = Some("<em>fault</em>".into());
+        let runtime = installed("csrf", &panel);
+        assert!(runtime.contains(r#"data-state="quarantined""#));
+        assert!(runtime.contains("0 个已启用"));
+        assert!(!runtime.contains("data-admin-page"));
+        assert!(runtime.contains("&lt;em&gt;fault&lt;/em&gt;"));
+        for action in ["disable", "restart", "permissions", "uninstall"] {
+            assert!(runtime.contains(&format!(r#"data-action="{action}""#)));
+        }
+
+        panel.entries[0].broken = true;
+        let broken = installed("csrf", &panel);
+        assert!(broken.contains("data-broken"));
+        assert_eq!(broken.matches("<form ").count(), 1);
+        assert!(broken.contains(r#"data-action="uninstall""#));
+
+        panel.storage_error = true;
+        assert!(!installed("csrf", &panel).contains("<form "));
     }
 
     #[test]

@@ -1,19 +1,18 @@
 // 扩展 API 的黑盒测试。复用 API 1 的上传、版本和审计断言，仅运行在临时数据库。
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { noteModule } from '../examples/plugins/build.mjs'
+import { sample, variant } from './plugin-zip.mjs'
 
 const path = '/admin/plugins/packages'
-const example = fileURLToPath(new URL('../examples/plugins/site-digest.mjx.json', import.meta.url))
-const digest = JSON.parse(readFileSync(example))
+const example = sample('site-digest')
+const digest = example.manifest
 const {id} = digest
 const detail = path + '/' + id
 const fields = ['site', 'posts', 'components', 'admin', 'event_posts', 'event_comments', 'event_links']
 const all = Object.fromEntries(fields.map(key => ['grant_' + key, '1']))
-const bundle = patch => Buffer.from(JSON.stringify({...digest, ...patch}))
-const constant = value => noteModule(JSON.stringify(value)).toString('base64')
+const bundle = patch => variant(example, patch)
+const constant = value => noteModule(JSON.stringify(value))
 const permission = {action:'permissions', id}
 const remove = {action:'uninstall', id, confirm:'1'}
 
@@ -71,6 +70,7 @@ export async function testExtensions({pool, request, restart, admin, visitor, ow
   await submit({...first, grant_unknown:'1'}, 400)
   await submit(first)
   assert.equal(block(await home()), '')
+  assert.match(await panel(), /data-package-id="ext\.site-digest"[^>]*data-state="quarantined"/)
   await submit({...permission, grant_admin:'1'}, 400)
   await submit({...permission, grant_components:'1'}, 403, visitor)
   await submit({...permission, grant_components:'1', _csrf:''}, 403)
@@ -99,7 +99,7 @@ export async function testExtensions({pool, request, restart, admin, visitor, ow
 
   // The second guest shares a render batch with a fully authorized plugin.
   // No projected data, cookies or credentials may cross into its input.
-  const input = await inspect(bundle({id:probe, wasm:echo}), 'install')
+  const input = await inspect(bundle({id:probe, wasm:Buffer.from(echo, 'base64')}), 'install')
   await submit(input)
   assert.deepEqual(decode(block(await home(), probe)), {
     kind:'page', title:'SuiteSite', path:'/', permissions:[], data:{},
@@ -197,7 +197,7 @@ export async function testExtensions({pool, request, restart, admin, visitor, ow
   const setStored = value => pool.query("UPDATE site_settings SET value=$1 WHERE key='pluginPackages'", [value])
   try {
     await setStored(JSON.stringify(tampered))
-    assert.throws(active, e => e.status === 1 && e.stderr.includes('未声明的权限'))
+    assert.match(active(), /^quarantined\text\.site-digest\t/m)
   } finally {
     await setStored(saved)
   }
@@ -209,7 +209,7 @@ export async function testExtensions({pool, request, restart, admin, visitor, ow
 
 export async function testExtensionsBrowser({editor, site, form, post, fits}) {
   await editor.goto(path)
-  await form('preview').locator('input[type=file]').setInputFiles(example)
+  await form('preview').locator('input[type=file]').setInputFiles(example.path)
   await post('preview', 200)
   const install = form('install')
   const boxes = install.locator('input[type=checkbox]')
@@ -240,6 +240,34 @@ export async function testExtensionsBrowser({editor, site, form, post, fits}) {
   await site.reload()
   assert.equal(await extension.locator('[data-component]').count(), 0)
   assert.ok((await extension.textContent()).trim())
+  await row.locator('details[data-uninstall] summary').click()
+  await form('uninstall').locator('input[name=confirm]').check()
+  await post('uninstall')
+  assert.equal(await row.count(), 0)
+
+  // A module that ignores a missing grant is isolated on its first render.
+  // The admin can repair its grants through the native form, without JS.
+  const failing = bundle({
+    permissions:['ui.components'],
+    wasm:constant({components:[{type:'notice', tone:'info', text:'已恢复展示'}]}),
+  })
+  await form('preview').locator('input[type=file]').setInputFiles({
+    name:'requires-grant.zip', mimeType:'application/zip', buffer:failing,
+  })
+  await post('preview', 200)
+  await post('install')
+  await site.reload()
+  assert.equal(await extension.count(), 0)
+  await editor.goto(path)
+  assert.equal(await row.getAttribute('data-state'), 'quarantined')
+  assert.ok(await row.locator('[data-fault]').isVisible())
+  await fits(editor)
+  await row.locator('details[data-permissions] summary').click()
+  await form('permissions').locator('[name=grant_components]').check()
+  await post('permissions')
+  assert.equal(await row.getAttribute('data-state'), 'enabled')
+  await site.reload()
+  assert.ok((await extension.textContent()).includes('已恢复展示'))
   await row.locator('details[data-uninstall] summary').click()
   await form('uninstall').locator('input[name=confirm]').check()
   await post('uninstall')
