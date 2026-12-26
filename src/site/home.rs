@@ -33,17 +33,26 @@ fn hero(settings: &V) -> String {
     )
 }
 
-fn stats(v: &V) -> String {
-    let mut html = String::from(
-        r#"<div class="container-page" data-reveal><dl class="grid grid-cols-2 border-y border-[var(--line-strong)] md:grid-cols-4">"#,
+fn stats(v: &V, gallery: bool) -> String {
+    let (columns, views_edges) = if gallery {
+        ("md:grid-cols-4", "border-l pl-5 max-md:border-t md:pl-6")
+    } else {
+        (
+            "md:grid-cols-3",
+            "max-md:col-span-2 max-md:border-t pl-1 md:border-l md:pl-6",
+        )
+    };
+    let mut html = format!(
+        r#"<div class="container-page" data-reveal><dl class="grid grid-cols-2 border-y border-[var(--line-strong)] {columns}">"#,
     );
     for (i, (label, key, edges)) in [
-        ("文章", "posts", "pl-1 md:pl-0"),
-        ("视频", "videos", "border-l pl-5 md:pl-6"),
-        ("照片", "photos", "pl-1 max-md:border-t md:border-l md:pl-6"),
-        ("阅读", "views", "border-l pl-5 max-md:border-t md:pl-6"),
+        Some(("文章", "posts", "pl-1 md:pl-0")),
+        Some(("视频", "videos", "border-l pl-5 md:pl-6")),
+        gallery.then_some(("照片", "photos", "pl-1 max-md:border-t md:border-l md:pl-6")),
+        Some(("阅读", "views", views_edges)),
     ]
-    .iter()
+    .into_iter()
+    .flatten()
     .enumerate()
     {
         let value = v.num(key);
@@ -98,7 +107,7 @@ pub async fn index(
     let data = content::get(&state, &ctx, "/api/home", "").await?;
     let settings = &ctx.settings;
     let mut html = hero(settings);
-    html += &stats(&data["stats"]);
+    html += &stats(&data["stats"], ctx.modules.gallery());
     let showcase = data["showcase"].list();
     if let Some(lead) = showcase.first() {
         let heading = section(

@@ -187,7 +187,9 @@ function resetSettings() {
     if (el.type === 'checkbox') el.checked = original[el.name]
     else el.value = original[el.name]
   }
-  settings.elements.commentsRequireApproval.disabled = !settings.elements.commentsEnabled.checked
+  if (settings.elements.commentsEnabled) {
+    settings.elements.commentsRequireApproval.disabled = !settings.elements.commentsEnabled.checked
+  }
   picture(settings.elements.defaultOgImage, original.defaultOgImage)
   $$('[data-keyword]').forEach(item => item.remove())
   $('[data-keyword-input]').value = original.siteKeywords

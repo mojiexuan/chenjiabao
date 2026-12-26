@@ -1,4 +1,6 @@
-use super::{API_VERSION, AppState, Assembly, Extensions, Registrar, Registration, Router};
+use super::{
+    API_VERSION, AppState, Assembly, Extensions, Module, Modules, Registrar, Registration, Router,
+};
 use std::{
     collections::{HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -11,6 +13,7 @@ pub struct Plugin {
     pub api: u16,
     pub requires: &'static [&'static str],
     pub optional: bool,
+    pub(super) module: Option<Module>,
     pub install: fn(&mut Registrar<'_>) -> Registration,
 }
 
@@ -22,6 +25,7 @@ impl Plugin {
     ) -> Self {
         Self {
             id,
+            module: None,
             version: env!("CARGO_PKG_VERSION"),
             api: API_VERSION,
             requires,
@@ -32,6 +36,18 @@ impl Plugin {
     pub const fn optional(mut self) -> Self {
         self.optional = true;
         self
+    }
+
+    /// Business plugins own their public and admin routes as a single unit.
+    pub const fn business(
+        module: Module,
+        requires: &'static [&'static str],
+        install: fn(&mut Registrar<'_>) -> Registration,
+    ) -> Self {
+        Self {
+            module: Some(module),
+            ..Self::native(module.id(), requires, install).optional()
+        }
     }
 }
 
@@ -115,11 +131,13 @@ impl<'a> Registry<'a> {
 
     pub fn build(&self, disabled: &str, provider: &str) -> Result<Kernel, String> {
         let (active, disabled) = self.resolve(disabled)?;
+        let modules = Modules::from_active(active.iter().filter_map(|p| p.module));
         let mut assembly = Assembly::default();
         for plugin in &active {
             let owner = plugin.id;
             let mut registrar = Registrar {
                 owner,
+                modules,
                 assembly: &mut assembly,
             };
             // Axum signals conflicting method/path registrations by panicking.
@@ -136,6 +154,7 @@ impl<'a> Registry<'a> {
         Ok(Kernel {
             routes: assembly.routes,
             extensions: Extensions {
+                modules,
                 article: assembly.article,
                 events: assembly.events,
                 search,

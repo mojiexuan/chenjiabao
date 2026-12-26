@@ -14,7 +14,7 @@ mod state;
 mod syndication;
 
 pub use error::{Error, Result};
-pub use pages::{esc, icon, layout};
+pub use pages::{Layout, esc, icon, layout};
 pub use state::{AppState, Context};
 
 use axum::http::StatusCode;

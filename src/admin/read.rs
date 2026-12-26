@@ -27,13 +27,17 @@ pub fn camel(value: Value) -> Value {
     }
 }
 
-pub async fn badges(db: &PgPool) -> Result<(i64, i64)> {
-    Ok(sqlx::query_as(
-        "SELECT (SELECT count(*) FROM comments WHERE status='pending'),
-      (SELECT count(*) FROM friend_links WHERE status='pending')",
-    )
-    .fetch_one(db)
-    .await?)
+pub async fn badges(db: &PgPool, modules: Modules) -> Result<(i64, i64)> {
+    let query = match (modules.comments(), modules.links()) {
+        (false, false) => return Ok((0, 0)),
+        (true, false) => "SELECT count(*),0::bigint FROM comments WHERE status='pending'",
+        (false, true) => "SELECT 0::bigint,count(*) FROM friend_links WHERE status='pending'",
+        (true, true) => {
+            "SELECT (SELECT count(*) FROM comments WHERE status='pending'),
+      (SELECT count(*) FROM friend_links WHERE status='pending')"
+        }
+    };
+    Ok(sqlx::query_as(query).fetch_one(db).await?)
 }
 
 pub async fn list(db: &PgPool, kind: &str) -> Result<Value> {
@@ -108,7 +112,7 @@ fn max_posit(v: Option<&str>, default: i64) -> Result<i64> {
     }
 }
 
-pub async fn paged(db: &PgPool, kind: &str, q: &Params) -> Result<Value> {
+pub async fn paged(db: &PgPool, kind: &str, q: &Params, modules: Modules) -> Result<Value> {
     let (page, limit) = paging(kind, q)?;
     let st = q.get("status").map_or("", String::as_str);
     let search = q.get("search").map_or("", String::as_str).trim();
@@ -130,7 +134,7 @@ pub async fn paged(db: &PgPool, kind: &str, q: &Params) -> Result<Value> {
             AND ($2::text='' OR p.title ILIKE '%'||$2||'%' OR p.slug ILIKE '%'||$2||'%')",
             "p.updated_at DESC,p.id DESC",
         ),
-        "comments" => (
+        "comments" if modules.comments() => (
             "c.id,c.post_id,p.title post_title,p.slug post_slug,c.author_name,c.author_email,c.author_website,c.content,c.status,c.is_author,c.created_at",
             "comments c LEFT JOIN posts p ON p.id=c.post_id WHERE ($1::text='' OR c.status::text=$1)
             AND ($2::text='' OR c.author_name ILIKE '%'||$2||'%' OR c.author_email ILIKE '%'||$2||'%'
@@ -139,8 +143,12 @@ pub async fn paged(db: &PgPool, kind: &str, q: &Params) -> Result<Value> {
         ),
         "media" => ("*", "media", "created_at DESC,id DESC"),
         "users" => (
-            "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at,
-            (SELECT count(*) FROM comments c WHERE c.user_id=u.id) comment_count",
+            if modules.comments() {
+                "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at,
+                (SELECT count(*) FROM comments c WHERE c.user_id=u.id) comment_count"
+            } else {
+                "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at"
+            },
             "users u WHERE ($2::text='' OR u.name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%')",
             "u.created_at DESC,u.id DESC",
         ),

@@ -35,6 +35,55 @@ fn resolve_dependencies_before_install_and_keep_stable_ties() {
 }
 
 #[test]
+fn business_routes_and_shared_settings_follow_all_sixteen_combinations() {
+    let registry = Registry::new(PLUGINS);
+    let plugins = [
+        Module::Comments,
+        Module::Gallery,
+        Module::Links,
+        Module::Toolbox,
+    ];
+    for disabled in 0..16 {
+        let enabled = |index: usize| disabled & (1 << index) == 0;
+        let config = plugins
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| (!enabled(i)).then_some(m.id()))
+            .collect::<Vec<_>>()
+            .join(",");
+        let kernel = registry.build(&config, SEARCH_DEFAULT).unwrap();
+        let modules = kernel.extensions.modules;
+        assert_eq!(modules.comments(), enabled(0));
+        assert_eq!(modules.gallery(), enabled(1));
+        assert_eq!(modules.links(), enabled(2));
+        assert_eq!(modules.toolbox(), enabled(3));
+        let settings = crate::content::defaults(modules);
+        for (key, visible) in [
+            ("siteName", true),
+            ("commentsEnabled", enabled(0)),
+            ("commentsRequireApproval", enabled(0)),
+            ("linkApplyEnabled", enabled(2)),
+            ("notifyEmail", enabled(0) || enabled(2)),
+        ] {
+            assert_eq!(settings.get(key).is_some(), visible, "{config}: {key}");
+        }
+        for (name, visible) in [
+            ("comments", enabled(0)),
+            ("albums", enabled(1)),
+            ("photos", enabled(1)),
+            ("links", enabled(2)),
+            ("tool-categories", enabled(3)),
+            ("tools", enabled(3)),
+            ("videos", true),
+            ("media", true),
+            ("socials", true),
+        ] {
+            assert_eq!(modules.admin_enabled(name), visible, "{config}: {name}");
+        }
+    }
+}
+
+#[test]
 fn invalid_graphs_and_configuration_do_not_start() {
     let cycle = Plugin::native("base", &["extra"], |_| Ok(()));
     for (entries, off, reason) in [

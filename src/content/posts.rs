@@ -1,11 +1,14 @@
 use super::{Params, library, num, param, throttle};
-use crate::{AppState, Context, Error, Result, account, markdown};
+use crate::{
+    AppState, Context, Error, Result, markdown,
+    plugins::{comments, gallery},
+};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
-pub(super) const LIVE: &str = "p.status='published' AND p.published_at<=now()";
+pub(crate) const LIVE: &str = "p.status='published' AND p.published_at<=now()";
 const CARD: &str = r#"p.id,p.slug,p.title,p.excerpt,p.cover_image "coverImage",p.published_at "publishedAt",
  p.views,p.reading_time "readingTime",p.featured,
  CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('slug',c.slug,'name',c.name,'color',c.color) END category"#;
@@ -73,10 +76,14 @@ pub async fn feed(s: &AppState) -> Result<Vec<Value>> {
     recent(s, false, 50).await
 }
 pub async fn home(s: &AppState) -> Result<Value> {
+    let photos = if s.extensions.modules.gallery() {
+        gallery::HOME_STATS
+    } else {
+        ""
+    };
     let sql = format!(
         r#"SELECT jsonb_build_object('posts',count(*),'views',coalesce(sum(p.views),0),
-     'videos',(SELECT count(*) FROM videos WHERE visible),
-     'photos',(SELECT count(*) FROM photos ph JOIN albums a ON ph.album_id=a.id WHERE a.visible))
+     'videos',(SELECT count(*) FROM videos WHERE visible){photos})
      FROM posts p WHERE {LIVE}"#
     );
     let stats = async { Ok::<Value, Error>(sqlx::query_scalar(&sql).fetch_one(&s.db).await?) };
@@ -161,44 +168,20 @@ async fn load_article(s: &AppState, slug: &str) -> Result<Value> {
     };
     let (render, comments, related, adjacent) = tokio::try_join!(
         render,
-        comment_page(s, id, 1, 10),
+        comments::first_page(s, id),
         related(s, id),
         adjacent(s, id)
     )?;
-    Ok(
-        json!({"post":post,"html":render.html,"toc":render.toc,"comments":comments,"related":related,"adjacent":adjacent}),
-    )
+    let mut data = json!({"html":render.html,"toc":render.toc});
+    data["post"] = post;
+    data["related"] = Value::Array(related);
+    data["adjacent"] = adjacent;
+    if let Some(page) = comments {
+        data["comments"] = page;
+    }
+    Ok(data)
 }
 
-pub async fn comments(s: &AppState, slug: &str, p: &Params) -> Result<Value> {
-    let id: i32 = sqlx::query_scalar(&format!("SELECT id FROM posts p WHERE {LIVE} AND slug=$1"))
-        .bind(slug)
-        .fetch_one(&s.db)
-        .await?;
-    comment_page(s, id, num(p, "page", 1, 10000)?, num(p, "limit", 10, 50)?).await
-}
-async fn comment_page(s: &AppState, id: i32, page: i64, limit: i64) -> Result<Value> {
-    let mut result:Value=sqlx::query_scalar(r#"WITH RECURSIVE thread AS (
-      (SELECT id,parent_id,author_name,author_email,author_website,content,is_author,created_at FROM comments
-        WHERE post_id=$1 AND status='approved' AND parent_id IS NULL ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3)
-      UNION ALL
-      SELECT c.id,c.parent_id,c.author_name,c.author_email,c.author_website,c.content,c.is_author,c.created_at
-        FROM comments c JOIN thread t ON c.parent_id=t.id WHERE c.post_id=$1 AND c.status='approved'
-    ) SELECT jsonb_build_object(
-        'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'parentId',parent_id,'authorName',author_name,
-        'emailHash',author_email,'authorWebsite',author_website,'content',content,'isAuthor',is_author,'createdAt',created_at)
-        ORDER BY (parent_id IS NULL) DESC,CASE WHEN parent_id IS NULL THEN created_at END DESC,created_at,id) FROM thread),'[]'),
-        'totalRoots',count(*) FILTER (WHERE parent_id IS NULL),'total',count(*)) FROM comments
-        WHERE post_id=$1 AND status='approved'"#).bind(id).bind(limit).bind((page-1)*limit).fetch_one(&s.db).await?;
-    for item in result["items"].as_array_mut().into_iter().flatten() {
-        item["emailHash"] = json!(account::email_hash(&account::decrypt_email(
-            item["emailHash"].as_str().unwrap_or_default()
-        )));
-    }
-    result["page"] = json!(page);
-    result["perPage"] = json!(limit);
-    Ok(result)
-}
 pub async fn export(s: &AppState, c: &Context, slug: &str) -> Result<Value> {
     let (_, _, content, p) = post(s, slug).await?;
     let text = |k: &str| p[k].as_str().unwrap_or_default();

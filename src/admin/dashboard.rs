@@ -2,18 +2,36 @@ use super::*;
 use chrono::{Timelike, Utc};
 use ui::*;
 
-const SUMMARY: &str = r#"
+// Omit inactive modules from the query itself. Their tables need not be present.
+fn summary(modules: Modules) -> String {
+    let comments = if modules.comments() {
+        r#"
+'comments',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
+    'pending',count(*) FILTER(WHERE status='pending'),'spam',count(*) FILTER(WHERE status='spam')) FROM comments),"#
+    } else {
+        ""
+    };
+    let links = if modules.links() {
+        r#"
+'links',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
+    'pending',count(*) FILTER(WHERE status='pending')) FROM friend_links),"#
+    } else {
+        ""
+    };
+    let gallery = if modules.gallery() {
+        r#"
+'photos',(SELECT count(*) FROM photos),
+'albums',(SELECT count(*) FROM albums),"#
+    } else {
+        ""
+    };
+    format!(
+        r#"
 SELECT jsonb_build_object(
 'posts',(SELECT jsonb_build_object('published',count(*) FILTER(WHERE status='published'),
-    'draft',count(*) FILTER(WHERE status='draft')) FROM posts),
-'comments',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
-    'pending',count(*) FILTER(WHERE status='pending'),'spam',count(*) FILTER(WHERE status='spam')) FROM comments),
-'links',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
-    'pending',count(*) FILTER(WHERE status='pending')) FROM friend_links),
+    'draft',count(*) FILTER(WHERE status='draft')) FROM posts),{comments}{links}
 'users',(SELECT jsonb_build_object('total', count(*),'admin',count(*) FILTER(WHERE role='super_admin')) FROM users),
-'videos',(SELECT count(*) FROM videos),
-'photos',(SELECT count(*) FROM photos),
-'albums',(SELECT count(*) FROM albums),
+'videos',(SELECT count(*) FROM videos),{gallery}
 'media',(SELECT count(*) FROM media),
 'views',(SELECT coalesce(sum(views),0) FROM posts),
 'recent',COALESCE((SELECT jsonb_agg(r) FROM (
@@ -23,26 +41,42 @@ SELECT jsonb_build_object(
     ORDER BY views DESC,id DESC LIMIT 5) r),'[]'),
 'recent_users',COALESCE((SELECT jsonb_agg(r) FROM (
     SELECT id,email,name,avatar,role,created_at,last_login_at FROM users ORDER BY created_at DESC,id DESC LIMIT 5) r),'[]'))
-"#;
+"#
+    )
+}
 
-const TREND: &str = r#"
+fn trend(modules: Modules) -> String {
+    let (comments, count) = if modules.comments() {
+        (
+            r#"UNION ALL
+  SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'comments' FROM comments WHERE created_at>=now()-interval '14 days'"#,
+            "count(*) FILTER(WHERE kind='comments')",
+        )
+    } else {
+        ("", "0::bigint")
+    };
+    format!(
+        r#"
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS day),
 days AS (SELECT day-i AS d FROM today,generate_series(0,13) i),
 entries AS (
   SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date d,'posts' kind FROM posts WHERE created_at>=now()-interval '14 days'
   UNION ALL
   SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'users' FROM users WHERE created_at>=now()-interval '14 days'
-  UNION ALL
-  SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'comments' FROM comments WHERE created_at>=now()-interval '14 days')
+  {comments})
 SELECT to_char(d,'MM-DD'),count(*) FILTER(WHERE kind='posts'),
-       count(*) FILTER(WHERE kind='users'),count(*) FILTER(WHERE kind='comments')
+       count(*) FILTER(WHERE kind='users'),{count}
   FROM days LEFT JOIN entries USING(d) GROUP BY d ORDER BY d
-"#;
+"#
+    )
+}
 
-pub async fn data(db: &PgPool) -> Result<Value> {
+pub async fn data(db: &PgPool, modules: Modules) -> Result<Value> {
+    let summary = summary(modules);
+    let trend = trend(modules);
     let (raw, days) = tokio::try_join!(
-        sqlx::query_scalar(SUMMARY).fetch_one(db),
-        sqlx::query_as::<_, (String, i64, i64, i64)>(TREND).fetch_all(db)
+        sqlx::query_scalar(&summary).fetch_one(db),
+        sqlx::query_as::<_, (String, i64, i64, i64)>(&trend).fetch_all(db)
     )?;
     let mut body = read::camel(raw);
     let mut trends = json!({});
@@ -51,6 +85,9 @@ pub async fn data(db: &PgPool) -> Result<Value> {
         (2, "users", "weeklyUsers"),
         (3, "comments", "weeklyComments"),
     ] {
+        if !modules.admin_enabled(key) {
+            continue;
+        }
         let points: Vec<_> = days
             .iter()
             .map(|row| {
@@ -105,9 +142,12 @@ fn sparkline(data: &Value, total: i64) -> String {
 }
 
 fn report(d: &Value) -> String {
-    let mut cells = String::from(
-        r#"<div class="-mt-10 grid grid-cols-2 border-b border-[var(--line-strong)] md:-mt-12 lg:grid-cols-4">"#,
-    );
+    let comments = d.get("comments").is_some();
+    let mut cells = String::from(if comments {
+        r#"<div class="-mt-10 grid grid-cols-2 border-b border-[var(--line-strong)] md:-mt-12 lg:grid-cols-4">"#
+    } else {
+        r#"<div class="-mt-10 grid grid-cols-1 border-b border-[var(--line-strong)] md:-mt-12 sm:grid-cols-3">"#
+    });
     for (kind, name, value, weekly, foot, classes) in [
         (
             "posts",
@@ -142,6 +182,11 @@ fn report(d: &Value) -> String {
             "border-l border-hairline pl-5 lg:pl-6 max-lg:border-t max-lg:border-[var(--line)]",
         ),
     ] {
+        let classes = match (comments, kind) {
+            (false, "comments") => continue,
+            (false, "" | "users") => "border-hairline max-sm:border-t sm:border-l sm:pl-5",
+            _ => classes,
+        };
         let (start, end, arrow, chart) = if kind.is_empty() {
             ("div".to_owned(), "div", String::new(), String::new())
         } else {
@@ -180,7 +225,7 @@ fn report(d: &Value) -> String {
 }
 
 pub async fn home(db: &PgPool, ctx: &Context) -> Result<String> {
-    let d = data(db).await?;
+    let d = data(db, ctx.modules).await?;
     let greet = match (Utc::now() + chrono::Duration::hours(8)).hour() {
         0..6 => "凌晨好",
         6..12 => "早上好",

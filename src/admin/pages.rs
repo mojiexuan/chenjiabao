@@ -19,10 +19,10 @@ pub async fn render(
     let body = match kind {
         "" => dashboard::home(db, ctx).await?,
         "posts" | "comments" | "users" => {
-            lists::render(db, kind, q, num(ensure_admin(ctx)?, "id")).await?
+            lists::render(db, kind, q, num(ensure_admin(ctx)?, "id"), ctx.modules).await?
         }
-        "settings" => settings::render(&ctx.settings),
-        "media" => gallery::media(db, q).await?,
+        "settings" => settings::render(&ctx.settings, ctx.modules),
+        "media" => gallery::media(db, q, ctx.modules).await?,
         "albums" => gallery::albums(&read::list(db, kind).await?),
         "toolbox" => toolbox::render(&read::list(db, kind).await?, q)?,
         "tags" => tags(&read::list(db, kind).await?),

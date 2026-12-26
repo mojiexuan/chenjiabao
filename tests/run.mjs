@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { testAccount } from './rust-account.mjs'
 import { testContent } from './content.mjs'
+import { modules, testPlugins, testDisabledBrowser } from './plugins.mjs'
 
 const ui = createRequire(new URL('../ui/package.json', import.meta.url))
 const { Pool } = ui('pg')
@@ -38,12 +39,14 @@ function checkRegistry() {
     env:{ SystemRoot:process.env.SystemRoot, PATH:process.env.PATH,...env },
   })
   const defaults = list({})
-  for (const name of ['content','site','account','admin','syndication','article.copy-code','article.related']) {
+  const builtins = ['cache','search.postgres','content','site','account','admin','syndication','article.copy-code','article.related',...modules]
+  assert.equal(defaults.split(/\r?\n/).filter(line=>line.startsWith('enabled\t')).length,builtins.length)
+  for (const name of builtins) {
     assert.ok(defaults.includes('enabled\t'+name+'\t'),name)
   }
   assert.match(defaults,/search=search\.postgres/)
-  const limited = list({CMS_DISABLED_PLUGINS:disabled})
-  for (const name of disabled.split(',')) assert.ok(limited.includes('disabled\t'+name+'\t'))
+  const limited = list({CMS_DISABLED_PLUGINS:[disabled,...modules].join(',')})
+  for (const name of [...disabled.split(','),...modules]) assert.ok(limited.includes('disabled\t'+name+'\t'))
   for (const invalid of [{CMS_DISABLED_PLUGINS:'account'},{CMS_DISABLED_PLUGINS:'typo'},{CMS_SEARCH_PROVIDER:'missing'}]) {
     assert.throws(()=>list(invalid), e=>e.status===1)
   }
@@ -102,7 +105,9 @@ try {
     const text = await res.text()
     assert.equal(res.status,status,[options.method||'GET',path,res.status,text.slice(0,150)].join(' '))
     if(type.startsWith('text/html')){
-      if (path.startsWith('/fragments/')) assert.doesNotMatch(text,/<!doctype html>/i)
+      if (path.startsWith('/fragments/')) {
+        if (res.ok) assert.doesNotMatch(text,/<!doctype html>/i)
+      }
       else assert.match(text,/<!doctype html>/i)
       assert.doesNotMatch(text,/__NUXT|\/_nuxt\//)
       assert.ok(res.headers.get('cache-control')?.includes('no-store'))
@@ -130,6 +135,10 @@ try {
       await sleep(5100)
       await testSite(browser,base,pool)
       console.log('通过前台浏览器测试')
+      await stop()
+      await launch({...settings,CMS_DISABLED_PLUGINS:modules.join(',')})
+      await testDisabledBrowser(browser,base,pool)
+      console.log('通过四项业务插件停用后的浏览器测试')
     } finally {
       await browser.close()
     }
@@ -163,6 +172,22 @@ try {
     await request('/api/admin/posts',401)
     await request('/admin',303)
     console.log('通过注册表校验、扩展启停、权限和原始文章隔离测试')
+
+    // 用全新的数据库隔离插件夹具。各次重启共用此库，验证停用不会删除或修改内容。
+    await stop()
+    await pool.query('CREATE DATABASE plugin_suite')
+    const pluginSettings = {...settings, DB_NAME:'plugin_suite'}
+    execFileSync(exe,['--migrate'],{...args,env:pluginSettings})
+    const pluginPool = new Pool({host,port,password,user:'test_user',database:pluginSettings.DB_NAME})
+    try {
+      await testPlugins(pluginPool,request,async disabledPlugins => {
+        await stop()
+        await launch({...pluginSettings,CMS_DISABLED_PLUGINS:disabledPlugins.join(',')})
+      })
+    } finally {
+      await pluginPool.end()
+    }
+    console.log('通过评论、影像、友链和工具箱逐个停用、组合停用与恢复测试')
   }
   await pool.end()
   pool=null

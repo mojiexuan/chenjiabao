@@ -7,9 +7,12 @@ use axum::{
 use std::{collections::HashMap, sync::LazyLock};
 
 pub fn esc(text: &str) -> String {
-    html_escape::encode_double_quoted_attribute(text)
-        .into_owned()
-        .replace('\'', "&#39;")
+    let escaped = html_escape::encode_double_quoted_attribute(text);
+    if escaped.contains('\'') {
+        escaped.replace('\'', "&#39;")
+    } else {
+        escaped.into_owned()
+    }
 }
 
 static ICONS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
@@ -43,7 +46,15 @@ struct Document<'a> {
     version: &'a str,
     analytics: String,
 }
-pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, admin: bool) -> Response {
+#[derive(PartialEq, Eq)]
+pub enum Layout {
+    Site,
+    Account,
+    Admin,
+}
+
+pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, kind: Layout) -> Response {
+    let admin = kind == Layout::Admin;
     let analytics = if admin {
         String::new()
     } else {
@@ -57,7 +68,7 @@ pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, admin: bool) -
         head,
         body,
         admin,
-        account: !admin && (body.contains("data-login>") || body.contains("data-profile>")),
+        account: kind == Layout::Account,
         nonce: &ctx.nonce,
         csrf: &ctx.csrf,
         version: assets::VERSION,
@@ -98,7 +109,7 @@ pub fn error(ctx: &Context, path: &str, status: StatusCode) -> Response {
         title,
         r#"<meta name="robots" content="noindex,nofollow">"#,
         &site::shell(ctx, path, &body),
-        false,
+        Layout::Site,
     );
     *response.status_mut() = status;
     response

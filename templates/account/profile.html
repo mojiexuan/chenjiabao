@@ -22,7 +22,7 @@
         <label class="block">
           <span class="field-label">昵称 *</span>
           <input name="name" value="{{ name }}" required maxlength="30" class="field" autocomplete="nickname">
-          <span class="field-hint">评论时显示的名字。已发布的评论保留当时的昵称，不会跟着改。</span>
+          {% if comments %}<span class="field-hint">评论时显示的名字。已发布的评论保留当时的昵称，不会跟着改。</span>{% endif %}
         </label>
         <label class="block">
           <span class="field-label">简介</span>

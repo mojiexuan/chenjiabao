@@ -21,7 +21,9 @@ use serde_json::Value;
 
 pub use auth::{COOKIE, resolve};
 pub use crypto::{decrypt_email, email_hash, encrypt_email};
+pub(crate) use me::comments as my_comments;
 pub use oss::delete_object;
+pub(crate) use participation::{apply_link, comment};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -32,11 +34,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/verify-code", post(auth::verify_code))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/me", get(me::profile).put(me::save))
-        .route("/api/me/comments", get(me::comments))
         .route("/api/me/sessions", get(me::sessions))
         .route("/api/me/sessions/{id}", delete(me::revoke).post(me::revoke))
-        .route("/api/comments", post(participation::comment))
-        .route("/api/links", post(participation::apply_link))
         .route(
             "/api/me/avatar",
             post(uploads::avatar).layer(DefaultBodyLimit::max(3 << 20)),

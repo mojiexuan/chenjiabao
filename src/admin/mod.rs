@@ -1,6 +1,6 @@
 use axum::{
     Extension, Json, Router,
-    extract::{OriginalUri, Path, Query, State},
+    extract::{MatchedPath, OriginalUri, Query, State},
     http::{Method, StatusCode},
     response::Response,
     routing::{any, get},
@@ -9,7 +9,11 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashMap;
 
-use crate::{AppState, Context, Error, Result, esc, icon, kernel::Event, layout};
+use crate::{
+    AppState, Context, Error, Result, esc, icon,
+    kernel::{Event, Modules},
+    layout,
+};
 
 mod dashboard;
 mod editor;
@@ -31,11 +35,74 @@ pub use shell::nav_items;
 type Params = HashMap<String, String>;
 
 pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin", get(page))
-        .route("/admin/", get(page))
-        .route("/admin/{*path}", get(page))
-        .route("/api/admin/{*path}", any(api))
+    resources(
+        &[
+            "posts",
+            "categories",
+            "tags",
+            "videos",
+            "projects",
+            "media",
+            "timeline",
+            "users",
+            "socials",
+            "settings",
+        ],
+        &["dashboard", "slug", "bulk/posts"],
+    )
+    .route("/admin", get(page))
+    .route("/admin/", get(page))
+    .route(ENCODED_API, any(api))
+}
+
+// Old API clients could percent-encode resource names. Keep that spelling
+// working while dispatching regular requests through the registered routes.
+const ENCODED_API: &str = "/api/admin/{*encoded}";
+
+pub fn comments_router() -> Router<AppState> {
+    resources(&["comments"], &["bulk/comments"])
+}
+
+pub fn gallery_router() -> Router<AppState> {
+    resources(&["albums"], &["photos"])
+}
+
+pub fn links_router() -> Router<AppState> {
+    resources(&["links"], &[])
+}
+
+pub fn toolbox_router() -> Router<AppState> {
+    resources(&["toolbox"], &["tool-categories", "tools"])
+}
+
+// Each plugin registers its own resource prefixes.
+fn resources(pages: &[&str], api_only: &[&str]) -> Router<AppState> {
+    let mut routes = Router::new();
+    for &name in pages {
+        let path = format!("/admin/{name}");
+        routes = routes
+            .route(&path, get(page))
+            .route(&format!("{path}/"), get(page));
+        if matches!(name, "posts" | "albums") {
+            routes = routes.route(&format!("{path}/{{*detail}}"), get(page));
+        }
+    }
+    for name in pages.iter().chain(api_only) {
+        let path = format!("/api/admin/{name}");
+        routes = routes
+            .route(&path, any(api))
+            .route(&format!("{path}/"), any(api))
+            .route(&format!("{path}/{{*operation}}"), any(api));
+    }
+    routes
+}
+
+fn check_resource(modules: Modules, parts: &[&str]) -> Result<()> {
+    if parts.iter().all(|part| modules.admin_enabled(part)) {
+        Ok(())
+    } else {
+        Err(Error::not_found())
+    }
 }
 
 fn ensure_admin(ctx: &Context) -> Result<&Value> {
@@ -63,16 +130,20 @@ async fn page(
     Query(q): Query<Params>,
 ) -> Result<Response> {
     ensure_admin(&ctx)?;
-    let path = uri.path().trim_end_matches('/');
+    let decoded = percent_encoding::percent_decode_str(uri.path())
+        .decode_utf8()
+        .map_err(|_| Error::not_found())?;
+    let path = decoded.trim_end_matches('/');
     let route = path
         .strip_prefix("/admin")
         .unwrap_or_default()
         .trim_start_matches('/');
     let (kind, sub) = route.split_once('/').unwrap_or((route, ""));
+    check_resource(ctx.modules, &[kind])?;
     let info = shell::menu(path).ok_or_else(Error::not_found)?;
     let ((body, title), counts) = tokio::try_join!(
         pages::render(&s.db, &ctx, kind, sub, &q, info.1),
-        read::badges(&s.db)
+        read::badges(&s.db, ctx.modules)
     )?;
     let full = shell::frame(&ctx, path, &title, &body, counts);
     let title = match kind {
@@ -89,27 +160,41 @@ async fn page(
         &format!("{} · 管理后台 · {}", title, text(&ctx.settings, "siteName")),
         r#"<meta name="robots" content="noindex,nofollow">"#,
         &full,
-        true,
+        crate::Layout::Admin,
     ))
 }
 
 async fn api(
     State(s): State<AppState>,
     Extension(ctx): Extension<Context>,
-    Path(path): Path<String>,
+    route: MatchedPath,
+    OriginalUri(uri): OriginalUri,
     Query(query): Query<Params>,
     method: Method,
     body: axum::body::Bytes,
 ) -> Result<Json<Value>> {
     let user = ensure_admin(&ctx)?;
+    if route.as_str() == ENCODED_API && !uri.path().contains('%') {
+        return Err(Error::not_found());
+    }
+    let path = percent_encoding::percent_decode_str(
+        uri.path()
+            .strip_prefix("/api/admin/")
+            .ok_or_else(Error::not_found)?,
+    )
+    .decode_utf8()
+    .map_err(|_| Error::not_found())?;
     let parts: Vec<_> = path.trim_end_matches('/').split('/').collect();
     let parts = parts.as_slice();
+    check_resource(ctx.modules, parts)?;
     let db = &s.db;
     if method == Method::GET || method == Method::HEAD {
         let data = match parts {
-            ["dashboard"] => dashboard::data(db).await?,
+            ["dashboard"] => dashboard::data(db, ctx.modules).await?,
             ["settings"] => (*ctx.settings).clone(),
-            ["posts" | "comments" | "media" | "users"] => read::paged(db, parts[0], &query).await?,
+            ["posts" | "comments" | "media" | "users"] => {
+                read::paged(db, parts[0], &query, ctx.modules).await?
+            }
             [kind] => read::list(db, kind).await?,
             [kind @ ("posts" | "albums"), id] => read::detail(db, kind, id_of(id)?).await?,
             _ => return Err(Error::not_found()),
@@ -134,7 +219,14 @@ async fn api(
         ("POST", ["bulk", kind]) => write::bulk(db, kind, &b).await?,
         ("POST", ["albums", id, "photos"]) => write::photos(db, id_of(id)?, &b).await?,
         ("POST", ["comments", "reply"]) => write::reply(db, user, &b).await?,
-        ("PUT", ["settings"]) => write::settings(db, &b).await?,
+        ("PUT", ["settings"]) => {
+            if b.as_object()
+                .is_some_and(|obj| obj.keys().any(|key| !ctx.modules.setting_enabled(key)))
+            {
+                return Err(Error::not_found());
+            }
+            write::settings(db, &b).await?
+        }
         ("POST", [kind]) => fields::save(db, kind, None, &b).await?,
         ("PUT", [kind, id]) => fields::save(db, kind, Some(id_of(id)?), &b).await?,
         ("PATCH", [kind, id]) => write::patch(db, kind, id_of(id)?, &b).await?,

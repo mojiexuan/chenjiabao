@@ -36,9 +36,14 @@ const NAV: &[(&str, &[Nav])] = &[
     ),
 ];
 
-pub fn nav_items() -> Vec<Nav> {
+fn enabled(modules: Modules, path: &str) -> bool {
+    modules.admin_enabled(path.strip_prefix("/admin/").unwrap_or_default())
+}
+
+pub fn nav_items(modules: Modules) -> Vec<Nav> {
     NAV.iter()
         .flat_map(|(_, items)| items.iter().copied())
+        .filter(|(path, _, _)| enabled(modules, path))
         .collect()
 }
 
@@ -54,7 +59,7 @@ pub fn menu(path: &str) -> Option<Nav> {
         .max_by_key(|(to, _, _)| to.len())
 }
 
-fn sidebar(path: &str, counts: (i64, i64)) -> String {
+fn sidebar(path: &str, counts: (i64, i64), modules: Modules) -> String {
     let mut out = String::new();
     for (idx, (group, entries)) in NAV.iter().enumerate() {
         let margin = if idx == 0 { "" } else { "mt-6" };
@@ -62,7 +67,7 @@ fn sidebar(path: &str, counts: (i64, i64)) -> String {
             r#"<div class="{margin}"><p class="eyebrow mb-2 px-5 adm-label">{group}</p><ul class="space-y-0.5 px-2.5">"#
         );
         for &(to, label, name) in *entries {
-            if to == "/admin/posts/new" {
+            if to == "/admin/posts/new" || !enabled(modules, to) {
                 continue;
             }
             let count = match to {
@@ -132,10 +137,18 @@ pub fn frame(ctx: &Context, path: &str, title: &str, body: &str, counts: (i64, i
     } else {
         String::new()
     };
-    let pending_url = if counts.0 == 0 && counts.1 > 0 {
+    let pending_url = if !ctx.modules.comments() || counts.0 == 0 && counts.1 > 0 {
         "/admin/links"
     } else {
         "/admin/comments?status=pending"
+    };
+    let notifications = if ctx.modules.comments() || ctx.modules.links() {
+        format!(
+            r#"<a class="adm-circle relative" href="{pending_url}" aria-label="{pending} 项待处理">{}{badge}</a>"#,
+            icon16("bell")
+        )
+    } else {
+        String::new()
     };
     format!(
         r#"<div id="admin-shell" class="flex min-h-dvh bg-page text-body">
@@ -159,14 +172,14 @@ pub fn frame(ctx: &Context, path: &str, title: &str, body: &str, counts: (i64, i
           {crumb}
           <button type="button" data-open="command" class="capsule capsule--sm border border-hairline text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body max-sm:!hidden">{search}搜索<kbd class="rounded-full bg-subtle px-2 py-0.5 font-mono text-[10px]">⌘K</kbd></button>
           {new_post}<a href="/admin/posts/new" aria-label="写文章" class="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--fg)] text-[var(--bg)] sm:hidden">{pen}</a>
-          <a class="adm-circle relative" href="{pending_url}" aria-label="{pending} 项待处理">{bell}{badge}</a>
+          {notifications}
           {account}
         </header>
         <main class="relative flex-1"><div class="relative mx-auto max-w-6xl px-5 py-10 md:px-10 md:py-14">{body}</div></main>
       </div>
     </div>{palette}"#,
         site = e(&ctx.settings, "siteName"),
-        nav = sidebar(path, counts),
+        nav = sidebar(path, counts, ctx.modules),
         moon = icon("moon", "size-[18px]"),
         sun = icon("sun", "size-[18px]"),
         collapse = icon16("panel-left-close"),
@@ -180,7 +193,6 @@ pub fn frame(ctx: &Context, path: &str, title: &str, body: &str, counts: (i64, i
             "sm max-sm:!hidden"
         ),
         pen = icon16("pen-line"),
-        bell = icon16("bell"),
         account = crate::site::user_menu(ctx, path),
         palette = crate::site::palette(ctx, path)
     )

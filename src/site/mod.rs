@@ -19,12 +19,15 @@ mod components;
 mod gallery;
 mod home;
 mod info;
+mod links;
 mod navigation;
 mod palette;
 mod seo;
+mod toolbox;
+mod videos;
 use components::*;
 pub use components::{button, clauses, empty, enso, image, page_header, seal};
-pub use navigation::{shell, user_menu};
+pub use navigation::{Navigation, shell, user_menu};
 pub use palette::palette;
 use seo::Page;
 
@@ -35,14 +38,24 @@ pub fn router() -> Router<AppState> {
         .route("/posts/{slug}", get(article::show))
         .route("/tags/{slug}", get(catalog::posts))
         .route("/categories/{slug}", get(catalog::posts))
-        .route("/gallery", get(gallery::index))
-        .route("/gallery/{slug}", get(gallery::album))
-        .route("/videos", get(gallery::videos))
+        .route("/videos", get(videos::index))
         .route("/about", get(info::about))
         .route("/projects", get(info::projects))
-        .route("/links", get(info::links))
         .route("/fragments/search", get(palette::search))
-        .route("/fragments/comments/{slug}", get(comments::more))
+}
+
+pub fn comments_router() -> Router<AppState> {
+    Router::new().route("/fragments/comments/{slug}", get(comments::more))
+}
+
+pub fn gallery_router() -> Router<AppState> {
+    Router::new()
+        .route("/gallery", get(gallery::index))
+        .route("/gallery/{slug}", get(gallery::album))
+}
+
+pub fn links_router() -> Router<AppState> {
+    Router::new().route("/links", get(links::index))
 }
 
 // Keep string extraction, URL validation and escaping explicit at interpolation boundaries.

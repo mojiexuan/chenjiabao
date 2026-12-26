@@ -1,5 +1,56 @@
 use super::*;
-use navigation::NAV;
+use crate::kernel::Modules;
+use std::borrow::Cow;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Audience {
+    Guest,
+    Member,
+    Admin,
+}
+
+fn audience(ctx: &Context) -> Audience {
+    match ctx.user.as_ref() {
+        Some(user) if user.text("role") == "super_admin" => Audience::Admin,
+        Some(_) => Audience::Member,
+        None => Audience::Guest,
+    }
+}
+
+// Empty palettes contain only fixed navigation, actions and icons. Build the
+// three variants once. The guest's return path is supplied for each request.
+pub(super) struct Panels {
+    guest: String,
+    member: String,
+    admin: String,
+}
+
+impl Panels {
+    pub(super) fn new(modules: Modules) -> Self {
+        Self {
+            guest: panel(modules, Audience::Guest),
+            member: panel(modules, Audience::Member),
+            admin: panel(modules, Audience::Admin),
+        }
+    }
+}
+
+// This marker is only used inside our own static markup. A real return path
+// is always URL-encoded and cannot inject an HTML attribute.
+const RETURN_PATH: &str = "\0";
+
+pub fn palette<'a>(ctx: &'a Context, path: &str) -> Cow<'a, str> {
+    let panels = &ctx.navigation.panels;
+    match audience(ctx) {
+        Audience::Guest => Cow::Owned(panels.guest.replacen(
+            RETURN_PATH,
+            &navigation::login_target(ctx.modules, path),
+            1,
+        )),
+        Audience::Member => Cow::Borrowed(&panels.member),
+        Audience::Admin => Cow::Borrowed(&panels.admin),
+    }
+}
 
 fn option(index: &mut usize, link: &str, label: &str, symbol: &str, sub: &str) -> String {
     let i = *index;
@@ -38,7 +89,7 @@ fn group(name: &str, items: &str) -> String {
     }
 }
 
-fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
+fn results(modules: Modules, role: Audience, target: &str, term: &str, data: &V) -> String {
     let mut i = 0;
     let mut html = String::new();
     for (kind, label, prefix, symbol) in [
@@ -46,6 +97,10 @@ fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
         ("videos", "视频", "/videos", "video"),
         ("albums", "影像", "/gallery/", "image"),
     ] {
+        // A custom search provider may still return albums when the gallery is unmounted.
+        if kind == "albums" && !modules.gallery() {
+            continue;
+        }
         let mut list = String::new();
         for entry in data[kind].list() {
             let url = if kind == "videos" {
@@ -66,7 +121,7 @@ fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
     let q = term.to_lowercase();
     let matches = |label: &str| label.to_lowercase().contains(&q);
     let mut nav = String::new();
-    for (link, label) in std::iter::once(("/", "首页")).chain(NAV) {
+    for (link, label) in std::iter::once(("/", "首页")).chain(navigation::items(modules)) {
         if matches(label) {
             nav += &option(
                 &mut i,
@@ -78,13 +133,10 @@ fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
         }
     }
     html += &group("前往", &nav);
-    let admin = ctx
-        .user
-        .as_ref()
-        .is_some_and(|user| user.text("role") == "super_admin");
+    let admin = role == Audience::Admin;
     if admin {
         let mut admin_items = String::new();
-        for (link, label, key) in crate::admin::nav_items() {
+        for (link, label, key) in crate::admin::nav_items(modules) {
             if matches(label) || matches(link) {
                 admin_items += &option(&mut i, link, label, key, "");
             }
@@ -98,12 +150,13 @@ fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
     if admin {
         actions.push(("/admin", "进入管理后台", "layout-dashboard"));
     }
-    let login = format!("/login?from={}", encode(path));
-    actions.push(if ctx.user.is_some() {
-        ("/me", "个人中心", "user")
+    let login;
+    if role != Audience::Guest {
+        actions.push(("/me", "个人中心", "user"));
     } else {
-        (&login, "登录 / 注册", "log-in")
-    });
+        login = format!("/login?from={target}");
+        actions.push((&login, "登录 / 注册", "log-in"));
+    }
     let mut list = String::new();
     for (link, label, key) in actions {
         if matches(label) {
@@ -120,15 +173,20 @@ fn results(ctx: &Context, path: &str, term: &str, data: &V) -> String {
     html
 }
 
-pub fn palette(ctx: &Context, path: &str) -> String {
+fn panel(modules: Modules, role: Audience) -> String {
+    let placeholder = if modules.gallery() {
+        "搜索文章、视频、影像，或跳转页面…"
+    } else {
+        "搜索文章、视频，或跳转页面…"
+    };
     format!(
         r#"<dialog aria-label="命令面板" id="command" class="site-dialog fixed mx-auto mt-[12vh] w-full max-w-xl overflow-hidden rounded-[var(--radius-panel)] border border-[var(--line-strong)] bg-page text-body backdrop:bg-[var(--fg)]/30 backdrop:backdrop-blur-sm">
-<div class="flex items-center gap-3 border-b border-[var(--line-strong)] px-5">{}<input role="combobox" aria-label="搜索" aria-expanded="true" aria-controls="cmdk-list" aria-activedescendant="cmdk-item-0" maxlength="60" autocomplete="off" placeholder="搜索文章、视频、影像，或跳转页面…" class="h-16 min-w-0 flex-1 bg-transparent font-serif text-lg outline-none placeholder:font-sans placeholder:text-sm placeholder:text-faint">
+<div class="flex items-center gap-3 border-b border-[var(--line-strong)] px-5">{}<input role="combobox" aria-label="搜索" aria-expanded="true" aria-controls="cmdk-list" aria-activedescendant="cmdk-item-0" maxlength="60" autocomplete="off" placeholder="{placeholder}" class="h-16 min-w-0 flex-1 bg-transparent font-serif text-lg outline-none placeholder:font-sans placeholder:text-sm placeholder:text-faint">
 <button data-close class="hidden shrink-0 rounded-full border border-[var(--line-strong)] px-2 py-0.5 font-mono text-[10px] text-faint sm:block">ESC</button></div>
 <div id="cmdk-list" role="listbox" class="max-h-[52vh] overflow-y-auto p-2">{}</div>
 <div class="flex items-center gap-5 border-t border-hairline px-5 py-3 font-mono text-xs text-faint"><span class="flex items-center gap-1">{}{}选择</span><span class="flex items-center gap-1">{}打开</span></div></dialog>"#,
         icon("search", "size-4 shrink-0 text-faint"),
-        results(ctx, path, "", &V::Null),
+        results(modules, role, RETURN_PATH, "", &V::Null),
         icon("arrow-up", "size-3"),
         icon("arrow-down", "size-3"),
         icon("corner-down-left", "size-3")
@@ -153,5 +211,33 @@ pub async fn search(
     } else {
         content::get(&state, &ctx, "/api/search", &format!("q={}", encode(&term))).await?
     };
-    Ok(Html(results(&ctx, path, term.trim(), &data)))
+    let target = navigation::login_target(ctx.modules, path);
+    Ok(Html(results(
+        ctx.modules,
+        audience(&ctx),
+        &target,
+        term.trim(),
+        &data,
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn precomputed_panels_separate_roles_and_omit_disabled_modules() {
+        let panels = Panels::new(Modules::default());
+        assert_eq!(panels.guest.matches(RETURN_PATH).count(), 1);
+        assert!(panels.member.contains("个人中心"));
+        assert!(panels.admin.contains("/admin/posts"));
+        assert!(!panels.guest.contains("/admin"));
+        assert!(!panels.member.contains("/admin"));
+        for panel in [&panels.guest, &panels.member, &panels.admin] {
+            assert!(panel.contains("/videos"));
+            for hidden in ["/gallery", "/links", "/comments", "/albums", "/toolbox"] {
+                assert!(!panel.contains(hidden));
+            }
+        }
+    }
 }

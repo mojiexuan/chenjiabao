@@ -157,22 +157,8 @@ pub async fn show(
     if data["post"].is_null() {
         return Err(Error::not_found());
     }
-    let page = param(uri.query().unwrap_or_default(), "commentsPage")
-        .parse::<u32>()
-        .unwrap_or(1);
-    let comments_page = if page > 1 {
-        Some(
-            content::get(
-                &state,
-                &ctx,
-                &format!("/api{path}/comments"),
-                &format!("page={page}"),
-            )
-            .await?,
-        )
-    } else {
-        None
-    };
+    let comments =
+        comments::for_article(&state, &ctx, &data, uri.query().unwrap_or_default()).await?;
     let post = &data["post"];
     let (toc, drawer) = contents(data["toc"].list());
     let view = Article {
@@ -195,11 +181,7 @@ pub async fn show(
         share = extensions.share(&view, |v| share(v.post, v.canonical)),
         author = author(&ctx),
         adjacent = adjacent(&data["adjacent"]),
-        comments = comments::render(
-            &ctx,
-            post,
-            comments_page.as_deref().unwrap_or(&data["comments"])
-        ),
+        comments = comments,
         toc = toc,
         after_article = extensions.render(Slot::AfterArticle, &view),
         drawer = drawer,

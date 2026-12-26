@@ -73,7 +73,7 @@ async fn sitemap(s: &AppState, base: &str) -> Result<String> {
         content::sitemap_posts(s),
         content::list(s, "categories"),
         content::list(s, "tags"),
-        content::list(s, "albums")
+        crate::plugins::gallery::sitemap(s)
     )?;
     let mut body = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
@@ -100,7 +100,9 @@ async fn sitemap(s: &AppState, base: &str) -> Result<String> {
         ("links", "monthly", "0.5"),
         ("about", "monthly", "0.6"),
     ] {
-        link(p, "", f, w);
+        if page_enabled(s.extensions.modules, p) {
+            link(p, "", f, w);
+        }
     }
     for p in posts {
         link(
@@ -110,13 +112,9 @@ async fn sitemap(s: &AppState, base: &str) -> Result<String> {
             "0.8",
         );
     }
-    for (name, list, score) in [
-        ("categories", categories, "0.6"),
-        ("tags", tags, "0.5"),
-        ("gallery", albums, "0.6"),
-    ] {
+    for (name, list, score) in [("categories", categories, "0.6"), ("tags", tags, "0.5")] {
         for item in entries(&list) {
-            if name == "gallery" || item["postCount"].as_i64().unwrap_or(0) > 0 {
+            if item["postCount"].as_i64().unwrap_or(0) > 0 {
                 link(
                     &format!("{name}/{}", text(&item["slug"])),
                     "",
@@ -126,8 +124,18 @@ async fn sitemap(s: &AppState, base: &str) -> Result<String> {
             }
         }
     }
+    for slug in albums {
+        link(&format!("gallery/{slug}"), "", "weekly", "0.6");
+    }
     body.push_str("</urlset>");
     Ok(body)
+}
+fn page_enabled(modules: crate::kernel::Modules, page: &str) -> bool {
+    match page {
+        "gallery" => modules.gallery(),
+        "links" => modules.links(),
+        _ => true,
+    }
 }
 fn rss(c: &Context, posts: &[Value]) -> String {
     let base = esc(&c.base);
@@ -195,7 +203,9 @@ fn llms(c: &Context, posts: &[Value]) -> String {
         ("影像", "gallery"),
         ("友链", "links"),
     ] {
-        let _ = writeln!(body, "- [{label}]({base}/{url})");
+        if page_enabled(c.modules, url) {
+            let _ = writeln!(body, "- [{label}]({base}/{url})");
+        }
     }
     body.push_str("\n## 最近文章\n");
     if posts.is_empty() {

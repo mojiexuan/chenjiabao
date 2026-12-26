@@ -191,7 +191,28 @@ fn batch(ctx: &Context, key: &str, page: &V) -> String {
     html
 }
 
-pub(super) fn render(ctx: &Context, post: &V, page: &V) -> String {
+pub(super) async fn for_article(
+    state: &AppState,
+    ctx: &Context,
+    data: &V,
+    query: &str,
+) -> Result<String> {
+    // Disabling the module removes the whole thread. Comments-disabled in the
+    // site settings instead leaves approved comments readable without a form.
+    if !ctx.modules.comments() {
+        return Ok(String::new());
+    }
+    let post = &data["post"];
+    let page = param(query, "commentsPage").parse::<u32>().unwrap_or(1);
+    if page <= 1 {
+        return Ok(render(ctx, post, &data["comments"]));
+    }
+    let batch =
+        crate::plugins::comments::list(state, post.text("slug"), &format!("page={page}")).await?;
+    Ok(render(ctx, post, &batch))
+}
+
+fn render(ctx: &Context, post: &V, page: &V) -> String {
     let key = slug(post);
     let editor = if ctx.settings["commentsEnabled"] == true {
         form(ctx, post)
@@ -233,15 +254,8 @@ pub async fn more(
     Path(key): Path<String>,
     OriginalUri(uri): OriginalUri,
 ) -> Result<Html<String>> {
-    let key = encode(&key);
-    let page = content::get(
-        &state,
-        &ctx,
-        &format!("/api/posts/{key}/comments"),
-        uri.query().unwrap_or(""),
-    )
-    .await?;
-    Ok(Html(batch(&ctx, &key, &page)))
+    let page = crate::plugins::comments::list(&state, &key, uri.query().unwrap_or("")).await?;
+    Ok(Html(batch(&ctx, &encode(&key), &page)))
 }
 
 #[cfg(test)]

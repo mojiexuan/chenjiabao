@@ -152,7 +152,8 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         content::settings(&s).await
     };
     let failed = settings.is_err();
-    let settings = settings.unwrap_or_else(|_| content::defaults().into());
+    let modules = s.extensions.modules;
+    let settings = settings.unwrap_or_else(|_| content::defaults(modules).into());
     let base = settings["siteUrl"]
         .as_str()
         .filter(|v| !v.is_empty())
@@ -167,6 +168,8 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         serde_json::json!([]).into()
     };
     let ctx = Context::new(crate::state::RequestContext {
+        modules,
+        navigation: s.navigation.clone(),
         user,
         token,
         csrf,

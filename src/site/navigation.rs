@@ -1,20 +1,73 @@
 use super::*;
+use crate::kernel::Modules;
 
-pub(super) const NAV: [(&str, &str); 6] = [
-    ("/posts", "文章"),
-    ("/projects", "项目"),
-    ("/videos", "视频"),
-    ("/gallery", "影像"),
-    ("/links", "友链"),
-    ("/about", "关于"),
-];
+// Desktop, mobile, footer and the command palette share the same ordered links.
+pub(super) fn items(modules: Modules) -> impl Iterator<Item = (&'static str, &'static str)> {
+    [
+        Some(("/posts", "文章")),
+        Some(("/projects", "项目")),
+        Some(("/videos", "视频")),
+        modules.gallery().then_some(("/gallery", "影像")),
+        modules.links().then_some(("/links", "友链")),
+        Some(("/about", "关于")),
+    ]
+    .into_iter()
+    .flatten()
+}
 
-pub fn shell(ctx: &Context, path: &str, body: &str) -> String {
-    let name = ctx.settings.html("siteName");
+// The error page also uses the site shell. A bookmark for a disabled page
+// should not send a visitor back to that page after signing in.
+pub(super) fn login_target(modules: Modules, path: &str) -> String {
+    let mut parts = path.trim_start_matches('/').split(['/', '?', '#']);
+    let enabled = match parts.next() {
+        Some("gallery") => modules.gallery(),
+        Some("links") => modules.links(),
+        Some("admin") => modules.admin_enabled(parts.next().unwrap_or_default()),
+        _ => true,
+    };
+    encode(if enabled { path } else { "/" })
+}
+
+// One immutable set per application instance. Only plugin configuration and
+// static labels go in here. Account links and CSRF fields stay request-local.
+pub struct Navigation {
+    menus: Vec<(&'static str, Menu)>,
+    home: Menu,
+    pub(super) panels: palette::Panels,
+}
+
+impl Navigation {
+    pub fn new(modules: Modules) -> Self {
+        Self {
+            menus: items(modules)
+                .map(|(to, _)| (to, menu(modules, to)))
+                .collect(),
+            home: menu(modules, ""),
+            panels: palette::Panels::new(modules),
+        }
+    }
+
+    fn lookup(&self, path: &str) -> &Menu {
+        self.menus
+            .iter()
+            .find_map(|(to, menu)| {
+                let suffix = path.strip_prefix(to)?;
+                (suffix.is_empty() || suffix.starts_with('/')).then_some(menu)
+            })
+            .unwrap_or(&self.home)
+    }
+}
+
+struct Menu {
+    desktop: String,
+    mobile: String,
+}
+
+fn menu(modules: Modules, selected: &str) -> Menu {
     let mut desktop = String::new();
     let mut mobile = String::new();
-    for (i, (to, label)) in NAV.iter().enumerate() {
-        let active = path == *to || path.starts_with(&format!("{to}/"));
+    for (i, (to, label)) in items(modules).enumerate() {
+        let active = selected == to;
         let current = if active { r#"aria-current="page""# } else { "" };
         let _ = write!(
             desktop,
@@ -38,6 +91,12 @@ pub fn shell(ctx: &Context, path: &str, body: &str) -> String {
             i + 1
         );
     }
+    Menu { desktop, mobile }
+}
+
+pub fn shell(ctx: &Context, path: &str, body: &str) -> String {
+    let name = ctx.settings.html("siteName");
+    let Menu { desktop, mobile } = ctx.navigation.lookup(path);
     let account = user_menu(ctx, path);
     format!(
         include_str!("../../templates/site/shell.html"),
@@ -67,7 +126,7 @@ pub fn user_menu(ctx: &Context, path: &str) -> String {
         let from = if path == "/login" {
             String::new()
         } else {
-            format!("?from={}", encode(path))
+            format!("?from={}", login_target(ctx.modules, path))
         };
         return format!(
             r#"<a href="/login{from}" aria-label="登录" class="capsule capsule--sm capsule--collapse-sm border border-hairline text-sm text-muted transition-colors hover:border-[var(--line-strong)] hover:text-body">{}<span class="max-sm:hidden">登录</span></a>"#,
@@ -196,7 +255,7 @@ fn footer(ctx: &Context) -> String {
         ("/sitemap.xml", "站点地图"),
     ];
     let owned = |(to, label): (&str, &str)| (to.to_owned(), label.to_owned());
-    let mut nav = footer_col("内容", NAV.map(owned), false);
+    let mut nav = footer_col("内容", items(ctx.modules).map(owned), false);
     nav += &footer_col("订阅", subscribe.map(owned), false);
     if !ctx.socials.list().is_empty() {
         nav += &footer_col(

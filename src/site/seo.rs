@@ -144,7 +144,7 @@ impl<'a> Page<'a> {
             &title,
             &head,
             &shell(self.ctx, self.path, body),
-            false,
+            crate::Layout::Site,
         )
     }
 }

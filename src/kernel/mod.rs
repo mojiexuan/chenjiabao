@@ -2,12 +2,14 @@
 //! starts. Requests see only preselected handlers, never the plugin graph.
 mod article;
 mod events;
+mod modules;
 mod registry;
 
 use crate::{AppState, Result};
 pub use article::{Article, ArticleExtensions, Filter, Render, Slot};
 use axum::Router;
 pub use events::{Event, Listener, Topic};
+pub use modules::{Module, Modules};
 pub use registry::{Kernel, Plugin, Registry};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -25,6 +27,7 @@ pub type SearchProvider = for<'a> fn(&'a PgPool, &'a str) -> SearchResult<'a>;
 /// Configuration is immutable once mounted. The default search implementation
 /// and any replacement use the same validation and rate limits in content::get.
 pub struct Extensions {
+    pub modules: Modules,
     pub article: ArticleExtensions,
     events: events::Bus,
     search: SearchProvider,
@@ -89,10 +92,16 @@ struct Assembly {
 /// build, before the server binds. The host always installs the security layers.
 pub struct Registrar<'a> {
     owner: &'static str,
+    modules: Modules,
     assembly: &'a mut Assembly,
 }
 
 impl Registrar<'_> {
+    /// Resolved before installation, regardless of a provider's position in the list.
+    pub fn modules(&self) -> Modules {
+        self.modules
+    }
+
     pub fn mount(&mut self, routes: Router<AppState>) {
         self.assembly.routes = std::mem::take(&mut self.assembly.routes).merge(routes);
     }

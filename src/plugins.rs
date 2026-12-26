@@ -1,5 +1,10 @@
 //! The binary's composition root. Built-ins and optional native extensions
 //! share one registration API. No directory scans or shared libraries.
+pub(crate) mod comments;
+pub(crate) mod gallery;
+pub(crate) mod links;
+pub(crate) mod toolbox;
+
 use crate::{
     AppState, account, admin, content,
     kernel::{Event, Kernel, Plugin, Registry, Slot, Topic},
@@ -10,17 +15,15 @@ use std::env;
 pub const SEARCH_DEFAULT: &str = "search.postgres";
 pub const PLUGINS: &[Plugin] = &[
     Plugin::native("cache", &[], |r| {
-        for topic in [
-            Topic::AdminChanged,
-            Topic::CommentCreated,
-            Topic::LinkSubmitted,
-        ] {
-            r.on(topic, i16::MIN, clear_public_cache);
-        }
+        r.on(Topic::AdminChanged, i16::MIN, clear_public_cache);
         Ok(())
     }),
     Plugin::native(SEARCH_DEFAULT, &[], |r| {
-        r.search_provider(|db, q| Box::pin(content::postgres_search(db, q)))
+        if r.modules().gallery() {
+            r.search_provider(|db, q| Box::pin(content::postgres_search::<true>(db, q)))
+        } else {
+            r.search_provider(|db, q| Box::pin(content::postgres_search::<false>(db, q)))
+        }
     })
     .optional(),
     Plugin::native("content", &["cache"], |r| {
@@ -43,6 +46,10 @@ pub const PLUGINS: &[Plugin] = &[
         r.mount(syndication::router());
         Ok(())
     }),
+    comments::PLUGIN,
+    gallery::PLUGIN,
+    links::PLUGIN,
+    toolbox::PLUGIN,
     Plugin::native("article.copy-code", &["site"], |r| {
         r.filter_article(100, site::article::code_copy);
         Ok(())

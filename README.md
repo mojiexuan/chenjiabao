@@ -33,7 +33,13 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 
 运行 `./chenjiabao --list-plugins` 查看装配结果、接口版本、依赖关系和当前搜索服务。该命令无需连接数据库。默认启用全部内置插件，升级无须修改现有配置。
 
-例如在启动目录的 `.env` 设置 `CMS_DISABLED_PLUGINS=article.related`，重启后文章页会隐藏相关推荐。清空该变量并重启即可恢复。插件随二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
+四个业务插件可独立启停，包括评论 `comments`、相册 `gallery`、友链 `links` 和工具箱 `toolbox`。例如只想隐藏相册与工具箱，在启动目录的 `.env` 中写入以下配置并重启服务。
+
+```dotenv
+CMS_DISABLED_PLUGINS=gallery,toolbox
+```
+
+前台、后台、搜索和接口会同步调整。清空该变量并重启即可恢复全部模块，启停本身不会改动原数据或设置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。插件随二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
 
 ## 从源码构建
 
@@ -76,5 +82,6 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 业务插件拆分前的第一阶段回退点为 [9376317](https://github.com/mojiexuan/chenjiabao/commit/93763170ade3980e61c45512ae82277972e2fb9c)。回退前从 `CMS_DISABLED_PLUGINS` 移除旧程序不认识的四个业务插件 ID。
 - 微内核重构前的 Rust 回退点为 [080e1ca](https://github.com/mojiexuan/chenjiabao/commit/080e1ca18e7b557aee28a8bf00f98a8a62623d48)。本阶段没有数据库结构变更。
 - 迁移前的 Nuxt 回退点为 [7e54fb3](https://github.com/mojiexuan/chenjiabao/commit/7e54fb349f963515ed10ee85c39c8820456ca301)。可用 `git worktree add --detach ../chenjiabao-nuxt 7e54fb3` 在旁边检出旧版。Git 只恢复代码，运营数据和上传文件需要独立备份。

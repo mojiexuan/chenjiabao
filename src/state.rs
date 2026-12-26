@@ -38,6 +38,8 @@ fn value_size(v: &Value) -> usize {
 
 pub type Context = Arc<RequestContext>;
 pub struct RequestContext {
+    pub modules: crate::kernel::Modules,
+    pub navigation: Arc<crate::site::Navigation>,
     pub user: Option<Value>,
     pub token: Option<String>,
     pub csrf: String,
@@ -58,6 +60,7 @@ impl std::ops::Deref for AppState {
 }
 pub struct Services {
     pub extensions: crate::kernel::Extensions,
+    pub navigation: Arc<crate::site::Navigation>,
     pub db: PgPool,
     pub production: bool,
     pub secret: String,
@@ -106,6 +109,7 @@ impl AppState {
         redis: Option<redis::aio::ConnectionManager>,
     ) -> Self {
         Self(Arc::new(Services {
+            navigation: Arc::new(crate::site::Navigation::new(extensions.modules)),
             extensions,
             db,
             secret,

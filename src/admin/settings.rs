@@ -44,7 +44,7 @@ fn keywords(v: &Value) -> String {
     )
 }
 
-fn flags(v: &Value) -> String {
+fn flags(v: &Value, modules: Modules) -> String {
     let enabled = |key: &str| v[key] == true || v[key] == "1";
     let mut body = String::from(r#"<div class="ledger">"#);
     for (name, label, note) in [
@@ -64,6 +64,9 @@ fn flags(v: &Value) -> String {
             "关掉后友链页不显示申请表单，接口也会拒绝提交。",
         ),
     ] {
+        if !modules.setting_enabled(name) {
+            continue;
+        }
         let checked = if enabled(name) { "checked" } else { "" };
         let disabled = if name == "commentsRequireApproval" && !enabled("commentsEnabled") {
             "disabled"
@@ -80,11 +83,16 @@ fn flags(v: &Value) -> String {
     body + "</div>"
 }
 
-pub fn render(v: &Value) -> String {
+pub fn render(v: &Value, modules: Modules) -> String {
+    let notifications = modules.setting_enabled("notifyEmail");
     let heading = heading(
         "系统",
         "站点设置",
-        "站点信息、备案号、功能开关和统计代码",
+        if notifications {
+            "站点信息、备案号、功能开关和统计代码"
+        } else {
+            "站点信息、备案号和统计代码"
+        },
         &(btn(
             "type=button data-reset-settings hidden",
             "放弃修改",
@@ -191,30 +199,49 @@ pub fn render(v: &Value) -> String {
         ]),
         "备案号留空就不显示，两条互相独立。公安备案链接留空时，会按备案号里的编号自动指向官方查询页。",
     );
-    let notify = hint(
-        field(
+    let notify = if notifications {
+        hint(
+            field(
+                v,
+                "notifyEmail",
+                "通知邮箱",
+                r#"type="email" maxlength="191" placeholder="留空则用环境变量 NOTIFY_EMAIL""#,
+            ),
+            match (modules.comments(), modules.links()) {
+                (true, true) => "新评论和友链申请会发到这个邮箱。",
+                (true, false) => "新评论会发到这个邮箱。",
+                _ => "友链申请会发到这个邮箱。",
+            },
+        )
+    } else {
+        String::new()
+    };
+    let stats = notify
+        + &area(
             v,
-            "notifyEmail",
-            "通知邮箱",
-            r#"type="email" maxlength="191" placeholder="留空则用环境变量 NOTIFY_EMAIL""#,
-        ),
-        "新评论和友链申请会发到这个邮箱。",
-    ) + &area(
-        v,
-        "analyticsScript",
-        "统计代码",
-        r#"rows="5" maxlength="4000" spellcheck="false" placeholder="粘贴统计服务给的 &lt;script&gt; 片段""#,
-    ) + &format!(
-        r#"<div role="note" class="flex gap-3 border-l-2 border-[var(--warn)] py-1 pl-4 text-xs leading-relaxed text-muted">
+            "analyticsScript",
+            "统计代码",
+            r#"rows="5" maxlength="4000" spellcheck="false" placeholder="粘贴统计服务给的 &lt;script&gt; 片段""#,
+        )
+        + &format!(
+            r#"<div role="note" class="flex gap-3 border-l-2 border-[var(--warn)] py-1 pl-4 text-xs leading-relaxed text-muted">
         {}<p>这段内容会原样插入每个前台页面，在所有访客的浏览器里执行。只粘贴你信得过的来源给的代码。恶意脚本能读取页面内容、篡改链接和收集访客信息。后台页面不注入。</p></div>"#,
-        icon("shield-alert", "mt-0.5 size-4 shrink-0 text-[var(--warn)]")
-    );
+            icon("shield-alert", "mt-0.5 size-4 shrink-0 text-[var(--warn)]")
+        );
     let sections = [
         section(1, "基本信息", info),
         section(2, "分享图", share),
         section(3, "页脚与备案", footer),
-        section(4, "功能开关", flags(v)),
-        section(5, "通知与统计", notify),
+        if notifications {
+            section(4, "功能开关", flags(v, modules))
+        } else {
+            String::new()
+        },
+        if notifications {
+            section(5, "通知与统计", stats)
+        } else {
+            section(4, "统计", stats)
+        },
     ]
     .join("");
     format!(

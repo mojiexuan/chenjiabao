@@ -23,6 +23,7 @@ pub struct LoginQuery {
 #[derive(Template)]
 #[template(path = "account/login.html")]
 struct Login<'a> {
+    comments: bool,
     verify: bool,
     site: &'a str,
     enso: &'static str,
@@ -54,6 +55,7 @@ fn sign_in(
     let desc = text(&ctx.settings, "siteDescription");
     let from = forms::from_path(from);
     let body = Login {
+        comments: ctx.modules.comments(),
         verify,
         site,
         from,
@@ -71,7 +73,13 @@ fn sign_in(
     }
     .render()
     .map_err(|_| Error::internal())?;
-    let mut page = layout(ctx, &format!("登录 · {site}"), PRIVATE, &body, false);
+    let mut page = layout(
+        ctx,
+        &format!("登录 · {site}"),
+        PRIVATE,
+        &body,
+        crate::Layout::Account,
+    );
     if let Some(error) = err {
         *page.status_mut() = error.status;
     }
@@ -123,6 +131,7 @@ pub async fn login_action(
 #[derive(Template)]
 #[template(path = "account/profile.html")]
 struct Profile<'a> {
+    comments: bool,
     csrf: &'a str,
     name: &'a str,
     email: &'a str,
@@ -149,6 +158,7 @@ fn profile(ctx: &Context, v: &Value, saved: bool) -> Result<String> {
         ""
     };
     Profile {
+        comments: ctx.modules.comments(),
         csrf: &ctx.csrf,
         name: text(v, "name"),
         email: text(v, "email"),
@@ -179,6 +189,7 @@ pub async fn account(
         return Ok(Redirect::to("/login?from=%2Fme").into_response());
     }
     let (active, panel) = match query.tab.as_str() {
+        "comments" if !ctx.modules.comments() => return Err(Error::not_found()),
         "comments" => (
             "comments",
             panels::comments(&me::get_comments(&s, &ctx, &query).await?),
@@ -202,7 +213,11 @@ pub async fn account(
         ("comments", "我的评论"),
         ("devices", "登录设备"),
     ];
-    for (i, (id, label)) in labels.into_iter().enumerate() {
+    for (i, (id, label)) in labels
+        .into_iter()
+        .filter(|(id, _)| *id != "comments" || ctx.modules.comments())
+        .enumerate()
+    {
         let current = id == active;
         let (style, dot) = if current {
             (
@@ -243,6 +258,10 @@ pub async fn account(
         &title,
         PRIVATE,
         &site::shell(&ctx, "/me", &html),
-        false,
+        if active == "profile" {
+            crate::Layout::Account
+        } else {
+            crate::Layout::Site
+        },
     ))
 }

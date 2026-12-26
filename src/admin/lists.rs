@@ -1,7 +1,13 @@
 use super::*;
 use ui::*;
 
-pub async fn render(db: &PgPool, kind: &str, q: &Params, me: i64) -> Result<String> {
+pub async fn render(
+    db: &PgPool,
+    kind: &str,
+    q: &Params,
+    me: i64,
+    modules: Modules,
+) -> Result<String> {
     let mut query = q.clone();
     let comments = kind == "comments";
     if comments {
@@ -18,7 +24,7 @@ pub async fn render(db: &PgPool, kind: &str, q: &Params, me: i64) -> Result<Stri
     }
     let (page, limit) = read::paging(kind, &query)?;
     let (data, counts) = if comments {
-        let (items, totals) = tokio::try_join!(read::paged(db, kind, &query), async {
+        let (items, totals) = tokio::try_join!(read::paged(db, kind, &query, modules), async {
             let counts: Value = sqlx::query_scalar(
                 "SELECT jsonb_build_object('all',count(*),
             'pending',count(*) FILTER(WHERE status='pending'),'approved',count(*) FILTER(WHERE status='approved'),
@@ -30,7 +36,7 @@ pub async fn render(db: &PgPool, kind: &str, q: &Params, me: i64) -> Result<Stri
         })?;
         (items, totals)
     } else {
-        (read::paged(db, kind, &query).await?, Value::Null)
+        (read::paged(db, kind, &query, modules).await?, Value::Null)
     };
     let total = num(&data, "total");
     let terms = q.get("search").map_or("", String::as_str);
@@ -324,6 +330,14 @@ fn user(v: &Value, me: i64) -> String {
     } else {
         delete("users", id)
     };
+    let comments = if let Some(count) = v["commentCount"].as_i64() {
+        format!(
+            r#"<span class="meta-sep"><span class="inline-flex items-center gap-1">{}{count}</span></span>"#,
+            icon("message-square", "size-3")
+        )
+    } else {
+        String::new()
+    };
     format!(
         r#"<li class="flex items-center gap-3 px-2 py-4 md:gap-4 md:px-3">
       {}<div class="min-w-0 flex-1">
@@ -332,14 +346,12 @@ fn user(v: &Value, me: i64) -> String {
           {}<button data-reveal="user-{id}" type="button" class="link-line whitespace-nowrap text-xs text-muted hover:text-body">取消</button></form>
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span class="truncate font-medium">{name}</span>{role}{current}</p>
         <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-faint">
-          <span class="truncate">{}</span><span class="meta-sep"><span class="inline-flex items-center gap-1">{}{}</span></span>
+          <span class="truncate">{}</span>{comments}
           <span class="meta-sep max-sm:hidden">注册 {}</span><span class="meta-sep max-md:hidden">{last}</span>
         </div></div><div class="flex shrink-0 items-center gap-1">{}{del}</div></li>"#,
         avatar(v),
         btn("type=submit", "保存", "", "sm"),
         e(v, "email"),
-        icon("message-square", "size-3"),
-        num(v, "commentCount"),
         date(text(v, "createdAt"), "%Y-%m-%d"),
         action(&format!("data-reveal=user-{id}"), "改昵称", "pencil")
     )
