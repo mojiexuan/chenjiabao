@@ -38,6 +38,7 @@ pub fn icon(name: &str, classes: &str) -> String {
 struct Document<'a> {
     theme: &'static str,
     theme_sheet: &'static str,
+    pack: Option<&'a crate::themes::Pack>,
     title: &'a str,
     head: &'a str,
     body: &'a str,
@@ -87,6 +88,11 @@ pub(crate) fn document(
     let html = Document {
         theme: theme.attr(theme.id),
         theme_sheet: theme.sheet,
+        pack: if admin || kind == Layout::AdminError {
+            None
+        } else {
+            ctx.theme_pack.as_deref()
+        },
         title,
         head,
         body,

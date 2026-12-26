@@ -13,6 +13,7 @@ import { testAccount } from './rust-account.mjs'
 import { testContent } from './content.mjs'
 import { modules, testPlugins, testDisabledBrowser } from './plugins.mjs'
 import { testThemes, testThemeBrowser } from './themes.mjs'
+import { testThemePacks, testThemePackBrowser } from './theme-packs.mjs'
 import { testPluginCenter, testPluginCenterBrowser } from './plugin-center.mjs'
 import { testPackages, testPackagesBrowser } from './packages.mjs'
 
@@ -155,6 +156,7 @@ try {
       await testSite(browser,base,pool)
       console.log('通过前台浏览器测试')
       await testThemeBrowser(browser,base,pool)
+      await testThemePackBrowser(browser,base,pool)
       console.log('通过原生表单切换主题、移动端与深浅色浏览器测试')
       await testPluginCenterBrowser(browser,base,pool)
       console.log('通过插件中心无脚本表单、操作日志、移动端与深浅色浏览器测试')
@@ -203,6 +205,16 @@ try {
       await launch({...settings,...overrides})
     })
     console.log('通过主题切换、权限、持久化、回退与插件兼容测试')
+    const restartThemes = async () => { await stop(); await launch(settings) }
+    await restartThemes()
+    const mirrorPort = String(await freePort())
+    const mirror = await startServer({...settings, PORT:mirrorPort})
+    try {
+      await testThemePacks(base,pool,request,'http://'+host+':'+mirrorPort,restartThemes)
+      console.log('通过 ZIP 主题包安装、跨实例切换、损坏回退和卸载测试')
+    } finally {
+      await stop(mirror)
+    }
 
     // 用全新的数据库隔离插件夹具。各次重启共用此库，验证停用不会删除或修改内容。
     await stop()

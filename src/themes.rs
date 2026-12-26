@@ -1,6 +1,9 @@
 //! Trusted, embedded SSR themes. The generated renderers only receive escaped
 //! values or HTML from existing Rust components. No runtime template parsing.
-use crate::{AppState, Error, Result, kernel::Event};
+use crate::{Error, Result};
+
+mod pack;
+pub(crate) use pack::{Manifest, Pack, Stored, activate, install, list, selected, uninstall};
 
 pub const DEFAULT_ID: &str = "paper";
 pub struct Theme {
@@ -43,22 +46,6 @@ pub fn configured(name: &str) -> std::result::Result<&'static Theme, String> {
         id => find(id)
             .ok_or_else(|| format!("CMS_THEME 指定的主题 {id:?} 不存在，可用 --list-themes 检查")),
     }
-}
-
-pub async fn activate(state: &AppState, id: &str) -> Result<()> {
-    let theme = find(id).ok_or_else(|| Error::bad_request("主题不存在"))?;
-    sqlx::query(
-        "INSERT INTO site_settings(key,value) VALUES ('siteTheme',$1)
-        ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-    )
-    .bind(theme.id)
-    .execute(&state.db)
-    .await?;
-    state.emit(Event::AdminChanged {
-        resource: "themes",
-        id: None,
-    });
-    Ok(())
 }
 
 #[cfg(test)]

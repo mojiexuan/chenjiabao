@@ -1,0 +1,17 @@
+{
+  "id": "custom.indigo",
+  "name": "靛青",
+  "version": "1.0.0",
+  "description": "沿用宣纸的版式，配以靛色链接和淡蓝底色。",
+  "base": "paper",
+  "light": {
+    "background": "#f5f7ff",
+    "foreground": "#171c32",
+    "accent": "#384288"
+  },
+  "dark": {
+    "background": "#111528",
+    "foreground": "#f1f3ff",
+    "accent": "#b7c2ff"
+  }
+}

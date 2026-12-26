@@ -28,6 +28,8 @@ use tower_service::Service;
 struct View {
     options: Options,
     theme: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme_pack: Option<themes::Manifest>,
     modules: Modules,
     user: Option<Value>,
     csrf: String,
@@ -45,6 +47,7 @@ impl View {
         let mut view = Self {
             options: (*ctx.options).clone(),
             theme: ctx.theme.id.into(),
+            theme_pack: None,
             modules: ctx.modules,
             user: None,
             csrf: String::new(),
@@ -69,6 +72,7 @@ impl View {
         Self {
             options: (*ctx.options).clone(),
             theme: ctx.theme.id.into(),
+            theme_pack: ctx.theme_pack.as_ref().map(|p| p.manifest.clone()),
             modules: ctx.modules,
             user: ctx.user.clone(),
             csrf: ctx.csrf.clone(),
@@ -83,6 +87,11 @@ impl View {
         Ok(Arc::new(RequestContext {
             options: Arc::new(self.options),
             theme: themes::find(&self.theme).ok_or_else(Error::internal)?,
+            theme_pack: self
+                .theme_pack
+                .map(themes::Pack::checked)
+                .transpose()?
+                .map(Arc::new),
             modules: self.modules,
             navigation: Arc::new(site::Navigation::new(self.modules)),
             user: self.user,

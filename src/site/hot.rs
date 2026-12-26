@@ -158,7 +158,10 @@ pub(super) fn render(
     let key = Key {
         path: uri.path().to_owned(),
         base: ctx.base.clone(),
-        theme: ctx.theme.id.to_owned(),
+        theme: ctx.theme_pack.as_ref().map_or_else(
+            || ctx.theme.id.to_owned(),
+            |pack| format!("{}:{}", ctx.theme.id, pack.digest),
+        ),
         sources: [&ctx.settings, &ctx.socials]
             .into_iter()
             .chain(data.iter().copied())
@@ -188,6 +191,7 @@ mod tests {
         let ctx = Context::new(crate::state::RequestContext {
             options: Default::default(),
             theme: crate::themes::default_theme(),
+            theme_pack: None,
             modules,
             navigation: Arc::new(Navigation::new(modules)),
             user: None,

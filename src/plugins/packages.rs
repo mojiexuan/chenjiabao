@@ -11,6 +11,7 @@ mod runtime;
 mod signature;
 #[cfg(test)]
 mod tests;
+pub(crate) use archive::unpack_theme;
 pub(crate) use events::Receipt;
 pub(super) use events::{dispatch, reset_receipts};
 pub(super) use isolation::{clear_fault, restore_faults};

@@ -1,4 +1,4 @@
-//! Strict two-file ZIP32 reader. Verify the complete layout *before* allocating
+//! Strict allowlisted ZIP32 reader. Verify the complete layout *before* allocating
 //! any output. No directory enumeration, path normalization or disk writes.
 use super::{MAX_PACKAGE_BYTES, MAX_WASM_BYTES};
 use crate::{Error, Result};
@@ -74,7 +74,7 @@ struct Entry<'a> {
 }
 
 impl<'a> Entry<'a> {
-    fn read(directory: &mut &'a [u8]) -> Result<Self> {
+    fn read(directory: &mut &'a [u8], theme: bool) -> Result<Self> {
         let header = take(directory, 46)?;
         let method = word(header, 10);
         let flags = word(header, 8);
@@ -94,6 +94,8 @@ impl<'a> Entry<'a> {
         let size = dword(header, 24) as usize;
         let packed = dword(header, 20) as usize;
         match name {
+            b"theme.json" if theme && size <= MAX_MANIFEST_BYTES => (),
+            _ if theme => return Err(invalid()),
             MANIFEST if size > MAX_MANIFEST_BYTES => {
                 return Err(Error::bad_request("插件清单超过 8 KiB"));
             }
@@ -168,7 +170,7 @@ impl<'a> Entry<'a> {
     }
 }
 
-pub(super) fn unpack(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
+fn directory(bytes: &[u8], entries: u16) -> Result<(&[u8], &[u8])> {
     if bytes.len() > MAX_PACKAGE_BYTES {
         return Err(Error::bad_request("插件包超过 96 KiB"));
     }
@@ -177,20 +179,34 @@ pub(super) fn unpack(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
     let (body, end) = bytes.split_last_chunk::<22>().ok_or_else(invalid)?;
     if &end[..4] != b"PK\x05\x06"
         || end[4..8] != [0; 4]
-        || word(end, 8) != 2
-        || word(end, 10) != 2
+        || word(end, 8) != entries
+        || word(end, 10) != entries
         || word(end, 20) != 0
     {
         return Err(invalid());
     }
-    let (records, mut directory) = body
+    let (records, directory) = body
         .split_at_checked(dword(end, 16) as usize)
         .ok_or_else(invalid)?;
     if directory.len() != dword(end, 12) as usize {
         return Err(invalid());
     }
-    let mut first = Entry::read(&mut directory)?;
-    let mut second = Entry::read(&mut directory)?;
+    Ok((records, directory))
+}
+
+pub(crate) fn unpack_theme(bytes: &[u8]) -> Result<Vec<u8>> {
+    let (records, mut directory) = directory(bytes, 1)?;
+    let entry = Entry::read(&mut directory, true)?;
+    if !directory.is_empty() || entry.offset != 0 {
+        return Err(invalid());
+    }
+    entry.extract(entry.payload(records)?)
+}
+
+pub(super) fn unpack(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
+    let (records, mut directory) = directory(bytes, 2)?;
+    let mut first = Entry::read(&mut directory, false)?;
+    let mut second = Entry::read(&mut directory, false)?;
     if first.offset > second.offset {
         std::mem::swap(&mut first, &mut second);
     }

@@ -34,6 +34,7 @@ pub fn defaults(modules: Modules) -> Value {
 pub struct Settings {
     pub values: Arc<Value>,
     pub theme: &'static Theme,
+    pub(crate) theme_pack: Option<Arc<themes::Pack>>,
 }
 
 // Coalesce concurrent reads of both settings and theme. The generation key
@@ -70,7 +71,9 @@ impl SettingsCache {
 
     async fn load(&self, s: &AppState) -> Result<Settings> {
         let raw: Value = sqlx::query_scalar(
-            "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings WHERE key NOT IN ('pluginCenter','pluginPackages') AND key NOT LIKE 'pluginEvents.%' AND key NOT LIKE 'pluginFault.%'",
+            "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings
+             WHERE key NOT IN ('pluginCenter','pluginPackages') AND key NOT LIKE 'pluginEvents.%' AND key NOT LIKE 'pluginFault.%'
+             AND (key NOT LIKE 'themePack.%' OR key=(SELECT 'themePack.' || value FROM site_settings WHERE key='siteTheme'))",
         )
         .fetch_one(&s.db)
         .await?;
@@ -84,13 +87,11 @@ impl SettingsCache {
                 };
             }
         }
-        let theme = raw["siteTheme"]
-            .as_str()
-            .and_then(themes::find)
-            .unwrap_or(self.fallback);
+        let (theme, theme_pack) = themes::selected(&raw, self.fallback);
         Ok(Settings {
             values: settings.into(),
             theme,
+            theme_pack,
         })
     }
 }

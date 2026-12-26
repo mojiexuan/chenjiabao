@@ -54,10 +54,10 @@ fn csrf(secret: &str, seed: &str, token: Option<&str>) -> String {
 // URL. Parse it once, after the admin check, and forward only the file bytes.
 async fn extract_package(req: &mut Request) -> Result<Option<String>> {
     use crate::plugins::packages::MAX_PACKAGE_BYTES;
-    let bad = || Error::bad_request("请上传一个有效的插件包");
+    let bad = || Error::bad_request("请上传一个有效的 ZIP 包");
     let body = to_bytes(std::mem::take(req.body_mut()), MAX_PACKAGE_BYTES + 8192)
         .await
-        .map_err(|_| Error::bad_request("插件包过大"))?;
+        .map_err(|_| Error::bad_request("ZIP 包过大"))?;
     let incoming = Request::builder()
         .method("POST")
         .header(
@@ -81,11 +81,11 @@ async fn extract_package(req: &mut Request) -> Result<Option<String>> {
                     .and_then(|name| name.rsplit_once('.'))
                     .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("zip"))
                 {
-                    return Err(Error::bad_request("请选择扩展名为 .zip 的插件包"));
+                    return Err(Error::bad_request("请选择扩展名为 .zip 的文件"));
                 }
                 let bytes = field.bytes().await.map_err(|_| bad())?;
                 if bytes.is_empty() || bytes.len() > MAX_PACKAGE_BYTES {
-                    return Err(Error::bad_request("请选择不超过 96 KiB 的 ZIP 插件包"));
+                    return Err(Error::bad_request("请选择不超过 96 KiB 的 ZIP 包"));
                 }
                 package = Some(bytes);
             }
@@ -99,7 +99,10 @@ async fn extract_package(req: &mut Request) -> Result<Option<String>> {
 
 async fn validate_csrf(req: &mut Request, expected: &str) -> Result<()> {
     let mut supplied = get(req.headers(), "x-csrf-token").to_owned();
-    if req.uri().path() == "/admin/plugins/packages/preview" {
+    if matches!(
+        req.uri().path(),
+        "/admin/plugins/packages/preview" | "/admin/themes/packages/upload"
+    ) {
         if let Some(token) = extract_package(req).await? {
             supplied = token;
         }
@@ -204,11 +207,12 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
     };
     let failed = settings.is_err();
     let modules = s.extensions.modules;
-    let (settings, theme) = match settings {
-        Ok(config) => (config.values, config.theme),
+    let (settings, theme, theme_pack) = match settings {
+        Ok(config) => (config.values, config.theme, config.theme_pack),
         Err(_) => (
             content::defaults(modules).into(),
             crate::themes::default_theme(),
+            None,
         ),
     };
     let base = settings["siteUrl"]
@@ -227,6 +231,7 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
     let ctx = Context::new(crate::state::RequestContext {
         options: s.options.clone(),
         theme,
+        theme_pack,
         modules,
         navigation: s.navigation.clone(),
         user,

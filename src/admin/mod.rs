@@ -60,6 +60,11 @@ pub fn router() -> Router<AppState> {
     .route(themes::PATH, get(page).post(themes::activate))
     .route(monitor::PATH, get(monitor::page))
     .route("/api/admin/plugins/monitor", get(monitor::api))
+    .route(
+        themes::PACKAGES,
+        get(themes::packages).post(themes::uninstall),
+    )
+    .route(themes::UPLOAD, axum::routing::post(themes::upload))
     .route(plugins::PATH, get(plugins::page).post(plugins::change))
     .route(packages::PATH, get(packages::page).post(packages::change))
     .route(packages::PREVIEW, axum::routing::post(packages::preview))

@@ -10,15 +10,42 @@
 ./chenjiabao --list-themes
 ```
 
-Windows 使用 `.\chenjiabao.exe --list-themes`。列出的是当前程序中可用的主题，命令无需数据库连接。页面实际使用的主题按以下顺序选择。
+Windows 使用 `.\chenjiabao.exe --list-themes`。该命令无需数据库连接，只列出编译进程序的内置主题。已安装的 ZIP 主题见后台的「主题包」。页面实际使用的主题按以下顺序选择。
 
-1. 现有 `site_settings` 表中 `siteTheme` 指向的内置主题。
+1. 现有 `site_settings` 表中 `siteTheme` 指向的内置主题或校验通过的已安装主题包。
 2. 环境变量 `CMS_THEME` 指定的主题。未设置或留空时使用 `paper`。显式配置的 ID 无效时启动报错。
 3. 站点配置无法读取时，错误页使用默认主题。
 
 保存后本进程的后续请求读取新设置，不重启应用。已在处理的请求继续使用原来的配置。多实例需部署相同主题集合，并使用一致的默认配置，其他实例的设置缓存最多保留约 5 秒。切回旧版本无需变更表结构。
 
-## 创建主题
+## 在线安装 ZIP 主题包
+
+1. 下载仓库中的[靛青示例包](../examples/themes/indigo.zip)。超级管理员打开 `/admin/themes`，点击「主题包」，选择 ZIP，点击「安装」。安装不会改变当前页面样式。
+2. 在 `/admin/themes/packages` 检查配色预览、基础布局、版本和标识。点击「启用」，打开前台并切换明暗模式检查效果。全程支持原生表单，服务无需重启。
+3. 卸载前先启用其他主题，再返回主题包列表勾选「确认卸载」并提交。安装同一标识的新版时也按此顺序操作。想保留旧版以便随时切回，可为新版使用另一标识。
+
+复制[示例清单](../examples/themes/theme.json)，编辑后打包为 ZIP。根目录只放一个 UTF-8 的 `theme.json`，不包含外层文件夹、额外文件或软链接。支持 ZIP32 存储和 Deflate，ZIP 上限为 96 KiB，清单解压后上限为 8 KiB。使用 Node 24 运行 `node examples/themes/build.mjs` 可从示例清单重新生成 `indigo.zip`。
+
+```json
+{
+  "id": "custom.indigo",
+  "version": "1.0.0",
+  "name": "靛青",
+  "description": "沿用宣纸的版式，配以靛色链接和淡蓝底色。",
+  "base": "paper",
+  "light": { "background": "#f5f7ff", "foreground": "#171c32", "accent": "#384288" },
+  "dark": { "background": "#111528", "foreground": "#f1f3ff", "accent": "#b7c2ff" }
+}
+```
+
+- 上述字段均为必填项，不接受额外字段。`id` 以 `custom.` 开头，后缀以小写英文字母开头，限小写英文字母、数字和短横线，总长不超过 40 位。每站最多安装 16 个主题包。
+- `version` 使用语义化版本，最长 32 位。`name` 和 `description` 分别限制为 32 和 120 个字符，去掉首尾空白，不含尖括号或控制字符。
+- `base` 选择 `paper` 或 `jade`，沿用该主题编译好的布局、组件及插件样式。两套配色均使用 `#RRGGBB`。浅色背景相对亮度至少 0.8，深色背景至多 0.035。每套配色的正文、强调色与背景对比度均须达到 4.5:1。
+- 服务只把核验过的颜色写进固定的 CSS 变量，拒绝上传脚本、任意样式和 HTML 模板。前台 HTML 的 `data-theme-package` 和 `data-theme-fingerprint` 分别记录标识和规范化清单的 SHA-256 摘要。摘要用于识别内容变化，不能证明来源。
+
+安装时只在 PostgreSQL 的 `site_settings` 表保存规范化的清单，键名为 `themePack.<id>`，不用写入部署目录。选择、安装和卸载共用跨实例事务锁。旧表单在同名包更换内容后失效。读取时重新核验清单，缺失或损坏时回退到内置主题。先启用一个内置主题，即可卸载损坏的包并重新安装。降级到不支持主题包的版本前应先切回内置主题。
+
+## 构建内置主题
 
 以 `themes/jade/` 为完整示例。新增目录 `themes/mist/`，目录名是主题 ID，以小写英文字母开头，只包含小写英文字母、数字、短横线，最长 40 个字符。至少添加一个 `theme.json`。
 
@@ -82,3 +109,4 @@ Windows 使用 `.\chenjiabao.exe --list-themes`。列出的是当前程序中可
 - `node tests/theme-build.mjs` 检查模板继承、布局替换、样式合并和错误输入。
 - `cargo test --locked` 检查选择、转义边界与缓存行为。
 - 按 [README](../README.md) 准备临时 PostgreSQL 并运行接口和浏览器测试。核对普通访客、登录用户和超级管理员的权限，至少比较桌面与手机的明暗模式、禁用插件、禁用 JavaScript 和切回默认主题。
+- `tests/theme-packs.mjs` 覆盖 ZIP 校验、跨实例切换、损坏回退、同名重装、无脚本表单、明暗配色和窄屏布局。

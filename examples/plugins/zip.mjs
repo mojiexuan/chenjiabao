@@ -7,6 +7,10 @@ export function pluginZip(manifest, wasm, deflate = false) {
     ['manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n')],
     ['plugin.wasm', wasm],
   ]
+  return zipFiles(files, deflate)
+}
+
+export function zipFiles(files, deflate = false) {
   const local = [], directory = []
   let offset = 0
   for (const [name, bytes] of files) {

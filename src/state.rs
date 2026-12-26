@@ -48,6 +48,7 @@ pub type Context = Arc<RequestContext>;
 pub struct RequestContext {
     pub options: Arc<Options>,
     pub theme: &'static crate::themes::Theme,
+    pub(crate) theme_pack: Option<Arc<crate::themes::Pack>>,
     pub modules: crate::kernel::Modules,
     pub navigation: Arc<crate::site::Navigation>,
     pub user: Option<Value>,
