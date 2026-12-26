@@ -10,6 +10,8 @@
 | `src/plugins/` | 评论、相册、友链、工具箱的安装函数、公开查询与接口，分别挂载各自的前台和后台路由 |
 | `src/plugins/manager.rs`、`src/plugins/manager/live.rs` | 部署限制、配置校验、跨实例写入互斥、请求级路由快照和同步 |
 | `src/kernel/lifecycle.rs`、`src/plugins/options.rs`、`src/admin/plugins.rs` | 插件资源生命周期、渲染选项和管理中心 |
+| `src/admin/packages.rs`、`src/plugins/packages.rs` | 第三方插件的两步上传、稳定版本校验、依赖图和启停管理 |
+| `src/plugins/sandbox.rs`、`src/plugins/packages/render.rs` | Wasm 模块检查与隔离、受限执行、按页面输入合并和缓存输出 |
 | `src/pages.rs`、`templates/document.html` | Askama 文档、主题样式表、资源版本、图标、公共错误页 |
 | `themes/`、`ui/themes.mjs`、`src/themes.rs` | 编译主题模板、共享默认组件、按主题选择布局与插件样式 |
 | `src/content/settings.rs`、`src/admin/themes.rs` | 站点设置与当前主题共用的缓存、主题管理界面、切换表单 |
@@ -56,4 +58,10 @@
 2. 按钮、表单、状态和正文排版分别由 `components.css`、`tool-ui.css`、`prose.css` 复用。页面使用语义类和变量，避免在模板里复制色值。
 3. 结构调整优先修改 `src/site/components.rs`、`src/site/cards.rs`、`src/admin/ui.rs` 与对应模板，数据访问留在业务模块。
 
-自定义主题通过语义变量、组件模板、布局模板和各插件的样式入口调整页面。后台始终采用内置管理布局。第三方运行时插件仍需独立的权限、资源预算、版本管理和卸载机制。
+自定义主题通过语义变量、组件模板、布局模板和各插件的样式入口调整页面。后台始终采用内置管理布局。
+
+## 第三方插件
+
+[WebAssembly 插件包](wasm-plugins.md) 使用独立的 `ext.` 标识空间。包可以声明对原生插件和其他包的依赖，但不能调用原生注册器。安装、升级和卸载与内置插件共用事务锁、版本号和操作记录。仅当版本变化时，副本才重新读取包含二进制内容的 `pluginPackages`。查询站点设置时排除控制记录和包体。应用启动、安装及重新启用时准备运行模块，已有请求继续持有其开始时的快照。
+
+首页和文章页各自持有预选的插件列表。无插件时跳过序列化和解释器执行。有插件时以公开标题和路径构建输入，缓存命中时直接复用转义后的片段。未命中时在独立并发配额下调用阻塞线程，逐个创建受限实例。宿主只接受有限长度的 UTF-8 文本。后台、API、站点索引与原始 Markdown 均不执行这些渲染回调。

@@ -25,10 +25,7 @@ pub(super) async fn change(
     Extension(ctx): Extension<Context>,
     input: std::result::Result<Form<Command>, FormRejection>,
 ) -> Result<Response> {
-    let user_id = ensure_admin(&ctx)?["id"]
-        .as_i64()
-        .filter(|id| *id > 0)
-        .ok_or_else(|| Error::new(StatusCode::UNAUTHORIZED, "请重新登录"))?;
+    let user_id = admin_id(&ctx)?;
     let Form(command) = input.map_err(|_| bad("请检查插件名称、操作和配置版本"))?;
     let target = format!(
         "{PATH}?changed={}#plugin-{}",
@@ -49,16 +46,25 @@ async fn render(
     error: Option<Error>,
 ) -> Result<Response> {
     let (panel, counts) = tokio::try_join!(manager::panel(s), read::badges(&s.db, ctx.modules))?;
+    let mut actions = btn(
+        r##"href="#plugin-history""##,
+        "操作记录",
+        "history",
+        "secondary",
+    );
+    if !s.packages.is_empty() {
+        actions += &btn(
+            &format!(r#"href="{}""#, packages::PATH),
+            packages::TITLE,
+            "package",
+            "",
+        );
+    }
     let mut body = heading(
         "系统",
         TITLE,
         "更改会应用到全站。停用插件后，已有内容和配置都会保留。",
-        &btn(
-            r##"href="#plugin-history""##,
-            "操作记录",
-            "history",
-            "secondary",
-        ),
+        &actions,
     );
     if let Some(err) = &error {
         body += &format!(
@@ -118,13 +124,16 @@ fn description(id: &str) -> (&str, &str, &str) {
     }
 }
 
-fn action_label(action: &str) -> &'static str {
+pub(super) fn action_label(action: &str) -> &'static str {
     match action {
         "enable" => "启用",
         "disable" => "停用",
         "restart" => "重启",
         "configure" => "保存配置",
         "reset" => "恢复默认配置",
+        "install" => "安装",
+        "upgrade" => "升级",
+        "uninstall" => "卸载",
         _ => "更新",
     }
 }
@@ -258,17 +267,26 @@ fn row(ctx: &Context, panel: &Panel, entry: &Entry, last: Option<&Record>) -> St
     )
 }
 
-fn links(ids: &[&str]) -> String {
+fn links(ids: &[impl AsRef<str>]) -> String {
     if ids.is_empty() {
         return "无".to_owned();
     }
-    ids.iter().map(|&id| format!(
-        r##"<a href="#plugin-{}" class="link-line mr-3 inline-block py-1 text-body">{}</a>"##,
-        esc(id), esc(description(id).0)
-    )).collect()
+    ids.iter().map(|id| {
+        let id = id.as_ref();
+        if id.starts_with("ext.") {
+            return format!(
+                r#"<a href="{}#package-{}" class="link-line mr-3 inline-block max-w-full break-all py-1 text-body">{}</a>"#,
+                packages::PATH, esc(id), esc(id)
+            );
+        }
+        format!(
+            r##"<a href="#plugin-{}" class="link-line mr-3 inline-block py-1 text-body">{}</a>"##,
+            esc(id), esc(description(id).0)
+        )
+    }).collect()
 }
 
-fn history(records: &[Record]) -> String {
+pub(super) fn history(records: &[Record]) -> String {
     let mut html = String::from(
         r#"<section class="scroll-mt-20" id="plugin-history">
         <h2 class="mb-4 font-serif text-xl">操作记录</h2>"#,
@@ -279,13 +297,21 @@ fn history(records: &[Record]) -> String {
     html += r#"<ol class="ledger">"#;
     for record in records {
         let id = esc(&record.id);
+        let target = if record.id.starts_with("ext.") {
+            // Retain the identifier even after uninstall, without a broken link.
+            format!(r#"<bdi class="mr-3 break-all font-mono text-xs">{id}</bdi>"#)
+        } else {
+            format!(
+                r##"<a href="#plugin-{id}" class="link-line mr-3">{}</a>"##,
+                esc(description(&record.id).0)
+            )
+        };
         html += &format!(
             r##"<li data-revision="{}" data-event="{}" data-id="{id}" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 text-sm">
-            <p><a href="#plugin-{id}" class="link-line mr-3">{}</a>{}</p>
+            <p>{target}{}</p>
             <p class="font-mono text-xs text-muted">管理员 #{} · {}</p></li>"##,
             record.revision,
             esc(&record.action),
-            esc(description(&record.id).0),
             action_label(&record.action),
             record.actor,
             esc(&record.at)

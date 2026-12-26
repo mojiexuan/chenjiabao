@@ -21,6 +21,7 @@ mod fields;
 mod forms;
 mod gallery;
 mod lists;
+mod packages;
 mod pages;
 mod plugins;
 mod posts;
@@ -56,6 +57,8 @@ pub fn router() -> Router<AppState> {
     .route("/admin/", get(page))
     .route(themes::PATH, get(page).post(themes::activate))
     .route(plugins::PATH, get(plugins::page).post(plugins::change))
+    .route(packages::PATH, get(packages::page).post(packages::change))
+    .route(packages::PREVIEW, axum::routing::post(packages::preview))
     .route(ENCODED_API, any(api))
 }
 
@@ -118,6 +121,13 @@ fn ensure_admin(ctx: &Context) -> Result<&Value> {
         return Err(Error::new(StatusCode::FORBIDDEN, "需要超级管理员权限"));
     }
     Ok(user)
+}
+
+fn admin_id(ctx: &Context) -> Result<i64> {
+    ensure_admin(ctx)?["id"]
+        .as_i64()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| Error::new(StatusCode::UNAUTHORIZED, "请重新登录"))
 }
 
 fn id_of(raw: &str) -> Result<i32> {

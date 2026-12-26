@@ -107,6 +107,11 @@ pub async fn index(
     let data = content::get(&state, &ctx, "/api/home", "").await?;
     let settings = &ctx.settings;
     let mut html = hero(&ctx);
+    if let Some(plan) = &state.packages.home
+        && let Some(output) = plan.render(&state, settings.text("siteName"), "/").await
+    {
+        html.push_str(&output.after);
+    }
     html += &stats(&data["stats"], ctx.modules.gallery());
     let showcase = data["showcase"].list();
     if let Some(lead) = showcase.first() {

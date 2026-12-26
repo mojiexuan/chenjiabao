@@ -1,0 +1,8 @@
+{
+  "id": "ext.reading-note",
+  "name": "阅读小记",
+  "version": "1.0.0",
+  "api": 1,
+  "slot": "article.after-content",
+  "requires": []
+}

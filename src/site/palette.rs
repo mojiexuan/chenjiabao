@@ -147,6 +147,27 @@ fn results(modules: Modules, role: Audience, target: &str, term: &str, data: &V)
         if !q.is_empty() && (matches("插件管理") || matches("/admin/plugins")) {
             admin_items += &option(&mut i, "/admin/plugins", "插件管理", "blocks", "");
         }
+        if !q.is_empty()
+            && [
+                "第三方插件包",
+                "插件安装",
+                "安装插件",
+                "上传插件",
+                "WebAssembly",
+                "Wasm",
+                "/admin/plugins/packages",
+            ]
+            .iter()
+            .any(|s| matches(s))
+        {
+            admin_items += &option(
+                &mut i,
+                "/admin/plugins/packages",
+                "第三方插件",
+                "package",
+                "上传、安装与升级插件包",
+            );
+        }
         html += &group("后台", &admin_items);
     }
     let mut actions = vec![
@@ -240,6 +261,12 @@ mod tests {
             assert!(!search(Audience::Guest, term).contains("/admin/plugins"));
         }
         assert!(!search(Audience::Admin, "").contains("/admin/plugins"));
+        for term in ["插件", "包", "插件安装", "安装插件", "wasm", "第三方插件"] {
+            let path = "/admin/plugins/packages";
+            assert!(search(Audience::Admin, term).contains(path));
+            assert!(!search(Audience::Member, term).contains(path));
+            assert!(!search(Audience::Guest, term).contains(path));
+        }
     }
 
     #[test]

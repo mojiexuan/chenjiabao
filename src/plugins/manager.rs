@@ -1,8 +1,8 @@
 //! Management plane for the trusted, compiled-in plugin catalog.
 mod live;
-pub(crate) use live::{Live, Manager, change, configured, panel};
+pub(crate) use live::{Live, Manager, change, change_package, configured, package_panel, panel};
 
-use super::{PLUGINS, SEARCH_DEFAULT, options};
+use super::{PLUGINS, SEARCH_DEFAULT, options, packages};
 use crate::{
     Error, Result,
     kernel::{Kernel, Plugin, Registry},
@@ -89,7 +89,7 @@ pub(crate) struct Entry {
     pub system: bool,
     pub enabled: bool,
     pub lock: Option<&'static str>,
-    pub dependents: Vec<&'static str>,
+    pub dependents: Vec<String>,
     pub field: Option<options::Field>,
     pub value: String,
     pub custom: bool,
@@ -107,6 +107,8 @@ pub(crate) struct Record {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
+    #[serde(skip)]
+    bundles: packages::Bundles,
     revision: u64,
     disabled: BTreeSet<String>,
     values: BTreeMap<String, String>,
@@ -120,7 +122,7 @@ fn stale() -> Error {
 }
 
 impl Config {
-    fn panel(&self, policy: &Policy) -> Panel {
+    fn panel(&self, policy: &Policy, guests: &packages::Library) -> Panel {
         let entries = PLUGINS
             .iter()
             .map(|&plugin| {
@@ -136,7 +138,8 @@ impl Config {
                     dependents: PLUGINS
                         .iter()
                         .filter(|p| p.requires.contains(&id))
-                        .map(|p| p.id)
+                        .map(|p| p.id.to_owned())
+                        .chain(guests.dependents(id))
                         .collect(),
                     field,
                     value: custom
@@ -149,7 +152,12 @@ impl Config {
         Panel {
             revision: self.revision,
             entries,
-            history: self.history.clone(),
+            history: self
+                .history
+                .iter()
+                .filter(|r| !r.id.starts_with("ext."))
+                .cloned()
+                .collect(),
         }
     }
 
@@ -199,6 +207,10 @@ impl Config {
             }
             _ => return Err(Error::bad_request("无效的插件操作")),
         }
+        self.record(id, action, actor)
+    }
+
+    fn record(&mut self, id: String, action: String, actor: i64) -> Result<()> {
         self.revision = self.revision.checked_add(1).ok_or_else(Error::internal)?;
         self.history.insert(
             0,

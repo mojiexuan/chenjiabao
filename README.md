@@ -29,6 +29,7 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/admin` | 内容、素材、用户、站点管理 |
 | `/admin/themes` | 超级管理员切换前台主题 |
 | `/admin/plugins` | 超级管理员管理插件、依赖与操作记录 |
+| `/admin/plugins/packages` | 检查、安装、升级、启停与卸载第三方 WebAssembly 插件 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
 
 ## 切换主题
@@ -50,6 +51,12 @@ CMS_DISABLED_PLUGINS=gallery,toolbox
 ```
 
 管理中心无法解除部署限制。清空变量并重启后会沿用管理中心已保存的启停状态。停用保留数据和配置。如只想暂停新评论或友链申请，保留插件，在后台站点设置中关闭对应开关即可。所有插件随单个二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
+
+## 第三方插件
+
+超级管理员进入 [第三方插件](http://127.0.0.1:3000/admin/plugins/packages) 或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](examples/plugins/reading-note-v1.mjx.json)，检查摘要和权限后确认安装。刷新文章页可见正文下方的阅读提示。再次上传 [2.0.0](examples/plugins/reading-note-v2.mjx.json) 即可试用升级。停用会保留包，卸载会删除包。
+
+WebAssembly 解释器随应用发布。安装和升级不需要重新编译或重启。依赖关系、版本、包及启停状态使用现有 PostgreSQL 存储。仅需传入公开标题和路径，插件只能返回纯文本，宿主负责转义和缓存。没有文件、网络、数据库和 WASI 接口。每次调用限制线性内存、执行预算和输出大小。沙箱与站点共享进程，请核对来源。详见 [插件包开发指南](docs/wasm-plugins.md)。
 
 ## 从源码构建
 
@@ -92,6 +99,7 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 第三方插件引擎引入前的第四阶段回退点为 [def8e94](https://github.com/mojiexuan/chenjiabao/commit/def8e947418af1508e2f08e4d8e28b5bac6f564e)。第四阶段不执行数据库中的第三方包。重新升级前请检查依赖配置。
 - 插件管理中心引入前的第三阶段回退点为 [a71d558](https://github.com/mojiexuan/chenjiabao/commit/a71d5586f9f8c6d5c8c25cf1a3704d1866b911e2)。第三阶段会忽略数据库内的插件设置。回退前用 `CMS_DISABLED_PLUGINS` 明确指定需要继续停用的插件。
 - 主题引擎引入前的第二阶段回退点为 [e7b87fb](https://github.com/mojiexuan/chenjiabao/commit/e7b87fb7f2f5e38ffc604640d6df59cfd7c12784)。选择的主题 ID 记录在现有站点设置表，旧版会忽略这个键。
 - 业务插件拆分前的第一阶段回退点为 [9376317](https://github.com/mojiexuan/chenjiabao/commit/93763170ade3980e61c45512ae82277972e2fb9c)。回退前从 `CMS_DISABLED_PLUGINS` 移除旧程序不认识的四个业务插件 ID。

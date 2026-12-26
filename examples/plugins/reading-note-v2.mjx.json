@@ -1,0 +1,9 @@
+{
+  "id": "ext.reading-note",
+  "name": "阅读小记",
+  "version": "2.0.0",
+  "api": 1,
+  "slot": "article.after-content",
+  "requires": [],
+  "wasm": "AGFzbQEAAAABBwFgAn9/AX4DAgEABQQBAQEBBxMCBm1lbW9yeQIABnJlbmRlcgAACgcBBQBC3QALC2MBAEEAC13lkIjkuIrov5nkuIDpobXkuYvliY3vvIzor5XnnYDnlKjoh6rlt7HnmoTor53vvIznu5nku4rlpKnor7vliLDnmoTlhoXlrrnotbfkuIDkuKrmlrDmoIfpopjjgII="
+}

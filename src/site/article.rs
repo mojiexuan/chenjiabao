@@ -187,6 +187,16 @@ pub async fn show(
         canonical: &format!("{}{path}", ctx.base),
     };
     let extensions = &state.extensions.article;
+    let mut before = extensions.render(Slot::BeforeContent, &view);
+    let mut after = extensions.render(Slot::AfterContent, &view);
+    let mut tail = extensions.render(Slot::AfterArticle, &view);
+    if let Some(plan) = &state.packages.articles
+        && let Some(output) = plan.render(&state, post.text("title"), &path).await
+    {
+        before.push_str(&output.before);
+        after.push_str(&output.after);
+        tail.push_str(&output.tail);
+    }
     let body = (ctx.theme.article)(&crate::themes::Article {
         back: &icon(
             "arrow-left",
@@ -194,15 +204,15 @@ pub async fn show(
         ),
         title: &post.html("title"),
         hero: &hero(post),
-        before_content: &extensions.render(Slot::BeforeContent, &view),
+        before_content: &before,
         prose: &extensions.filter(&view, data.text("html")),
-        after_content: &extensions.render(Slot::AfterContent, &view),
+        after_content: &after,
         share: &extensions.share(&view, |v| share(v.post, v.canonical)),
         author: &author(&ctx),
         adjacent: &adjacent(&data["adjacent"]),
         comments: &comments,
         toc: &toc,
-        after_article: &extensions.render(Slot::AfterArticle, &view),
+        after_article: &tail,
         drawer: &drawer,
         top: &icon("arrow-up", "size-4"),
     });

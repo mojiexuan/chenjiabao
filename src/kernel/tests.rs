@@ -32,6 +32,7 @@ fn state(extensions: Extensions) -> AppState {
         extensions,
         Default::default(),
         Lifecycle::default(),
+        Default::default(),
         None,
     )
 }

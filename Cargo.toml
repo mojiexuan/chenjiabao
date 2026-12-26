@@ -7,6 +7,9 @@ publish = false
 [dependencies]
 arc-swap = "1"
 tower-service = "0.3"
+semver = "1"
+wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
+wasmparser = { version = "0.228.0", default-features = false }
 axum = { version = "0.8", features = ["multipart", "macros"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["compression-gzip", "timeout", "trace", "catch-panic"] }
@@ -39,6 +42,9 @@ syntect = { version = "5", default-features = false, features = ["default-fancy"
 resvg = { version = "0.45", default-features = false, features = ["text","raster-images"] }
 pinyin = "0.10"
 html-escape = "0.2"
+
+[dev-dependencies]
+wat = { version = "1", default-features = false }
 
 [profile.dev]
 debug = 0

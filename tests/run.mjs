@@ -14,6 +14,7 @@ import { testContent } from './content.mjs'
 import { modules, testPlugins, testDisabledBrowser } from './plugins.mjs'
 import { testThemes, testThemeBrowser } from './themes.mjs'
 import { testPluginCenter, testPluginCenterBrowser } from './plugin-center.mjs'
+import { testPackages, testPackagesBrowser } from './packages.mjs'
 
 const ui = createRequire(new URL('../ui/package.json', import.meta.url))
 const { Pool } = ui('pg')
@@ -157,6 +158,8 @@ try {
       console.log('通过原生表单切换主题、移动端与深浅色浏览器测试')
       await testPluginCenterBrowser(browser,base,pool)
       console.log('通过插件中心无脚本表单、操作日志、移动端与深浅色浏览器测试')
+      await testPackagesBrowser(browser,base,pool)
+      console.log('通过第三方插件无脚本上传、确认、升级与卸载浏览器测试')
       await stop()
       await launch({...settings,CMS_DISABLED_PLUGINS:modules.join(',')})
       await testDisabledBrowser(browser,base,pool)
@@ -217,7 +220,7 @@ try {
       }
       await testPlugins(pluginPool,request,ids => restart({CMS_DISABLED_PLUGINS:ids.join(',')}))
       console.log('通过评论、影像、友链和工具箱逐个停用、组合停用与恢复测试')
-      await testPluginCenter(base,pluginPool,request,restart,async check => {
+      const withReplica = async check => {
         const PORT = String(await freePort())
         const replica = await startServer({...pluginSettings,PORT})
         try {
@@ -225,8 +228,11 @@ try {
         } finally {
           await stop(replica)
         }
-      })
+      }
+      await testPluginCenter(base,pluginPool,request,restart,withReplica)
       console.log('通过插件中心权限、在线启停、配置、依赖、持久化、并发与多实例同步测试')
+      await testPackages(base,pluginPool,request,restart,withReplica)
+      console.log('通过插件包权限、安装、升级回滚、依赖、跨进程同步与卸载测试')
     } finally {
       await pluginPool.end()
     }

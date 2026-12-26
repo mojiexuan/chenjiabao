@@ -1,0 +1,67 @@
+// node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json
+import { createHash } from 'node:crypto'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
+
+const native = new Set([
+  'cache', 'search.postgres', 'content', 'site', 'account', 'admin', 'syndication',
+  'comments', 'gallery', 'links', 'toolbox', 'article.copy-code', 'article.related',
+])
+const slots = ['home.after-hero', 'article.before-content', 'article.after-content', 'article.after-article']
+const validId = id => typeof id === 'string' && /^ext\.[a-z][a-z0-9-]{0,35}$/.test(id)
+
+function read(path, limit) {
+  const stat = statSync(path)
+  if (!stat.isFile() || !stat.size || stat.size > limit * 1024) {
+    throw Error(path + ' 必须是非空文件，最大 ' + limit + ' KiB')
+  }
+  return readFileSync(path)
+}
+
+function manifest(path) {
+  const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(read(path, 96)))
+  const fields = ['id','name','version','api','slot','requires']
+  if (!data || Object.keys(data).length !== fields.length || !fields.every(k => Object.hasOwn(data, k))) {
+    throw Error('清单须且仅须包含 ' + fields.join('、'))
+  }
+  const { id, name, version, api, slot, requires } = data
+  if (!validId(id)) throw Error('插件标识应为 ext. 前缀加小写字母开头的名称，总长最多 40 字符')
+  if (typeof name !== 'string' || !name.isWellFormed() || !name.trim() || [...name].length > 48 || /\p{Cc}/u.test(name)) {
+    throw Error('插件名应为 1 至 48 个可显示字符')
+  }
+  if (typeof version !== 'string' || version.split('.').length !== 3 ||
+      !version.split('.').every(v => /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) < 2n ** 64n)) {
+    throw Error('请使用 1.0.0 这样的稳定版本号')
+  }
+  if (api !== 1 || !slots.includes(slot)) throw Error('不支持指定的 API 版本或展示位置')
+  if (!Array.isArray(requires) || requires.length > 8 || requires.length !== new Set(requires).size ||
+      requires.some(dep => dep === id || !(validId(dep) || native.has(dep)))) {
+    throw Error('插件依赖无效、重复或超过 8 项')
+  }
+  return { id, name:name.trim(), version, api, slot, requires }
+}
+
+function pack(args) {
+  if (args.length !== 3) throw Error('用法 node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json')
+  const [metadata, binary, output] = args
+  const fields = manifest(metadata)
+  const wasm = read(binary, 64)
+  // 仅检查模块结构。打包时不实例化模块，也不运行插件代码。
+  const module = new WebAssembly.Module(wasm)
+  const exports = WebAssembly.Module.exports(module)
+  if (WebAssembly.Module.imports(module).length ||
+      !exports.some(e => e.name === 'memory' && e.kind === 'memory') ||
+      !exports.some(e => e.name === 'render' && e.kind === 'function')) {
+    throw Error('插件不能包含导入项，必须导出 memory 和 render')
+  }
+  const json = JSON.stringify({...fields, wasm:wasm.toString('base64')}, null, 2) + '\n'
+  if (Buffer.byteLength(json) > 96 * 1024) throw Error('插件包超过 96 KiB')
+  writeFileSync(output, json, {flag:'wx'})
+  console.log(createHash('sha256').update(json).digest('hex'))
+}
+
+try {
+  pack(process.argv.slice(2))
+} catch (error) {
+  console.error(error.code === 'EEXIST' ? '目标文件已存在，请换用新文件名' : error.message)
+  process.exitCode = 1
+}

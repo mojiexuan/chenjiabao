@@ -65,6 +65,7 @@ impl std::ops::Deref for AppState {
     }
 }
 pub struct Services {
+    pub(crate) packages: Arc<crate::plugins::packages::Library>,
     pub config: Arc<crate::content::SettingsCache>,
     pub extensions: Extensions,
     pub options: Arc<Options>,
@@ -96,6 +97,7 @@ pub struct Shared {
     redis: Option<redis::aio::ConnectionManager>,
     pub trust_proxy: bool,
     pub cpu: Arc<tokio::sync::Semaphore>,
+    pub(crate) wasm_cpu: Arc<tokio::sync::Semaphore>,
 }
 impl Shared {
     pub async fn new(
@@ -157,6 +159,9 @@ impl Shared {
             cpu: Arc::new(tokio::sync::Semaphore::new(
                 std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8)),
             )),
+            wasm_cpu: Arc::new(tokio::sync::Semaphore::new(
+                std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4)),
+            )),
         })
     }
 }
@@ -168,6 +173,7 @@ impl AppState {
         extensions: Extensions,
         options: Options,
         lifecycle: Lifecycle,
+        packages: Arc<crate::plugins::packages::Library>,
         previous: Option<&AppState>,
     ) -> Self {
         let modules = extensions.modules;
@@ -193,6 +199,7 @@ impl AppState {
                 ),
             };
         Self(Arc::new(Services {
+            packages,
             shared,
             manager,
             extensions,

@@ -60,7 +60,9 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     let pool = db::pool().await?;
     if env::args().any(|s| s == "--list-active-plugins") {
-        plugins::list(&plugins::manager::configured(&pool).await?);
+        let (kernel, packages) = plugins::manager::configured(&pool).await?;
+        plugins::list(&kernel);
+        packages.list();
         return Ok(());
     }
     if env::args().any(|s| s == "--migrate") {

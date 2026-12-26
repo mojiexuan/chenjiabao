@@ -2,7 +2,7 @@ use super::{Command, Config, Panel, Policy, stale};
 use crate::{
     AppState, Error, Result, http_app,
     kernel::{Event, Kernel, Lifecycle},
-    plugins::options::Options,
+    plugins::{options::Options, packages},
     state::Shared,
 };
 use arc_swap::ArcSwap;
@@ -49,27 +49,40 @@ impl Service<Request> for Live {
 }
 
 async fn load(db: &mut PgConnection) -> Result<Config> {
-    let value: Option<String> =
-        sqlx::query_scalar("SELECT value FROM site_settings WHERE key='pluginCenter'")
-            .fetch_optional(db)
-            .await?;
-    match value {
-        None => Ok(Config::default()),
-        Some(json) => serde_json::from_str(&json).map_err(|e| {
-            tracing::error!(error = %e, "无法解析插件配置，已拒绝加载");
-            Error::internal()
-        }),
+    // One MVCC snapshot. Never combine a registry revision with binaries
+    // committed by a different transaction.
+    let (value, bundles): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT (SELECT value FROM site_settings WHERE key='pluginCenter'),
+                               (SELECT value FROM site_settings WHERE key='pluginPackages')",
+    )
+    .fetch_one(db)
+    .await?;
+    let invalid = |e: serde_json::Error| {
+        tracing::error!(error = %e, "无法解析插件配置，已拒绝加载");
+        Error::internal()
+    };
+    let mut config: Config = match value {
+        Some(json) => serde_json::from_str(&json).map_err(invalid)?,
+        None if bundles.is_none() => Config::default(),
+        None => return Err(Error::internal()),
+    };
+    if let Some(data) = bundles {
+        config.bundles = serde_json::from_str(&data).map_err(invalid)?;
     }
+    Ok(config)
 }
 
 /// Read the effective configuration without starting lifecycle hooks or binding
 /// a port. The existing --list-plugins command remains usable offline.
-pub(crate) async fn configured(db: &sqlx::PgPool) -> Result<Kernel> {
+pub(crate) async fn configured(db: &sqlx::PgPool) -> Result<(Kernel, packages::Library)> {
     let config = load(&mut *db.acquire().await?).await?;
     Options::parse(&config.values)?;
-    Policy::environment()
+    let kernel = Policy::environment()
         .kernel(&config)
-        .map_err(Error::bad_request)
+        .map_err(Error::bad_request)?;
+    let library =
+        packages::Library::build(config.revision, &kernel.active, &config.bundles, None, None)?;
+    Ok((kernel, library))
 }
 
 struct Candidate {
@@ -77,6 +90,7 @@ struct Candidate {
     kernel: Kernel,
     options: Options,
     lifecycle: Lifecycle,
+    packages: Arc<packages::Library>,
 }
 
 impl Candidate {
@@ -90,6 +104,13 @@ impl Candidate {
         let changed = events.clone().map(|e| e.id.as_str()).collect();
         let reusable =
             previous.filter(|_| from.checked_add(events.count() as u64) == Some(config.revision));
+        let packages = packages::Library::build(
+            config.revision,
+            &kernel.active,
+            &config.bundles,
+            reusable.map(|s| s.state.packages.as_ref()),
+            Some(&changed),
+        )?;
         let lifecycle = Lifecycle::prepare(
             &kernel.active,
             &config.values,
@@ -105,6 +126,7 @@ impl Candidate {
             kernel,
             options,
             lifecycle,
+            packages: Arc::new(packages),
         })
     }
 
@@ -120,6 +142,7 @@ impl Candidate {
             self.kernel.extensions,
             self.options,
             self.lifecycle,
+            self.packages,
             previous,
         );
         let router = http_app(state.clone(), self.kernel.routes);
@@ -184,22 +207,56 @@ impl Manager {
         )))
     }
 
+    async fn prepare(
+        self: &Arc<Self>,
+        config: Config,
+        old: &Arc<Snapshot>,
+    ) -> Result<Arc<Snapshot>> {
+        if config.bundles.is_empty() {
+            return self.stage(config, old);
+        }
+        let permit = old
+            .state
+            .wasm_cpu
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| Error::internal())?;
+        let old = old.clone();
+        let manager = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            manager.stage(config, &old)
+        })
+        .await
+        .map_err(|_| Error::internal())?
+    }
+
     fn publish(&self, next: Arc<Snapshot>) {
         let revision = next.config.revision;
         self.current.store(next);
         tracing::info!(revision, "插件变更已生效");
     }
 
-    async fn sync(&self) -> Result<()> {
+    async fn sync(self: &Arc<Self>) -> Result<()> {
         let Ok(_guard) = self.writer.try_lock() else {
             return Ok(());
         };
         let old = self.current.load_full();
         let mut db = old.state.db.acquire().await?;
+        // Poll only the small control row, never the package payloads.
+        let revision: Option<String> = sqlx::query_scalar(
+            "SELECT value::json->>'revision' FROM site_settings WHERE key='pluginCenter'",
+        )
+        .fetch_optional(&mut *db)
+        .await?;
+        if !revision.is_some_and(|s| s.parse::<u64>().is_ok_and(|r| r > old.config.revision)) {
+            return Ok(());
+        }
         let config = load(&mut db).await?;
         drop(db);
         if config.revision > old.config.revision {
-            self.publish(self.stage(config, &old)?);
+            self.publish(self.prepare(config, &old).await?);
         }
         Ok(())
     }
@@ -207,14 +264,49 @@ impl Manager {
 
 pub(crate) async fn panel(state: &AppState) -> Result<Panel> {
     let manager = state.manager.upgrade().ok_or_else(Error::internal)?;
-    Ok(manager.current.load().config.panel(&manager.policy))
+    let snapshot = manager.current.load();
+    Ok(snapshot
+        .config
+        .panel(&manager.policy, &snapshot.state.packages))
+}
+
+pub(crate) fn package_panel(state: &AppState) -> Result<packages::Panel> {
+    let manager = state.manager.upgrade().ok_or_else(Error::internal)?;
+    let snapshot = manager.current.load();
+    Ok(snapshot.state.packages.panel(&snapshot.config.history))
+}
+
+pub(crate) async fn change_package(
+    state: &AppState,
+    command: packages::Command,
+    actor: i64,
+) -> Result<()> {
+    commit(state, command.revision, true, move |config, _, library| {
+        let id = command.id.clone();
+        let action = command.action.clone();
+        command.apply(library, &mut config.bundles)?;
+        config.record(id, action, actor)
+    })
+    .await
 }
 
 pub(crate) async fn change(state: &AppState, command: Command, actor: i64) -> Result<()> {
+    commit(state, command.revision, false, move |config, policy, _| {
+        config.update(policy, command, actor)
+    })
+    .await
+}
+
+async fn commit(
+    state: &AppState,
+    revision: u64,
+    write_bundles: bool,
+    edit: impl FnOnce(&mut Config, &Policy, &packages::Library) -> Result<()>,
+) -> Result<()> {
     let manager = state.manager.upgrade().ok_or_else(Error::internal)?;
     let _guard = manager.writer.lock().await;
     let old = manager.current.load_full();
-    if command.revision != old.config.revision {
+    if revision != old.config.revision {
         return Err(stale());
     }
     let mut tx = state.db.begin().await?;
@@ -223,15 +315,32 @@ pub(crate) async fn change(state: &AppState, command: Command, actor: i64) -> Re
         .execute(&mut *tx)
         .await?;
     let mut config = load(&mut tx).await?;
-    if config.revision != command.revision {
+    if config.revision != revision {
         tx.rollback().await?;
         if config.revision > old.config.revision {
-            manager.publish(manager.stage(config, &old)?);
+            manager.publish(manager.prepare(config, &old).await?);
         }
         return Err(stale());
     }
-    config.update(&manager.policy, command, actor)?;
-    let next = manager.stage(config, &old)?;
+    edit(&mut config, &manager.policy, &old.state.packages)?;
+    let next = manager.prepare(config, &old).await?;
+    if write_bundles {
+        if next.config.bundles.is_empty() {
+            sqlx::query("DELETE FROM site_settings WHERE key='pluginPackages'")
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            let data =
+                serde_json::to_string(&next.config.bundles).map_err(|_| Error::internal())?;
+            sqlx::query(
+                "INSERT INTO site_settings(key,value) VALUES ('pluginPackages',$1)
+                         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            )
+            .bind(data)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
     let json = serde_json::to_string(&next.config).map_err(|_| Error::internal())?;
     sqlx::query(
         "INSERT INTO site_settings(key,value) VALUES ('pluginCenter',$1)

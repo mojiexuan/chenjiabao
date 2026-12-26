@@ -1,7 +1,7 @@
 use crate::{AppState, Context, Error, Result, account, content, pages};
 use axum::{
     body::{Body, to_bytes},
-    extract::{ConnectInfo, Request, State},
+    extract::{ConnectInfo, FromRequest, Multipart, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Redirect, Response},
@@ -50,9 +50,53 @@ fn csrf(secret: &str, seed: &str, token: Option<&str>) -> String {
     mac.update(token.unwrap_or_default().as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }
+// The native upload form must work without client scripts or a token in the
+// URL. Parse it once, after the admin check, and forward only the file bytes.
+async fn extract_package(req: &mut Request) -> Result<Option<String>> {
+    use crate::plugins::packages::MAX_PACKAGE_BYTES;
+    let bad = || Error::bad_request("请上传一个有效的插件包");
+    let body = to_bytes(std::mem::take(req.body_mut()), MAX_PACKAGE_BYTES + 8192)
+        .await
+        .map_err(|_| Error::bad_request("插件包过大"))?;
+    let incoming = Request::builder()
+        .method("POST")
+        .header(
+            header::CONTENT_TYPE,
+            req.headers().get(header::CONTENT_TYPE).ok_or_else(bad)?,
+        )
+        .body(Body::from(body))
+        .map_err(|_| bad())?;
+    let mut fields = Multipart::from_request(incoming, &())
+        .await
+        .map_err(|_| bad())?;
+    let (mut token, mut package) = (None, None);
+    while let Some(field) = fields.next_field().await.map_err(|_| bad())? {
+        match field.name() {
+            Some("_csrf") if token.is_none() => {
+                token = Some(field.text().await.map_err(|_| bad())?)
+            }
+            Some("package") if package.is_none() => {
+                let bytes = field.bytes().await.map_err(|_| bad())?;
+                if bytes.is_empty() || bytes.len() > MAX_PACKAGE_BYTES {
+                    return Err(Error::bad_request("请选择不超过 96 KiB 的插件包"));
+                }
+                package = Some(bytes);
+            }
+            _ => return Err(bad()),
+        }
+    }
+    req.headers_mut().remove(header::CONTENT_LENGTH);
+    *req.body_mut() = Body::from(package.ok_or_else(bad)?);
+    Ok(token)
+}
+
 async fn validate_csrf(req: &mut Request, expected: &str) -> Result<()> {
     let mut supplied = get(req.headers(), "x-csrf-token").to_owned();
-    if supplied.is_empty()
+    if req.uri().path() == "/admin/plugins/packages/preview" {
+        if let Some(token) = extract_package(req).await? {
+            supplied = token;
+        }
+    } else if supplied.is_empty()
         && get(req.headers(), "content-type").starts_with("application/x-www-form-urlencoded")
     {
         let body = to_bytes(std::mem::take(req.body_mut()), 3 << 20)

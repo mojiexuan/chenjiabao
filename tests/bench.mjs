@@ -2,9 +2,9 @@
 // 匿名访客、HTTP/1.1 持久连接、完整响应时间。仅访问本次创建的本地临时集群。
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { Agent, get } from 'node:http'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -19,9 +19,11 @@ const pgBin = resolve(process.env.TEST_PG_BIN)
 const host = '127.0.0.1'
 const concurrency = Number(process.env.BENCH_CONCURRENCY || 16)
 assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 64)
+const packages = process.env.BENCH_PACKAGES === '1'
+const rounds = packages ? 64 : 16
 const cases = [
-  { path: '/', warmup: 128, rounds: 16, count: 128, marker: '并发测试文章' },
-  { path: '/posts/bench-1', warmup: 128, rounds: 16, count: 128, marker: '正文段落' },
+  { path: '/', warmup: 128, rounds, count: 128, marker: '并发测试文章', plugin:'ext.home' },
+  { path: '/posts/bench-1', warmup: 128, rounds, count: 128, marker: '正文段落', plugin:'ext.reading-note' },
   // 搜索接口每分钟限 40 次。每个进程预热 8 次，另测 4 轮各 8 次，不调整应用限流。
   { path: '/api/search?q=bench', warmup: 8, rounds: 4, count: 8, marker: 'bench-1' },
 ]
@@ -70,6 +72,22 @@ async function sql(database, query) {
   try { await client.query(query) } finally { await client.end() }
 }
 
+// 同一个发布包，分别测量无插件和首页、正文各启用一个示例包的情况。
+async function seedPackages(database) {
+  const article = await readFile(new URL('../examples/plugins/reading-note-v1.mjx.json', import.meta.url))
+  const home = Buffer.from(JSON.stringify({...JSON.parse(article), id:'ext.home', slot:'home.after-hero'}))
+  const bundles = {}
+  for (const bytes of [article, home]) {
+    bundles[JSON.parse(bytes).id] = {
+      enabled:true, digest:createHash('sha256').update(bytes).digest('hex'), bundle:bytes.toString('base64'),
+    }
+  }
+  await sql(database, {
+    text:"INSERT INTO site_settings(key,value) VALUES ('pluginCenter',$1),('pluginPackages',$2)",
+    values:[{revision:1,disabled:[],values:{},history:[]}, bundles],
+  })
+}
+
 async function start(label, path) {
   const database = 'bench_' + label
   await sql('postgres', 'CREATE DATABASE ' + database)
@@ -83,6 +101,7 @@ async function start(label, path) {
   }
   execFileSync(file, ['--migrate'], { ...opts, env: settings })
   await sql(database, seed)
+  if (packages && label === 'candidate') await seedPackages(database)
   const child = spawn(file, [], { cwd, env: settings, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })
   const agent = new Agent({ keepAlive: true, maxSockets: concurrency })
   const base = 'http://' + host + ':' + settings.PORT
@@ -125,6 +144,9 @@ async function batch(app, test, n, samples) {
       const verify = next++ === 0 && !samples
       const result = await read(app, test.path, verify)
       if (verify) assert.ok(result.text.includes(test.marker), app.label + ' ' + test.path + ' 缺少样例数据')
+      if (verify && packages && test.plugin) {
+        assert.equal(result.text.includes('data-extension="' + test.plugin + '"'), app.label === 'candidate')
+      }
       if (samples) samples.push(result)
     }
   }))
