@@ -1,5 +1,8 @@
-use super::{crypto::ip_hash, email_hash, encrypt_email, forms, limited, mail};
-use crate::{AppState, Context, Error, Result, esc, kernel::Event};
+use super::{crypto::ip_hash, email_hash, encrypt_email, forms, limited};
+use crate::{
+    AppState, Context, Error, Result, esc,
+    kernel::{Event, Module},
+};
 use axum::{
     Extension,
     body::Bytes,
@@ -19,22 +22,27 @@ fn validate(ctx: &Context, key: &str, message: &str, body: &Value) -> Result<()>
     Ok(())
 }
 
-pub async fn comment(
-    State(s): State<AppState>,
-    Extension(ctx): Extension<Context>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<Response> {
-    let data = forms::parse(&headers, &body)?;
-    validate(&ctx, "commentsEnabled", "评论功能已关闭", &data)?;
+struct Comment<'a> {
+    post_id: i32,
+    parent_id: Option<i32>,
+    text: &'a str,
+    website: Option<&'a str>,
+    name: String,
+    email: String,
+    user_id: Option<i32>,
+    author: bool,
+}
+
+fn message<'a>(ctx: &Context, data: &'a Value) -> Result<Comment<'a>> {
+    validate(ctx, "commentsEnabled", "评论功能已关闭", data)?;
     let post_id = forms::id(&data["postId"])?;
     let parent_id = match &data["parentId"] {
         Value::Null => None,
         Value::String(v) if v.is_empty() => None,
         id => Some(forms::id(id)?),
     };
-    let text = forms::string(&data, "content", 2, 2000, "内容应为 2 到 2000 个字")?;
-    let website = forms::link(&data, "authorWebsite", 300, false)?;
+    let text = forms::string(data, "content", 2, 2000, "内容应为 2 到 2000 个字")?;
+    let website = forms::link(data, "authorWebsite", 300, false)?;
     let (name, email, user_id, author) = if let Some(user) = &ctx.user {
         let name: String = user["name"]
             .as_str()
@@ -46,18 +54,100 @@ pub async fn comment(
         (
             name,
             email,
-            Some(super::user_id(&ctx)?),
+            Some(super::user_id(ctx)?),
             user["role"] == "super_admin",
         )
     } else {
-        let name = forms::string(&data, "authorName", 1, 30, "请填写昵称")?.to_owned();
-        (name, forms::email(&data, "authorEmail")?, None, false)
+        let name = forms::string(data, "authorName", 1, 30, "请填写昵称")?.to_owned();
+        (name, forms::email(data, "authorEmail")?, None, false)
     };
-    let ip = ip_hash(&ctx.ip, &s.secret);
-    if !s.allow(&format!("comment:{ip}"), 3, 60).await {
-        return Err(limited("评论太频繁了，等一分钟再试"));
-    }
+    Ok(Comment {
+        post_id,
+        parent_id,
+        text,
+        website,
+        name,
+        email,
+        user_id,
+        author,
+    })
+}
 
+struct Application<'a> {
+    name: &'a str,
+    url: &'a str,
+    avatar: Option<&'a str>,
+    description: &'a str,
+    email: String,
+}
+
+fn application<'a>(ctx: &Context, data: &'a Value) -> Result<Application<'a>> {
+    validate(ctx, "linkApplyEnabled", "友链申请已关闭", data)?;
+    let name = forms::string(data, "name", 1, 50, "站点名称应为 1 到 50 个字")?;
+    let url =
+        forms::link(data, "url", 300, true)?.ok_or_else(|| Error::bad_request("链接不能为空"))?;
+    let avatar = forms::link(data, "avatar", 300, false)?;
+    let description = forms::string(data, "description", 2, 120, "介绍应为 2 到 120 个字")?;
+    let email = forms::email(data, "contactEmail")?;
+    Ok(Application {
+        name,
+        url,
+        avatar,
+        description,
+        email,
+    })
+}
+
+// Validation-only IPC never enters a write handler. Invalid forms must not
+// consume a quota, and restarting a child must not reset local rate limits.
+pub(crate) fn validate_submission(
+    module: Module,
+    ctx: &Context,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<()> {
+    let data = forms::parse(headers, body)?;
+    match module {
+        Module::Comments => message(ctx, &data).map(drop),
+        Module::Links => application(ctx, &data).map(drop),
+        _ => Err(Error::not_found()),
+    }
+}
+
+pub(crate) async fn charge_submission(s: &AppState, ctx: &Context, module: Module) -> Result<()> {
+    let ip = ip_hash(&ctx.ip, &s.secret);
+    let allowed = match module {
+        Module::Comments => s.allow(&format!("comment:{ip}"), 3, 60).await,
+        Module::Links => s.allow(&format!("link:{ip}"), 2, 600).await,
+        _ => return Err(Error::not_found()),
+    };
+    if allowed {
+        Ok(())
+    } else if module == Module::Comments {
+        Err(limited("评论太频繁了，等一分钟再试"))
+    } else {
+        Err(limited("提交太频繁了，稍后再试"))
+    }
+}
+
+pub async fn comment(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<Context>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response> {
+    let data = forms::parse(&headers, &body)?;
+    let Comment {
+        post_id,
+        parent_id,
+        text,
+        website,
+        name,
+        email,
+        user_id,
+        author,
+    } = message(&ctx, &data)?;
+    let ip = ip_hash(&ctx.ip, &s.secret);
     let mut tx = s.db.begin().await?;
     let (title,slug):(String,String) = sqlx::query_as(
         "SELECT title,slug FROM posts WHERE id=$1 AND status='published' AND published_at<=now() FOR SHARE")
@@ -109,7 +199,7 @@ pub async fn comment(
         } else {
             "新评论待审核"
         };
-        mail::notify(
+        crate::plugins::business::notify(
             ctx.settings["notifyEmail"].as_str().unwrap_or_default(),
             format!("{subject} · {title}"),
             format!(
@@ -141,19 +231,13 @@ pub async fn apply_link(
     body: Bytes,
 ) -> Result<Response> {
     let data = forms::parse(&headers, &body)?;
-    validate(&ctx, "linkApplyEnabled", "友链申请已关闭", &data)?;
-    let name = forms::string(&data, "name", 1, 50, "站点名称应为 1 到 50 个字")?;
-    let url =
-        forms::link(&data, "url", 300, true)?.ok_or_else(|| Error::bad_request("链接不能为空"))?;
-    let avatar = forms::link(&data, "avatar", 300, false)?;
-    let description = forms::string(&data, "description", 2, 120, "介绍应为 2 到 120 个字")?;
-    let email = forms::email(&data, "contactEmail")?;
-    if !s
-        .allow(&format!("link:{}", ip_hash(&ctx.ip, &s.secret)), 2, 600)
-        .await
-    {
-        return Err(limited("提交太频繁了，稍后再试"));
-    }
+    let Application {
+        name,
+        url,
+        avatar,
+        description,
+        email,
+    } = application(&ctx, &data)?;
     sqlx::query(
         "INSERT INTO friend_links(name,url,avatar,description,contact_email,status)
         VALUES($1,$2,$3,$4,$5,'pending')",
@@ -166,7 +250,7 @@ pub async fn apply_link(
     .execute(&s.db)
     .await?;
     s.emit(Event::LinkSubmitted);
-    mail::notify(
+    crate::plugins::business::notify(
         ctx.settings["notifyEmail"].as_str().unwrap_or_default(),
         format!("新友链申请 · {name}"),
         format!(

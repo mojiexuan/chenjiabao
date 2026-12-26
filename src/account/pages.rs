@@ -192,7 +192,7 @@ pub async fn account(
         "comments" if !ctx.modules.comments() => return Err(Error::not_found()),
         "comments" => (
             "comments",
-            panels::comments(&me::get_comments(&s, &ctx, &query).await?),
+            crate::plugins::business::my_comments(&s, &ctx, query.page, query.per_page).await?,
         ),
         "devices" => (
             "devices",

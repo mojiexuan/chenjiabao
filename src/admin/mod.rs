@@ -34,6 +34,7 @@ mod ui;
 mod validate;
 mod write;
 
+pub(crate) use read::badges;
 pub use shell::nav_items;
 type Params = HashMap<String, String>;
 
@@ -66,6 +67,10 @@ pub fn router() -> Router<AppState> {
 // Old API clients could percent-encode resource names. Keep that spelling
 // working while dispatching regular requests through the registered routes.
 const ENCODED_API: &str = "/api/admin/{*encoded}";
+
+pub(crate) fn encoded_router() -> Router<AppState> {
+    Router::new().route(ENCODED_API, any(api))
+}
 
 pub fn comments_router() -> Router<AppState> {
     resources(&["comments"], &["bulk/comments"])
@@ -157,8 +162,8 @@ async fn page(
     check_resource(ctx.modules, &[kind])?;
     let info = shell::menu(path).ok_or_else(Error::not_found)?;
     let ((body, title), counts) = tokio::try_join!(
-        pages::render(&s.db, &ctx, kind, sub, &q, info.1),
-        read::badges(&s.db, ctx.modules)
+        pages::render(&s, &ctx, kind, sub, &q, info.1),
+        read::badges(&s, ctx.modules)
     )?;
     let full = shell::frame(&ctx, path, &title, &body, counts);
     let title = match kind {
@@ -209,10 +214,10 @@ async fn api(
     let db = &s.db;
     if method == Method::GET || method == Method::HEAD {
         let data = match parts {
-            ["dashboard"] => dashboard::data(db, ctx.modules).await?,
+            ["dashboard"] => dashboard::data(&s, ctx.modules).await?,
             ["settings"] => (*ctx.settings).clone(),
             ["posts" | "comments" | "media" | "users"] => {
-                read::paged(db, parts[0], &query, ctx.modules).await?
+                read::paged(&s, parts[0], &query, ctx.modules).await?
             }
             [kind] => read::list(db, kind).await?,
             [kind @ ("posts" | "albums"), id] => read::detail(db, kind, id_of(id)?).await?,
@@ -241,14 +246,11 @@ async fn api(
             let (id, post_id) = write::reply(db, user, &b).await?;
             // The native AdminChanged notification below already invalidates
             // the public cache. Give guest subscribers the new comment ID too.
-            s.packages.emit(
-                &s,
-                Event::CommentCreated {
-                    id,
-                    post_id,
-                    approved: true,
-                },
-            );
+            s.emit(Event::CommentCreated {
+                id,
+                post_id,
+                approved: true,
+            });
             json!({"ok":true})
         }
         ("PUT", ["settings"]) => {

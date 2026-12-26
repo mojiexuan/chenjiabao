@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) async fn render(state: &AppState, ctx: &Context, index: u8) -> String {
+pub(crate) async fn render(state: &AppState, ctx: &Context, index: u8) -> String {
     if !ctx.modules.toolbox() {
         return String::new();
     }

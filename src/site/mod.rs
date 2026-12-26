@@ -14,7 +14,7 @@ use url::form_urlencoded;
 pub(crate) mod article;
 mod cards;
 mod catalog;
-mod comments;
+pub(crate) mod comments;
 mod components;
 mod gallery;
 mod home;
@@ -23,13 +23,21 @@ mod links;
 mod navigation;
 mod palette;
 mod seo;
-mod toolbox;
+pub(crate) mod toolbox;
 mod videos;
 use components::*;
 pub use components::{button, clauses, empty, enso, image, page_header, seal};
 pub use navigation::{Navigation, shell, user_menu};
 pub use palette::palette;
 use seo::Page;
+
+pub(crate) fn listing(ctx: &Context, path: &str, data: &V, body: &str) -> Response {
+    let mut page = Page::new(ctx, path, data.text("title"), data.text("description"));
+    for item in data["schema"].list() {
+        page = page.schema(item.clone());
+    }
+    page.render(body)
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()

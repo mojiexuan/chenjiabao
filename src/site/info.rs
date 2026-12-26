@@ -91,7 +91,7 @@ pub async fn about(
 ) -> Result<Response> {
     let (events, toolbox) = tokio::join!(
         content::get(&state, &ctx, "/api/timeline", ""),
-        toolbox::render(&state, &ctx, 1)
+        crate::plugins::business::toolbox(&state, &ctx, 1)
     );
     let events = events.unwrap_or_default();
     let settings = &ctx.settings;

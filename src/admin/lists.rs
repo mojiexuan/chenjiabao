@@ -2,7 +2,7 @@ use super::*;
 use ui::*;
 
 pub async fn render(
-    db: &PgPool,
+    s: &AppState,
     kind: &str,
     q: &Params,
     me: i64,
@@ -24,19 +24,19 @@ pub async fn render(
     }
     let (page, limit) = read::paging(kind, &query)?;
     let (data, counts) = if comments {
-        let (items, totals) = tokio::try_join!(read::paged(db, kind, &query, modules), async {
+        let (items, totals) = tokio::try_join!(read::paged(s, kind, &query, modules), async {
             let counts: Value = sqlx::query_scalar(
                 "SELECT jsonb_build_object('all',count(*),
             'pending',count(*) FILTER(WHERE status='pending'),'approved',count(*) FILTER(WHERE status='approved'),
             'spam',count(*) FILTER(WHERE status='spam')) FROM comments",
             )
-            .fetch_one(db)
+            .fetch_one(&s.db)
             .await?;
             Ok(counts)
         })?;
         (items, totals)
     } else {
-        (read::paged(db, kind, &query, modules).await?, Value::Null)
+        (read::paged(s, kind, &query, modules).await?, Value::Null)
     };
     let total = num(&data, "total");
     let terms = q.get("search").map_or("", String::as_str);

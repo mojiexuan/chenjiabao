@@ -5,6 +5,7 @@ import { Agent, get } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { session, formSession } from './session.mjs'
 import { modules, checkModules } from './plugins.mjs'
+import { testBusinessWorkers } from './workers.mjs'
 
 const path = '/admin/plugins'
 const optional = [...modules, 'article.copy-code', 'article.related']
@@ -48,7 +49,7 @@ async function checkKeepAlive(base, change) {
   }
 }
 
-export async function testPluginCenter(base, pool, request, restart, withReplica) {
+export async function testPluginCenter(base, pool, request, restart, withReplica, getHost) {
   assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'plugin_suite')
   await pool.query(`
     INSERT INTO users(email,name,role,created_at) VALUES ('reader@example.invalid','读者','user','2000-01-01');
@@ -209,6 +210,9 @@ export async function testPluginCenter(base, pool, request, restart, withReplica
   const restored = await request('/api' + article)
   assert.equal(restored.html, raw.html)
   assert.deepEqual(restored.related.map(p => p.slug), raw.related.map(p => p.slug))
+  // Use a fresh process after exhausting the previous host's search budget.
+  await restart({})
+  await testBusinessWorkers({base, getHost, pool, request, admin, change})
   const final = await stored(pool)
   assert.deepEqual(final.values, {})
   assert.deepEqual(final.disabled, [])

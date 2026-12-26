@@ -1,7 +1,9 @@
 use super::{Params, library, num, param, throttle};
 use crate::{
-    AppState, Context, Error, Result, markdown,
-    plugins::{comments, gallery},
+    AppState, Context, Error, Result,
+    kernel::Module,
+    markdown,
+    plugins::business::{self, Query, aggregate},
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -76,24 +78,23 @@ pub async fn feed(s: &AppState) -> Result<Vec<Value>> {
     recent(s, false, 50).await
 }
 pub async fn home(s: &AppState) -> Result<Value> {
-    let photos = if s.extensions.modules.gallery() {
-        gallery::HOME_STATS
-    } else {
-        ""
-    };
     let sql = format!(
         r#"SELECT jsonb_build_object('posts',count(*),'views',coalesce(sum(p.views),0),
-     'videos',(SELECT count(*) FROM videos WHERE visible){photos})
+     'videos',(SELECT count(*) FROM videos WHERE visible))
      FROM posts p WHERE {LIVE}"#
     );
     let stats = async { Ok::<Value, Error>(sqlx::query_scalar(&sql).fetch_one(&s.db).await?) };
-    let (mut showcase, mut latest, stats, categories, projects) = tokio::try_join!(
+    let (mut showcase, mut latest, mut stats, categories, projects, photos) = tokio::try_join!(
         recent(s, true, 2),
         recent(s, false, 6),
         stats,
         library::list(s, "categories"),
-        library::list(s, "featured")
+        library::list(s, "featured"),
+        async { Ok(aggregate::optional(s, Module::Gallery, Query::PhotoCount).await) }
     )?;
+    if let Some(count) = photos {
+        stats["photos"] = count;
+    }
     if showcase.is_empty() {
         showcase.extend(latest.iter().take(2).cloned());
     }
@@ -168,7 +169,7 @@ async fn load_article(s: &AppState, slug: &str) -> Result<Value> {
     };
     let (render, comments, related, adjacent) = tokio::try_join!(
         render,
-        comments::first_page(s, id),
+        async { Ok::<_, Error>(business::first_page(s, id).await) },
         related(s, id),
         adjacent(s, id)
     )?;

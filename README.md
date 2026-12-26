@@ -19,7 +19,9 @@ chmod +x ./chenjiabao
 
 Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地址为 `127.0.0.1:3000`。由反向代理处理 HTTPS、HTTP/2 或 HTTP/3。使用本机反代时，让代理覆盖 `X-Real-IP`，再启用 `TRUST_PROXY=true`，避免所有访客共用代理的限额。
 
-**使用第三方插件时，请允许服务账号启动同一个可执行文件并通过匿名管道通信。** 每个服务实例为每个激活的第三方插件维护一个独立的 `--plugin-worker` 子进程，检查插件包时还会启动临时进程。主程序负责创建和回收，无需额外部署文件、配置端口或手动启动工作进程。容器和服务管理器需为这些进程预留资源，详见[工作进程与部署](docs/wasm-plugins.md#工作进程与部署)。
+**只启动主程序，允许服务账号再次执行同一个文件并创建匿名管道。** 默认配置下，主进程为评论、相册、友链和工具箱各启动一个业务子进程。每个激活的第三方 Wasm 插件另有独立子进程。所有子进程由主程序管理，无需配置额外端口或单独部署服务。Linux 需要可用的 `/proc/self/exe`。
+
+请为工作进程预留进程名额、内存和 PostgreSQL 连接。默认每个服务实例的连接上限为主进程 16 个，四个业务进程各 4 个，合计 32 个。切换配置时新旧进程可能短暂并存。详见[业务进程与部署](docs/plugins.md#业务进程与部署)和 [Wasm 工作进程](docs/wasm-plugins.md#工作进程与部署)。
 
 首次登录使用 `/login`。库内没有超级管理员时，配置的管理员邮箱通过验证后可进入 `/admin`。旧版 JWT Cookie 在切换后失效，用户需重新登录。账号、文章、评论和媒体引用沿用原库。
 
@@ -45,7 +47,9 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 
 超级管理员打开 [插件管理](http://127.0.0.1:3000/admin/plugins)，或按 `Ctrl+K` 搜索“插件”。评论、相册、友链、工具箱、代码复制和相关推荐可以单独启用、停用和重启。展开“配置与依赖”可保存选项、恢复默认值、查看依赖和反向依赖。切换在本进程即时生效，已有请求正常完成。多实例通常在约 5 秒内同步。
 
-运行 `./chenjiabao --list-plugins` 离线查看内置清单、启动环境限制和当前搜索服务。运行 `./chenjiabao --list-active-plugins` 会额外读取 PostgreSQL 中保存的插件状态，展示该环境下的有效装配结果。正式启动也会先读取数据库，确保已停用的插件不会意外开放。请先启动 PostgreSQL 并完成首次迁移。
+业务子进程异常退出时，主站会撤下该插件及依赖它的扩展，其他插件继续工作。在故障实例的插件管理页找到「进程已隔离，请重启」，点击该插件的「重启」即可恢复。若写操作在中途断开，请先核实数据是否已保存，系统不会自动重放写请求。
+
+运行 `./chenjiabao --list-plugins` 离线查看内置清单、启动环境限制和当前搜索服务。运行 `./chenjiabao --list-active-plugins` 会额外读取 PostgreSQL 中保存的插件状态。两个命令都不探测运行中实例的业务子进程。本机隔离状态请查看该实例的插件管理页。正式启动也会先读取数据库，确保已停用的插件不会意外开放。请先启动 PostgreSQL 并完成首次迁移。
 
 部署时如需强制关闭某些功能，可在启动目录的 `.env` 中写入以下配置并重启服务。
 
@@ -63,7 +67,7 @@ CMS_DISABLED_PLUGINS=gallery,toolbox
 
 API 1 接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.zip)。首次安装默认不勾选任何权限。可分别授权读取站点简介、公开文章标题和路径、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整。
 
-插件包、授权和运行记录保存在 PostgreSQL。主进程负责筛选数据、渲染 HTML 和缓存输出。工作进程运行内置 WebAssembly 解释器，插件无法直接访问文件、网络、数据库或 WASI。前台命中插件片段缓存时直接复用 HTML。插件执行失败、调用超时或工作进程异常退出时，管理页会显示隔离原因和恢复操作，依赖它的插件也会暂停。原生 Rust 插件仍在主进程运行。请仅安装可信来源的插件，详见[插件包开发与故障恢复](docs/wasm-plugins.md)。
+插件包、授权和运行记录保存在 PostgreSQL。主进程负责筛选数据、渲染 HTML 和缓存输出。Wasm 工作进程运行内置 WebAssembly 解释器，插件无法直接访问文件、网络、数据库或 WASI。前台命中插件片段缓存时直接复用 HTML。插件执行失败、调用超时或工作进程异常退出时，管理页会显示隔离原因和恢复操作，依赖它的插件也会暂停。请仅安装可信来源的插件，详见[插件包开发与故障恢复](docs/wasm-plugins.md)。
 
 ## 从源码构建
 
@@ -102,10 +106,17 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 已设置 `TEST_PG_BIN` 后，可以用 `node tests/bench.mjs <原程序路径> <新程序路径>` 在独立临时数据库中比较两个构建。请使用相同优化配置。脚本按轮次交换测试顺序，记录预热后的完整 HTTP 响应时间与响应大小。
 
+设置 `BENCH_BUSINESS=1` 可加入相册、友链、关于页及四个业务模块的公开 API。此模式会填入示例内容并校验返回值。以下命令以 64 个并发连接对比迁移前后的版本。
+
+```sh
+BENCH_BUSINESS=1 BENCH_CONCURRENCY=64 node tests/bench.mjs ./previous ./chenjiabao
+```
+
 ## 维护
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 内置业务插件采用独立进程前的第八阶段回退点为 [881f9b0](https://github.com/mojiexuan/chenjiabao/commit/881f9b0b8afc6987dd4b064d0613426f86fa823e)。数据库结构和插件包格式相同。回退后第三方 Wasm 仍独立运行，四个业务模块将回到主进程。
 - 第三方插件采用独立工作进程前的第七阶段回退点为 [85bf626](https://github.com/mojiexuan/chenjiabao/commit/85bf626)。该版支持相同的 ZIP 格式和插件 API，回退后第三方 Wasm 会在站点主进程内执行。
 - ZIP 在线安装和故障隔离引入前的第六阶段回退点为 [6f72886](https://github.com/mojiexuan/chenjiabao/commit/6f72886e161d4fa1ff3ac12864987986fa7a8aee)。回退前先卸载所有已安装或升级为 ZIP 的插件，包括已停用的插件。旧 JSON 包的状态记录也可能发生变化，建议恢复与旧程序匹配的插件配置备份。见 [同步与回退步骤](docs/wasm-plugins.md#数据同步与回退)。
 - 第三方插件引擎引入前的第四阶段回退点为 [def8e94](https://github.com/mojiexuan/chenjiabao/commit/def8e947418af1508e2f08e4d8e28b5bac6f564e)。第四阶段不执行数据库中的第三方包。重新升级前请检查依赖配置。

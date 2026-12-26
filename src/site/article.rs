@@ -176,7 +176,8 @@ pub async fn show(
         return Err(Error::not_found());
     }
     let post = &data["post"];
-    let comments = comments::for_article(&state, &ctx, &data, uri.query().unwrap_or_default());
+    let comments =
+        crate::plugins::business::article(&state, &ctx, &data, uri.query().unwrap_or_default());
     let (comments, extension) = if let Some(plan) = &state.packages.articles {
         let (comments, extension) = tokio::join!(
             comments,

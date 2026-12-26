@@ -2,13 +2,14 @@ use super::*;
 use ui::*;
 
 pub async fn render(
-    db: &PgPool,
+    s: &AppState,
     ctx: &Context,
     kind: &str,
     sub: &str,
     q: &Params,
     label: &str,
 ) -> Result<(String, String)> {
+    let db = &s.db;
     if !sub.is_empty() {
         return match kind {
             "posts" => editor::render(db, sub).await,
@@ -17,13 +18,13 @@ pub async fn render(
         };
     }
     let body = match kind {
-        "" => dashboard::home(db, ctx).await?,
+        "" => dashboard::home(s, ctx).await?,
         "posts" | "comments" | "users" => {
-            lists::render(db, kind, q, num(ensure_admin(ctx)?, "id"), ctx.modules).await?
+            lists::render(s, kind, q, num(ensure_admin(ctx)?, "id"), ctx.modules).await?
         }
         "settings" => settings::render(&ctx.settings, ctx.modules),
         "themes" => themes::render(ctx),
-        "media" => gallery::media(db, q, ctx.modules).await?,
+        "media" => gallery::media(s, q, ctx.modules).await?,
         "albums" => gallery::albums(&read::list(db, kind).await?),
         "toolbox" => toolbox::render(&read::list(db, kind).await?, q)?,
         "tags" => tags(&read::list(db, kind).await?),

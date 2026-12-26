@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sample, variant } from './plugin-zip.mjs'
+import { modules, checkModules } from './plugins.mjs'
 
 const windows = process.platform === 'win32'
 const flag = '--plugin-worker'
+const businessFlag = '--business-worker '
+const commands = new Set([flag, ...modules.map(id => businessFlag + id)])
 const source = sample('reading-note-v1')
 const guest = source.manifest.id
 const dependent = 'ext.worker-child'
@@ -29,33 +32,37 @@ function checkHost(server) {
 
 // Recheck the executable, command and exact parent after holding a handle.
 // Never use a name-based process kill, even if only one test is running.
-function windowsChildren(server, target) {
+function windowsChildren(server, target, command) {
   const script = [
     '$ErrorActionPreference = "Stop"',
     'if ($env:EXPECTED_WORKER) {',
     '  $child = [Diagnostics.Process]::GetProcessById([int]$env:EXPECTED_WORKER)',
     '  $null = $child.Handle',
     '}',
-    '$ids = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $env:EXPECTED_PARENT) |',
-    '  Where-Object { $_.ExecutablePath -eq $env:EXPECTED_BINARY -and $_.CommandLine -match " --plugin-worker$" } |',
-    '  Select-Object -ExpandProperty ProcessId)',
+    '$workers = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $env:EXPECTED_PARENT) |',
+    '  ForEach-Object {',
+    '    if ($_.ExecutablePath -eq $env:EXPECTED_BINARY -and $_.CommandLine -cmatch " (--plugin-worker|--business-worker (?:comments|gallery|links|toolbox))$") {',
+    '      [PSCustomObject]@{ id=[int]$_.ProcessId; command=$Matches[1] }',
+    '    }',
+    '  })',
     'if ($child) {',
-    '  if ($child.HasExited -or $ids -notcontains $child.Id) { throw "Worker changed" }',
+    '  $known = @($workers | Where-Object { $_.id -eq $child.Id -and $_.command -ceq $env:EXPECTED_COMMAND })',
+    '  if ($child.HasExited -or $known.Count -ne 1) { throw "Worker changed" }',
     '  $child.Kill()',
     '  if (-not $child.WaitForExit(3000)) { throw "Worker did not stop" }',
     '}',
-    '$ids -join " "',
+    'ConvertTo-Json -InputObject $workers -Compress',
   ].join('\n')
   const shell = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
   const result = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command', script], {
     windowsHide:true, encoding:'utf8', timeout:10000,
     env:{...process.env, EXPECTED_PARENT:String(server.pid), EXPECTED_BINARY:realpathSync(server.spawnfile),
-      EXPECTED_WORKER:target ? String(target) : ''},
+      EXPECTED_WORKER:target ? String(target) : '', EXPECTED_COMMAND:command || ''},
   }).trim()
-  return result ? result.split(/\s+/).map(Number) : []
+  return JSON.parse(result)
 }
 
-function children(server) {
+function inspectWorkers(server) {
   checkHost(server)
   if (windows) return windowsChildren(server)
   const binary = realpathSync(server.spawnfile)
@@ -69,20 +76,24 @@ function children(server) {
   const task = '/proc/' + server.pid + '/task'
   if (process.platform === 'linux' && existsSync(join(task, String(server.pid), 'children'))) {
     // A worker can be created by any runtime thread.
-    const ids = new Set()
+    const workers = new Map()
     for (const tid of readdirSync(task)) {
       try {
         const text = readFileSync(join(task, tid, 'children'), 'ascii').trim()
         if (!text) continue
         for (const pid of text.split(/\s+/)) {
-          const args = readFileSync('/proc/' + pid + '/cmdline', 'utf8')
-          if (programs.some(file => args === file + '\0' + flag + '\0')) ids.add(Number(pid))
+          const [file, ...args] = readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0')
+          if (!programs.includes(file) || args.pop() !== '') continue
+          const command = args.join(' ')
+          if (commands.has(command) && args.length === command.split(' ').length) {
+            workers.set(pid, {id:Number(pid), command})
+          }
         }
       } catch (e) {
         if (!['ENOENT','ESRCH'].includes(e.code)) throw e
       }
     }
-    return [...ids]
+    return [...workers.values()]
   }
   // macOS and kernels without /proc/.../children. Only read command lines for
   // direct children of this one server.
@@ -92,8 +103,9 @@ function children(server) {
     const [pid, parent] = line.trim().split(/\s+/)
     if (Number(parent) !== server.pid) return []
     try {
-      const command = ps(['-ww','-p',pid,'-o','command=']).trim()
-      return programs.some(file => command === file + ' ' + flag) ? [Number(pid)] : []
+      const line = ps(['-ww','-p',pid,'-o','command=']).trim()
+      const command = [...commands].find(args => programs.some(file => line === file + ' ' + args))
+      return command ? [{id:Number(pid), command}] : []
     } catch (e) {
       if (e.status === 1 && !running(Number(pid))) return []
       throw e
@@ -101,14 +113,19 @@ function children(server) {
   })
 }
 
-function signalWorker(server, pid, signal) {
+function children(server, command = flag) {
+  return inspectWorkers(server).filter(w => w.command === command).map(w => w.id)
+}
+
+function signalWorker(server, pid, signal, command = flag) {
   checkHost(server)
+  assert.ok(commands.has(command))
   assert.ok(Number.isSafeInteger(pid) && pid > 1 && pid !== server.pid)
   if (windows) {
     assert.equal(signal, 'SIGKILL')
-    windowsChildren(server, pid)
+    windowsChildren(server, pid, command)
   } else {
-    assert.ok(children(server).includes(pid), 'Worker changed')
+    assert.ok(children(server, command).includes(pid), 'Worker changed')
     process.kill(pid, signal)
   }
 }
@@ -139,6 +156,171 @@ function running(pid) {
   }
 }
 
+async function businessWorkers(server, expected = modules) {
+  let active
+  await until(() => {
+    const workers = inspectWorkers(server).filter(w => w.command.startsWith(businessFlag))
+    active = Object.fromEntries(workers.map(w => [w.command.slice(businessFlag.length), w.id]))
+    return workers.length === expected.length && expected.every(id => active[id] > 1)
+  }, '业务进程列表错误，期望 ' + expected.join(', '))
+  assert.equal(new Set(Object.values(active)).size, expected.length)
+  return active
+}
+
+// Stop a real write after it reaches PostgreSQL but before an ACK can reach
+// the host. Sequences survive a transaction rollback, so a second attempt
+// is visible regardless of the original statement's final commit status.
+async function interruptedWrite(server, pid, pool, request, admin, change) {
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'plugin_suite')
+  await pool.query(`
+    CREATE SEQUENCE worker_write_count;
+    CREATE FUNCTION await_worker_stop() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      PERFORM nextval('worker_write_count');
+      PERFORM pg_advisory_xact_lock(6123801, 701);
+      RETURN NEW;
+    END; $$;
+    CREATE TRIGGER worker_write BEFORE UPDATE OF status ON comments
+      FOR EACH ROW WHEN (NEW.id = 701) EXECUTE FUNCTION await_worker_stop();
+  `)
+  const lock = await pool.connect()
+  try {
+    await lock.query('BEGIN')
+    await lock.query('SELECT pg_advisory_xact_lock(6123801, 701)')
+    const result = admin('/api/admin/comments/701', 503, 'PATCH', {status:'approved'})
+      .then(() => null, error => error)
+    await until(async () => (await lock.query('SELECT is_called FROM worker_write_count')).rows[0].is_called,
+      '评论写入未抵达数据库')
+    signalWorker(server, pid, 'SIGKILL', businessFlag + 'comments')
+    assert.ifError(await result)
+    await request('/readyz')
+  } finally {
+    await lock.query('ROLLBACK')
+    lock.release()
+  }
+  await change('comments', 'restart')
+  await admin('/api/admin/comments')
+  await pool.query('DROP TRIGGER worker_write ON comments; DROP FUNCTION await_worker_stop()')
+  assert.equal((await pool.query('SELECT last_value::int FROM worker_write_count')).rows[0].last_value, 1)
+  await pool.query('DROP SEQUENCE worker_write_count')
+}
+
+// Only run at the end of this isolated host; testPackages starts a new one.
+// Redis is absent, so the parent must retain the local submission windows.
+async function submissionLimits(pool, admin, change) {
+  await admin('/api/comments', 400, 'POST', {})
+  await admin('/api/links', 400, 'POST', {})
+  // Well-formed requests for a missing article consume quota without mutating rows.
+  const comment = {postId:2147483647, content:'提交限额'}
+  for (let i = 0; i < 3; i++) await admin('/api/comments', 404, 'POST', comment)
+  const link = {name:'Quota check', description:'提交限额', contactEmail:'worker-limit@example.invalid'}
+  const apply = (i, status) => admin('/api/links', status, 'POST', {...link, url:'https://quota-' + i + '.example.invalid'})
+  await apply(1, 200)
+  await apply(2, 200)
+  await change('comments', 'restart')
+  await change('links', 'restart')
+  await admin('/api/comments', 429, 'POST', comment)
+  await apply(3, 429)
+  const removed = await pool.query('DELETE FROM friend_links WHERE contact_email=$1', [link.contactEmail])
+  assert.equal(removed.rowCount, 2)
+}
+
+export async function testBusinessWorkers({base, getHost, pool, request, admin, change}) {
+  const server = getHost()
+  const check = failed => checkModules(request, admin, Object.fromEntries(modules.map(id => [id, id !== failed])))
+  const panel = async () => {
+    const page = await admin('/admin/plugins')
+    return [...page.matchAll(/<article\b[^>]*data-plugin-id="([^"]+)"[^>]*>[\s\S]*?<\/article>/g)]
+      .filter(([card]) => card.includes('data-worker="quarantined"'))
+  }
+  let current = await businessWorkers(server)
+  await check()
+  // Cached public fragments must not reuse another visitor's CSRF or nonce.
+  for (const [path, id] of [['/posts/suite-post','comment-form'], ['/links','apply-link']]) {
+    const tokens = await Promise.all(Array.from({length:4}, async () => {
+      const res = await fetch(base + path, {signal:AbortSignal.timeout(5000)})
+      const page = await res.text()
+      const form = page.split('id="' + id + '"')[1]?.split('</form>')[0]
+      const token = form?.match(/name="_csrf" value="([^"]+)"/)?.[1]
+      assert.ok(token && token === res.headers.get('x-csrf-token'))
+      const nonce = page.match(/nonce="([^"]+)"/)?.[1]
+      assert.ok(nonce && res.headers.get('content-security-policy')?.includes("'nonce-" + nonce + "'"))
+      return {token, nonce}
+    }))
+    assert.equal(new Set(tokens.map(t => t.token)).size, tokens.length)
+    assert.equal(new Set(tokens.map(t => t.nonce)).size, tokens.length)
+  }
+  // Public and authenticated calls share a pipe. Vary page and identity to
+  // catch any request/reply mix-up, even if the calls finish out of order.
+  await Promise.all(Array.from({length:24}, async (_, i) => {
+    if (i % 4 === 0) {
+      const mine = await admin('/api/me/comments')
+      assert.equal(mine.total, 12)
+      assert.ok(mine.items.some(item => item.content === 'SuitePendingComment'))
+    } else {
+      const page = i % 11 + 1
+      const response = await request('/api/posts/suite-post/comments?limit=1&page=' + page)
+      assert.equal(response.page, page)
+      assert.deepEqual(response.items.map(item => item.id), [700 + page])
+    }
+  }))
+  for (const id of modules) {
+    // Prime both embedded and dedicated content before killing an idle worker.
+    await Promise.all(['/','/posts/suite-post','/api/posts/suite-post','/about','/links','/gallery'].map(path => request(path)))
+    signalWorker(server, current[id], 'SIGKILL', businessFlag + id)
+    await until(async () => {
+      const faults = await panel()
+      if (!faults.length) return false
+      assert.deepEqual(faults.map(([, name]) => name), [id])
+      assert.match(faults[0][0], /data-action="restart"/)
+      return true
+    }, id + ' 异常退出后未自动隔离')
+    await request('/readyz')
+    // This also checks menus, cached aggregates, personal pages, dashboard,
+    // encoded resource aliases, authenticated writes and healthy siblings.
+    await check(id)
+    const peers = modules.filter(name => name !== id)
+    const survivors = await businessWorkers(server, peers)
+    for (const peer of peers) assert.equal(survivors[peer], current[peer], peer)
+    assert.equal(getHost(), server)
+    await change(id, 'restart')
+    const restored = await businessWorkers(server)
+    assert.notEqual(restored[id], current[id], id)
+    for (const peer of peers) assert.equal(restored[peer], current[peer], peer)
+    assert.deepEqual(await panel(), [])
+    await check()
+    current = restored
+  }
+  await interruptedWrite(server, current.comments, pool, request, admin, change)
+  current = await businessWorkers(server)
+  for (const id of modules) await change(id, 'disable')
+  await businessWorkers(server, [])
+  await until(() => !Object.values(current).some(running), '停用后仍有业务插件进程运行')
+  for (const id of modules) await change(id, 'enable')
+  await businessWorkers(server)
+  await check()
+  await submissionLimits(pool, admin, change)
+  assert.equal(getHost(), server)
+}
+
+const packageState = (html, id) => html.split('data-package-id="' + id + '"')[1]?.match(/data-state="([^"]+)"/)?.[1]
+
+export async function testNativeDependency({getHost, request, admin, submit, child}) {
+  const server = getHost()
+  const active = await businessWorkers(server)
+  const panel = () => request(adminPath, 200, {headers:admin.headers})
+  assert.ok(visible(await request('/'), child))
+  assert.ok(visible(await request(article), guest))
+  signalWorker(server, active.comments, 'SIGKILL', businessFlag + 'comments')
+  await until(async () => packageState(await panel(), child) === 'quarantined', '原生依赖退出后 ZIP 插件未隔离')
+  assert.ok(!visible(await request('/'), child))
+  assert.ok(visible(await request(article), guest))
+  await submit({action:'restart', id:'comments'}, 303, admin, '/admin/plugins')
+  assert.equal(packageState(await panel(), child), 'enabled')
+  assert.ok(visible(await request('/'), child))
+  assert.equal(getHost(), server)
+}
+
 export async function testWorkers({getHost, request, admin, inspect, submit, restart}) {
   const server = getHost()
   const install = async data => submit(await inspect(data, 'install'))
@@ -154,9 +336,8 @@ export async function testWorkers({getHost, request, admin, inspect, submit, res
   const quarantined = async () => {
     await until(async () => {
       const html = await request(adminPath, 200, {headers:admin.headers})
-      const state = id => html.split('data-package-id="' + id + '"')[1]?.match(/data-state="([^"]+)"/)?.[1]
-      assert.equal(state(sibling), 'enabled')
-      return state(guest) === 'quarantined' && state(dependent) === 'quarantined'
+      assert.equal(packageState(html, sibling), 'enabled')
+      return packageState(html, guest) === 'quarantined' && packageState(html, dependent) === 'quarantined'
     }, '进程异常退出后应自动隔离插件及其依赖方')
     assert.equal(getHost(), server)
     await check(false)
@@ -193,11 +374,12 @@ export async function testWorkers({getHost, request, admin, inspect, submit, res
   await check(true)
 
   // Terminate only the disposable host. All of its workers must exit too.
+  const business = await businessWorkers(server)
   checkHost(server)
   const exited = once(server, 'exit')
   assert.ok(server.kill('SIGKILL'))
   await exited
-  await until(() => !resumed.some(running), '临时服务退出后仍有插件进程运行')
+  await until(() => ![...resumed, ...Object.values(business)].some(running), '临时服务退出后仍有插件进程运行')
   await restart({})
   const second = getHost()
   assert.notEqual(second, server)

@@ -65,6 +65,7 @@ impl std::ops::Deref for AppState {
     }
 }
 pub struct Services {
+    pub(crate) business: crate::plugins::business::Fleet,
     pub(crate) packages: Arc<crate::plugins::packages::Library>,
     pub config: Arc<crate::content::SettingsCache>,
     pub extensions: Extensions,
@@ -169,6 +170,13 @@ impl Shared {
 }
 
 impl AppState {
+    pub(crate) fn with_business(mut self, fleet: crate::plugins::business::Fleet) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("newly mounted state")
+            .business = fleet;
+        self
+    }
+
     pub(crate) fn mount(
         shared: Arc<Shared>,
         manager: Weak<Manager>,
@@ -201,6 +209,7 @@ impl AppState {
                 ),
             };
         Self(Arc::new(Services {
+            business: Default::default(),
             packages,
             shared,
             manager,

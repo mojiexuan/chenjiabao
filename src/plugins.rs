@@ -1,5 +1,6 @@
 //! The binary's composition root. Built-ins and optional native extensions
 //! share one registration API. No directory scans or shared libraries.
+pub(crate) mod business;
 pub(crate) mod comments;
 pub(crate) mod gallery;
 pub(crate) mod links;
@@ -22,11 +23,7 @@ pub const PLUGINS: &[Plugin] = &[
         Ok(())
     }),
     Plugin::native(SEARCH_DEFAULT, &[], |r| {
-        if r.modules().gallery() {
-            r.search_provider(|db, q| Box::pin(content::postgres_search::<true>(db, q)))
-        } else {
-            r.search_provider(|db, q| Box::pin(content::postgres_search::<false>(db, q)))
-        }
+        r.search_provider(|db, q| Box::pin(content::postgres_search(db, q)))
     })
     .optional(),
     Plugin::native("content", &["cache"], |r| {

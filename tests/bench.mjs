@@ -23,6 +23,7 @@ assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 64
 const api2 = process.env.BENCH_API2 === '1'
 const packages = api2 || process.env.BENCH_PACKAGES === '1'
 const both = process.env.BENCH_BOTH === '1'
+const business = process.env.BENCH_BUSINESS === '1'
 assert.ok(!both || packages, 'BENCH_BOTH 需要同时启用 BENCH_PACKAGES 或 BENCH_API2')
 const rounds = packages ? 64 : 16
 const cases = [
@@ -31,6 +32,14 @@ const cases = [
   // 搜索接口每分钟限 40 次。每个进程预热 8 次，另测 4 轮各 8 次，不调整应用限流。
   { path: '/api/search?q=bench', warmup: 8, rounds: 4, count: 8, marker: 'bench-1' },
 ]
+
+if (business) {
+  for (const [path, marker] of [
+    ['/gallery', 'BenchAlbum'], ['/links', 'BenchLink'], ['/about', 'BenchTool'],
+    ['/api/gallery', 'BenchPhoto'], ['/api/links', 'BenchLink'], ['/api/toolbox', 'BenchTool'],
+    ['/api/posts/bench-1/comments', '这是一条测试评论'],
+  ]) cases.push({ path, marker, warmup:128, rounds:16, count:128 })
+}
 
 const seed = String.raw`
   INSERT INTO categories (name,slug) VALUES ('工程实践','engineering');
@@ -107,6 +116,16 @@ async function start(label, path) {
   }
   execFileSync(file, ['--migrate'], { ...opts, env: settings })
   await sql(database, seed)
+  if (business) await sql(database, `
+    INSERT INTO albums(id,slug,title) VALUES (1,'bench-album','BenchAlbum');
+    INSERT INTO photos(album_id,url,width,height,caption)
+      SELECT 1,'https://example.invalid/'||n||'.jpg',100,100,'BenchPhoto '||n FROM generate_series(1,30) n;
+    INSERT INTO friend_links(name,url,status)
+      SELECT 'BenchLink '||n,'https://example.invalid/'||n,'approved' FROM generate_series(1,30) n;
+    INSERT INTO tool_categories(id,name) VALUES (1,'BenchCategory');
+    INSERT INTO tools(category_id,name)
+      SELECT 1,'BenchTool '||n FROM generate_series(1,30) n;
+  `)
   const enabled = packages && (both || label === 'candidate')
   if (enabled) await seedPackages(database)
   const child = spawn(file, [], { cwd, env: settings, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })

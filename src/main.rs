@@ -26,6 +26,14 @@ use tower_http::{
 };
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--business-worker")) {
+        let module = env::args()
+            .nth(2)
+            .and_then(|id| kernel::Module::named(&id))
+            .filter(|_| env::args_os().len() == 3)
+            .ok_or("需要指定内置业务插件")?;
+        return plugins::business::serve(module);
+    }
     // The child never initializes Tokio, dotenv, SQL, tracing or HTTP.
     if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--plugin-worker")) {
         if env::args_os().len() != 2 {

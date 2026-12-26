@@ -27,20 +27,16 @@ pub async fn taxonomy(s: &AppState) -> Result<Value> {
     Ok(json!({"categories":categories,"tags":tags}))
 }
 
-fn search_sql(albums: &str) -> String {
-    format!("SELECT jsonb_build_object(
+pub async fn search(db: &sqlx::PgPool, q: &str) -> Result<Value> {
+    use std::sync::LazyLock;
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        format!("SELECT jsonb_build_object(
         'posts',coalesce((SELECT jsonb_agg(x) FROM (SELECT slug,title,excerpt FROM posts p WHERE {} AND
             (title ILIKE $1 OR excerpt ILIKE $1) ORDER BY published_at DESC LIMIT 5) x),'[]'),
         'videos',coalesce((SELECT jsonb_agg(x) FROM (SELECT slug,title FROM videos WHERE visible AND title ILIKE $1 ORDER BY published_at DESC LIMIT 5) x),'[]'),
-        'albums',{albums})", super::posts::LIVE)
-}
-
-pub async fn search<const GALLERY: bool>(db: &sqlx::PgPool, q: &str) -> Result<Value> {
-    use std::sync::LazyLock;
-    static ALL: LazyLock<String> = LazyLock::new(|| search_sql(crate::plugins::gallery::SEARCH));
-    static WITHOUT_ALBUMS: LazyLock<String> = LazyLock::new(|| search_sql("'[]'::jsonb"));
-    let sql = if GALLERY { &*ALL } else { &*WITHOUT_ALBUMS };
-    Ok(sqlx::query_scalar(sql)
+        'albums','[]'::jsonb)", super::posts::LIVE)
+    });
+    Ok(sqlx::query_scalar(&SQL)
         .bind(format!("%{q}%"))
         .fetch_one(db)
         .await?)

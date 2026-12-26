@@ -152,11 +152,11 @@ fn bytes(n: i64) -> String {
     }
 }
 
-pub async fn media(db: &PgPool, q: &Params, modules: Modules) -> Result<String> {
+pub async fn media(s: &AppState, q: &Params, modules: Modules) -> Result<String> {
     let mut query = q.clone();
     query.insert("limit".into(), "48".into());
     let (page, limit) = read::paging("media", &query)?;
-    let data = read::paged(db, "media", &query, modules).await?;
+    let data = read::paged(s, "media", &query, modules).await?;
     let total = num(&data, "total");
     let mut body = heading(
         "内容",

@@ -243,7 +243,12 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         error.into_response()
     } else if failed && (browser || write || path == "/api/settings") {
         Error::internal().into_response()
+    } else if let Some(module) = crate::plugins::business::encoded_owner(&path) {
+        crate::plugins::business::forward(&s, module, req)
+            .await
+            .unwrap_or_else(IntoResponse::into_response)
     } else {
+        req.extensions_mut().insert(s.clone());
         next.run(req).await
     };
     let status = res.status();

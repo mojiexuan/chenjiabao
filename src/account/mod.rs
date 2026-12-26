@@ -22,8 +22,22 @@ use serde_json::Value;
 pub use auth::{COOKIE, resolve};
 pub use crypto::{decrypt_email, email_hash, encrypt_email};
 pub(crate) use me::comments as my_comments;
+pub(crate) async fn comments_panel(
+    s: &AppState,
+    ctx: &Context,
+    page: Option<i64>,
+    per_page: Option<i64>,
+) -> Result<String> {
+    let filters = me::Filters {
+        page,
+        per_page,
+        ..Default::default()
+    };
+    Ok(panels::comments(&me::get_comments(s, ctx, &filters).await?))
+}
+pub(crate) use mail::notify;
 pub use oss::delete_object;
-pub(crate) use participation::{apply_link, comment};
+pub(crate) use participation::{apply_link, charge_submission, comment, validate_submission};
 
 pub fn router() -> Router<AppState> {
     Router::new()

@@ -103,6 +103,7 @@ pub(crate) struct Panel {
     pub history: Vec<Record>,
 }
 pub(crate) struct Entry {
+    pub quarantined: bool,
     pub plugin: Plugin,
     pub system: bool,
     pub enabled: bool,
@@ -152,6 +153,7 @@ impl Config {
                 let field = options::field(id);
                 let custom = self.values.get(id);
                 Entry {
+                    quarantined: false,
                     plugin,
                     system: !plugin.optional || id == policy.provider,
                     enabled: !self.disabled.contains(id)

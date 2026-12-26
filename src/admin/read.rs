@@ -1,4 +1,8 @@
 use super::*;
+use crate::{
+    kernel::Module,
+    plugins::business::{Query as Aggregate, aggregate},
+};
 
 // 仅对 PG 返回的记录转换列名，设置键及富文本不经过这一步。
 pub fn camel(value: Value) -> Value {
@@ -27,17 +31,25 @@ pub fn camel(value: Value) -> Value {
     }
 }
 
-pub async fn badges(db: &PgPool, modules: Modules) -> Result<(i64, i64)> {
-    let query = match (modules.comments(), modules.links()) {
-        (false, false) => return Ok((0, 0)),
-        (true, false) => "SELECT count(*),0::bigint FROM comments WHERE status='pending'",
-        (false, true) => "SELECT 0::bigint,count(*) FROM friend_links WHERE status='pending'",
-        (true, true) => {
-            "SELECT (SELECT count(*) FROM comments WHERE status='pending'),
-      (SELECT count(*) FROM friend_links WHERE status='pending')"
+pub async fn badges(s: &AppState, modules: Modules) -> Result<(i64, i64)> {
+    // Business pages receive the counts with their authenticated request.
+    // A worker must never open a connection to a sibling.
+    if let Some(counts) = s.business.badges() {
+        return Ok(counts);
+    }
+    let pending = |module: Module| async move {
+        if !modules.has(module) {
+            return 0;
         }
+        aggregate::optional(s, module, Aggregate::Pending)
+            .await
+            .and_then(|v| v.as_i64())
+            .unwrap_or_default()
     };
-    Ok(sqlx::query_as(query).fetch_one(db).await?)
+    Ok(tokio::join!(
+        pending(Module::Comments),
+        pending(Module::Links)
+    ))
 }
 
 pub async fn list(db: &PgPool, kind: &str) -> Result<Value> {
@@ -112,7 +124,7 @@ fn max_posit(v: Option<&str>, default: i64) -> Result<i64> {
     }
 }
 
-pub async fn paged(db: &PgPool, kind: &str, q: &Params, modules: Modules) -> Result<Value> {
+pub async fn paged(s: &AppState, kind: &str, q: &Params, modules: Modules) -> Result<Value> {
     let (page, limit) = paging(kind, q)?;
     let st = q.get("status").map_or("", String::as_str);
     let search = q.get("search").map_or("", String::as_str).trim();
@@ -143,12 +155,7 @@ pub async fn paged(db: &PgPool, kind: &str, q: &Params, modules: Modules) -> Res
         ),
         "media" => ("*", "media", "created_at DESC,id DESC"),
         "users" => (
-            if modules.comments() {
-                "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at,
-                (SELECT count(*) FROM comments c WHERE c.user_id=u.id) comment_count"
-            } else {
-                "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at"
-            },
+            "u.id,u.email,u.name,u.avatar,u.bio,u.role,u.last_login_at,u.created_at",
             "users u WHERE ($2::text='' OR u.name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%')",
             "u.created_at DESC,u.id DESC",
         ),
@@ -173,7 +180,7 @@ pub async fn paged(db: &PgPool, kind: &str, q: &Params, modules: Modules) -> Res
             .bind(hash)
             .bind(limit)
             .bind((page - 1) * limit)
-            .fetch_one(db)
+            .fetch_one(&s.db)
             .await?,
     );
     if kind == "comments"
@@ -181,6 +188,23 @@ pub async fn paged(db: &PgPool, kind: &str, q: &Params, modules: Modules) -> Res
     {
         for row in items {
             row["authorEmail"] = json!(crate::account::decrypt_email(text(row, "authorEmail")));
+        }
+    }
+    if kind == "users"
+        && modules.comments()
+        && let Some(items) = out["items"].as_array_mut()
+        && !items.is_empty()
+    {
+        let ids = items
+            .iter()
+            .filter_map(|item| i32::try_from(num(item, "id")).ok())
+            .collect();
+        if let Some(counts) =
+            aggregate::optional(s, Module::Comments, Aggregate::UserCommentCounts(ids)).await
+        {
+            for row in items {
+                row["commentCount"] = json!(num(&counts, &num(row, "id").to_string()));
+            }
         }
     }
     Ok(out)

@@ -1,6 +1,6 @@
 //! Pure wasm32 rendering. Each module owns its engine, so dropping the last
 //! compiled copy also releases its code. Guest memory never crosses calls.
-mod platform;
+pub(in crate::plugins) mod platform;
 mod process;
 mod protocol;
 pub(crate) use process::Program;

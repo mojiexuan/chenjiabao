@@ -191,7 +191,7 @@ fn batch(ctx: &Context, key: &str, page: &V) -> String {
     html
 }
 
-pub(super) async fn for_article(
+pub(crate) async fn for_article(
     state: &AppState,
     ctx: &Context,
     data: &V,

@@ -41,6 +41,17 @@ pub struct Extensions {
 }
 
 impl Extensions {
+    // Child processes never assemble the host registry, run unrelated install
+    // hooks or inherit executable callbacks from another business module.
+    pub(crate) fn for_worker(module: Module) -> Self {
+        Self {
+            modules: Modules::from_active(std::iter::once(module)),
+            article: ArticleExtensions::default(),
+            events: events::Bus::default(),
+            search: |_, _| Box::pin(async { Err(crate::Error::not_found()) }),
+        }
+    }
+
     pub fn search<'a>(&self, db: &'a PgPool, query: &'a str) -> SearchResult<'a> {
         (self.search)(db, query)
     }
@@ -48,6 +59,10 @@ impl Extensions {
 
 impl AppState {
     pub fn emit(&self, event: Event<'_>) {
+        if crate::plugins::business::record(event) {
+            self.invalidate();
+            return;
+        }
         self.extensions.events.publish(self, event);
         self.packages.emit(self, event);
     }

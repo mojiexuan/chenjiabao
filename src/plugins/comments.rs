@@ -14,16 +14,17 @@ use std::sync::Arc;
 
 pub(super) const PLUGIN: Plugin = Plugin::business(Module::Comments, &["site", "admin"], |r| {
     r.on(Topic::CommentCreated, i16::MIN, super::clear_public_cache);
-    r.mount(site::comments_router());
-    r.mount(admin::comments_router());
-    r.mount(
-        Router::new()
-            .route("/api/comments", post(account::comment))
-            .route("/api/me/comments", get(account::my_comments))
-            .route("/api/posts/{slug}/comments", get(api)),
-    );
+    super::business::mount(r, Module::Comments, router());
     Ok(())
 });
+
+pub(super) fn router() -> Router<AppState> {
+    site::comments_router()
+        .merge(admin::comments_router())
+        .route("/api/comments", post(account::comment))
+        .route("/api/me/comments", get(account::my_comments))
+        .route("/api/posts/{slug}/comments", get(api))
+}
 
 async fn api(
     State(s): State<AppState>,
@@ -56,14 +57,7 @@ pub(crate) async fn list(s: &AppState, slug: &str, query: &str) -> Result<Arc<Va
     comment_page(s, id, page, limit).await.map(Arc::new)
 }
 
-pub(crate) async fn first_page(s: &AppState, id: i32) -> Result<Option<Value>> {
-    if !s.extensions.modules.comments() {
-        return Ok(None);
-    }
-    comment_page(s, id, 1, 10).await.map(Some)
-}
-
-async fn comment_page(s: &AppState, id: i32, page: i64, limit: i64) -> Result<Value> {
+pub(super) async fn comment_page(s: &AppState, id: i32, page: i64, limit: i64) -> Result<Value> {
     let mut result:Value=sqlx::query_scalar(r#"WITH RECURSIVE thread AS (
       (SELECT id,parent_id,author_name,author_email,author_website,content,is_author,created_at FROM comments
         WHERE post_id=$1 AND status='approved' AND parent_id IS NULL ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3)

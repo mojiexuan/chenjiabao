@@ -3,7 +3,7 @@ use super::*;
 pub(super) async fn index(
     State(state): State<AppState>,
     Extension(ctx): Extension<Context>,
-) -> Result<Response> {
+) -> Result<axum::Json<V>> {
     let data = crate::plugins::links::list(&state).await?;
     let list = data.list();
     let count = if list.is_empty() {
@@ -66,5 +66,5 @@ pub(super) async fn index(
         );
     }
     out.push_str("</div>");
-    Ok(Page::new(&ctx, "/links", "友链", "一些值得一逛的独立博客和个人站点。").render(&out))
+    Ok(Page::new(&ctx, "/links", "友链", "一些值得一逛的独立博客和个人站点。").listing(out))
 }

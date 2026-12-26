@@ -1,6 +1,6 @@
 //! Capabilities are derived from registered descriptors. No second configuration,
 //! environment lookups or string-based plugin discovery on the request path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum Module {
     Comments = 1,
@@ -10,6 +10,22 @@ pub enum Module {
 }
 
 impl Module {
+    pub const ALL: [Self; 4] = [Self::Comments, Self::Gallery, Self::Links, Self::Toolbox];
+
+    pub fn named(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    pub fn resource(name: &str) -> Option<Self> {
+        match name {
+            "comments" => Some(Self::Comments),
+            "gallery" | "albums" | "photos" => Some(Self::Gallery),
+            "links" => Some(Self::Links),
+            "toolbox" | "tools" | "tool-categories" => Some(Self::Toolbox),
+            _ => None,
+        }
+    }
+
     pub const fn id(self) -> &'static str {
         match self {
             Self::Comments => "comments",
@@ -20,10 +36,13 @@ impl Module {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Modules(u8);
 
 impl Modules {
+    pub const fn has(self, module: Module) -> bool {
+        self.0 & module as u8 != 0
+    }
     pub(super) fn from_active(active: impl Iterator<Item = Module>) -> Self {
         Self(active.fold(0, |mask, m| mask | m as u8))
     }
@@ -46,13 +65,7 @@ impl Modules {
 
     // Shared admin dispatchers also accept nested resources and bulk requests.
     pub fn admin_enabled(self, kind: &str) -> bool {
-        match kind {
-            "comments" => self.comments(),
-            "gallery" | "albums" | "photos" => self.gallery(),
-            "links" => self.links(),
-            "toolbox" | "tools" | "tool-categories" => self.toolbox(),
-            _ => true,
-        }
+        Module::resource(kind).is_none_or(|m| self.has(m))
     }
 
     pub fn setting_enabled(self, key: &str) -> bool {

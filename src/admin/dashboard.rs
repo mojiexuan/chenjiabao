@@ -1,37 +1,18 @@
 use super::*;
+use crate::{
+    kernel::Module,
+    plugins::business::{Query as Aggregate, aggregate},
+};
 use chrono::{Timelike, Utc};
 use ui::*;
 
-// Omit inactive modules from the query itself. Their tables need not be present.
-fn summary(modules: Modules) -> String {
-    let comments = if modules.comments() {
-        r#"
-'comments',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
-    'pending',count(*) FILTER(WHERE status='pending'),'spam',count(*) FILTER(WHERE status='spam')) FROM comments),"#
-    } else {
-        ""
-    };
-    let links = if modules.links() {
-        r#"
-'links',(SELECT jsonb_build_object('approved',count(*) FILTER(WHERE status='approved'),
-    'pending',count(*) FILTER(WHERE status='pending')) FROM friend_links),"#
-    } else {
-        ""
-    };
-    let gallery = if modules.gallery() {
-        r#"
-'photos',(SELECT count(*) FROM photos),
-'albums',(SELECT count(*) FROM albums),"#
-    } else {
-        ""
-    };
-    format!(
-        r#"
+// These core queries do not depend on any optional module's tables.
+const SUMMARY: &str = r#"
 SELECT jsonb_build_object(
 'posts',(SELECT jsonb_build_object('published',count(*) FILTER(WHERE status='published'),
-    'draft',count(*) FILTER(WHERE status='draft')) FROM posts),{comments}{links}
+    'draft',count(*) FILTER(WHERE status='draft')) FROM posts),
 'users',(SELECT jsonb_build_object('total', count(*),'admin',count(*) FILTER(WHERE role='super_admin')) FROM users),
-'videos',(SELECT count(*) FROM videos),{gallery}
+'videos',(SELECT count(*) FROM videos),
 'media',(SELECT count(*) FROM media),
 'views',(SELECT coalesce(sum(views),0) FROM posts),
 'recent',COALESCE((SELECT jsonb_agg(r) FROM (
@@ -41,73 +22,75 @@ SELECT jsonb_build_object(
     ORDER BY views DESC,id DESC LIMIT 5) r),'[]'),
 'recent_users',COALESCE((SELECT jsonb_agg(r) FROM (
     SELECT id,email,name,avatar,role,created_at,last_login_at FROM users ORDER BY created_at DESC,id DESC LIMIT 5) r),'[]'))
-"#
-    )
-}
-
-fn trend(modules: Modules) -> String {
-    let (comments, count) = if modules.comments() {
-        (
-            r#"UNION ALL
-  SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'comments' FROM comments WHERE created_at>=now()-interval '14 days'"#,
-            "count(*) FILTER(WHERE kind='comments')",
-        )
-    } else {
-        ("", "0::bigint")
-    };
-    format!(
-        r#"
+"#;
+const TREND: &str = r#"
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS day),
 days AS (SELECT day-i AS d FROM today,generate_series(0,13) i),
 entries AS (
   SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date d,'posts' kind FROM posts WHERE created_at>=now()-interval '14 days'
   UNION ALL
-  SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'users' FROM users WHERE created_at>=now()-interval '14 days'
-  {comments})
+  SELECT (created_at AT TIME ZONE 'Asia/Shanghai')::date,'users' FROM users WHERE created_at>=now()-interval '14 days')
 SELECT to_char(d,'MM-DD'),count(*) FILTER(WHERE kind='posts'),
-       count(*) FILTER(WHERE kind='users'),{count}
+       count(*) FILTER(WHERE kind='users')
   FROM days LEFT JOIN entries USING(d) GROUP BY d ORDER BY d
-"#
-    )
-}
+"#;
 
-pub async fn data(db: &PgPool, modules: Modules) -> Result<Value> {
-    let summary = summary(modules);
-    let trend = trend(modules);
-    let (raw, days) = tokio::try_join!(
-        sqlx::query_scalar(&summary).fetch_one(db),
-        sqlx::query_as::<_, (String, i64, i64, i64)>(&trend).fetch_all(db)
+pub async fn data(s: &AppState, modules: Modules) -> Result<Value> {
+    let projection = |module: Module| async move {
+        if !modules.has(module) {
+            return Ok(None);
+        }
+        Ok(aggregate::optional(s, module, Aggregate::Dashboard).await)
+    };
+    let (raw, days, comments, links, gallery) = tokio::try_join!(
+        async { Ok::<Value, Error>(sqlx::query_scalar(SUMMARY).fetch_one(&s.db).await?) },
+        async {
+            Ok(sqlx::query_as::<_, (String, i64, i64)>(TREND)
+                .fetch_all(&s.db)
+                .await?)
+        },
+        projection(Module::Comments),
+        projection(Module::Links),
+        projection(Module::Gallery)
     )?;
     let mut body = read::camel(raw);
     let mut trends = json!({});
-    for (i, key, weekly) in [
-        (1, "posts", "weeklyPosts"),
-        (2, "users", "weeklyUsers"),
-        (3, "comments", "weeklyComments"),
+    if let Some(mut stats) = comments {
+        body["comments"] = stats["summary"].take();
+        trends["comments"] = stats["trend"].take();
+    }
+    if let Some(stats) = links {
+        body["links"] = stats;
+    }
+    if let Some(mut stats) = gallery {
+        body["photos"] = stats["photos"].take();
+        body["albums"] = stats["albums"].take();
+    }
+    trends["posts"] = Value::Array(
+        days.iter()
+            .map(|row| json!({"label":row.0,"value":row.1}))
+            .collect(),
+    );
+    trends["users"] = Value::Array(
+        days.iter()
+            .map(|row| json!({"label":row.0,"value":row.2}))
+            .collect(),
+    );
+    for (key, weekly) in [
+        ("posts", "weeklyPosts"),
+        ("users", "weeklyUsers"),
+        ("comments", "weeklyComments"),
     ] {
-        if !modules.admin_enabled(key) {
-            continue;
+        if let Some(points) = trends[key].as_array() {
+            trends[weekly] = json!(
+                points
+                    .iter()
+                    .rev()
+                    .take(7)
+                    .map(|point| num(point, "value"))
+                    .sum::<i64>()
+            );
         }
-        let points: Vec<_> = days
-            .iter()
-            .map(|row| {
-                let value = match i {
-                    1 => row.1,
-                    2 => row.2,
-                    _ => row.3,
-                };
-                json!({"label":row.0,"value":value})
-            })
-            .collect();
-        trends[weekly] = json!(
-            points
-                .iter()
-                .rev()
-                .take(7)
-                .map(|point| num(point, "value"))
-                .sum::<i64>()
-        );
-        trends[key] = Value::Array(points);
     }
     body["trends"] = trends;
     Ok(body)
@@ -224,8 +207,8 @@ fn report(d: &Value) -> String {
     cells
 }
 
-pub async fn home(db: &PgPool, ctx: &Context) -> Result<String> {
-    let d = data(db, ctx.modules).await?;
+pub async fn home(s: &AppState, ctx: &Context) -> Result<String> {
+    let d = data(s, ctx.modules).await?;
     let greet = match (Utc::now() + chrono::Duration::hours(8)).hour() {
         0..6 => "凌晨好",
         6..12 => "早上好",

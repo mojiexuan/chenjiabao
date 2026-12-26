@@ -8,7 +8,7 @@ import { session, formSession } from './session.mjs'
 import { testExtensions, testExtensionsBrowser } from './extensions.mjs'
 import { sample, unpack, variant } from './plugin-zip.mjs'
 import { testQuarantine } from './quarantine.mjs'
-import { testWorkers } from './workers.mjs'
+import { testNativeDependency, testWorkers } from './workers.mjs'
 
 const path = '/admin/plugins/packages'
 const preview = path + '/preview'
@@ -176,6 +176,7 @@ export async function testPackages(base, pool, request, restart, withReplica, ge
     }
     await submit({action:'disable'}, 400)
     await submit({action:'disable', id:'comments'}, 400, admin, '/admin/plugins')
+    await testNativeDependency({getHost, request, admin, submit, child})
     await upload(pack({version:'2.0.0', requires:[child]}), 400)
     await submit({action:'disable', id:child})
     assert.ok(!(await request('/')).includes('data-extension="' + child + '"'))

@@ -69,11 +69,15 @@ async fn doc(
 }
 
 async fn sitemap(s: &AppState, base: &str) -> Result<String> {
+    use crate::{
+        kernel::Module,
+        plugins::business::{Query, aggregate},
+    };
     let (posts, categories, tags, albums) = tokio::try_join!(
         content::sitemap_posts(s),
         content::list(s, "categories"),
         content::list(s, "tags"),
-        crate::plugins::gallery::sitemap(s)
+        async { Ok(aggregate::optional(s, Module::Gallery, Query::AlbumSlugs).await) }
     )?;
     let mut body = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
@@ -124,7 +128,7 @@ async fn sitemap(s: &AppState, base: &str) -> Result<String> {
             }
         }
     }
-    for slug in albums {
+    for slug in entries(&albums.unwrap_or_default()).filter_map(Value::as_str) {
         link(&format!("gallery/{slug}"), "", "weekly", "0.6");
     }
     body.push_str("</urlset>");

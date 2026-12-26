@@ -34,7 +34,7 @@ pub(super) async fn detail(
     ensure_admin(&ctx)?;
     let (page, counts) = tokio::try_join!(
         registry::admin_page(&s, &ctx, &id),
-        read::badges(&s.db, ctx.modules)
+        read::badges(&s, ctx.modules)
     )?;
     let back = btn(
         &format!(r#"href="{PATH}#package-{}""#, esc(&id)),
@@ -62,7 +62,7 @@ pub(super) async fn preview(
     match registry::preview(&s, &body).await {
         Ok(candidate) => {
             let body = review(&ctx.csrf, &candidate);
-            let counts = read::badges(&s.db, ctx.modules).await?;
+            let counts = read::badges(&s, ctx.modules).await?;
             Ok(render(&ctx, &body, StatusCode::OK, counts))
         }
         Err(err) => failed(&s, &ctx, err).await,
@@ -105,7 +105,7 @@ async fn index(
     changed: Option<u64>,
     error: Option<Error>,
 ) -> Result<Response> {
-    let (panel, counts) = tokio::try_join!(registry::panel(s), read::badges(&s.db, ctx.modules))?;
+    let (panel, counts) = tokio::try_join!(registry::panel(s), read::badges(s, ctx.modules))?;
     let mut body = heading(
         "系统",
         TITLE,

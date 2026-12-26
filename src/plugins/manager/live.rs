@@ -2,7 +2,7 @@ use super::{Command, Config, Panel, Policy, stale};
 use crate::{
     AppState, Error, Result, http_app,
     kernel::{Event, Kernel, Lifecycle},
-    plugins::{options::Options, packages},
+    plugins::{business::Fleet, options::Options, packages},
     state::Shared,
 };
 use arc_swap::ArcSwap;
@@ -133,6 +133,7 @@ pub(crate) async fn configured(db: &sqlx::PgPool) -> Result<(Kernel, packages::L
 }
 
 struct Candidate {
+    business: Fleet,
     config: Config,
     kernel: Kernel,
     options: Options,
@@ -147,7 +148,7 @@ impl Candidate {
         previous: Option<&Snapshot>,
         restore: bool,
     ) -> Result<Self> {
-        let (kernel, initial) = if previous.is_none() {
+        let (mut kernel, initial) = if previous.is_none() {
             let (kernel, lifecycle) = policy.restore(&mut config)?;
             (kernel, Some(lifecycle))
         } else {
@@ -161,6 +162,21 @@ impl Candidate {
         let changed = events.clone().map(|e| e.id.as_str()).collect();
         let reusable =
             previous.filter(|_| from.checked_add(events.count() as u64) == Some(config.revision));
+        let business = Fleet::prepare(
+            kernel.extensions.modules,
+            reusable.map(|s| &s.state.business),
+            &changed,
+            restore,
+        )?;
+        // A local crash must not edit the desired state in PostgreSQL. Exclude
+        // failed modules from this instance's routes, caches and dependency graph.
+        if !business.quarantined().is_empty() {
+            let mut effective = config.clone();
+            effective
+                .disabled
+                .extend(business.quarantined().iter().map(|m| m.id().to_owned()));
+            kernel = policy.kernel(&effective).map_err(Error::bad_request)?;
+        }
         let assemble = if restore {
             packages::Library::restore
         } else {
@@ -189,6 +205,7 @@ impl Candidate {
             })?
         };
         Ok(Self {
+            business,
             config,
             kernel,
             options,
@@ -211,7 +228,8 @@ impl Candidate {
             self.lifecycle,
             self.packages,
             previous,
-        );
+        )
+        .with_business(self.business);
         let router = http_app(state.clone(), self.kernel.routes);
         Snapshot {
             config: self.config,
@@ -226,6 +244,30 @@ impl Live {
         let policy = Policy::environment();
         let config = load(&mut *shared.db.acquire().await?).await?;
         let manager = Manager::new(shared, policy, config)?;
+        // Also detect an idle exit when every affected page is already cached.
+        let watch = Arc::downgrade(&manager);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let Some(manager) = watch.upgrade() else {
+                    break;
+                };
+                if !manager.current.load().state.business.failed() {
+                    continue;
+                }
+                let _guard = manager.writer.lock().await;
+                let old = manager.current.load_full();
+                if old.state.business.failed() {
+                    match manager.prepare(old.config.clone(), &old, true).await {
+                        Ok(next) => manager.publish(next),
+                        Err(error) => {
+                            tracing::error!(%error, "无法重新装配已隔离的业务插件");
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                        }
+                    }
+                }
+            }
+        });
         // A dormant process holds no dedicated LISTEN connection. Synchronize
         // replicas off the serving path, without retaining the server on exit.
         let weak = Arc::downgrade(&manager);
@@ -285,16 +327,18 @@ impl Manager {
         old: &Arc<Snapshot>,
         restore: bool,
     ) -> Result<Arc<Snapshot>> {
-        if config.bundles.is_empty() {
-            return self.stage(config, old, restore);
-        }
-        let permit = old
-            .state
-            .wasm_cpu
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| Error::internal())?;
+        let permit = if config.bundles.is_empty() {
+            None
+        } else {
+            Some(
+                old.state
+                    .wasm_cpu
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| Error::internal())?,
+            )
+        };
         let old = old.clone();
         let manager = self.clone();
         tokio::task::spawn_blocking(move || {
@@ -340,9 +384,18 @@ impl Manager {
 pub(crate) async fn panel(state: &AppState) -> Result<Panel> {
     let manager = state.manager.upgrade().ok_or_else(Error::internal)?;
     let snapshot = manager.current.load();
-    Ok(snapshot
+    let mut panel = snapshot
         .config
-        .panel(&manager.policy, &snapshot.state.packages))
+        .panel(&manager.policy, &snapshot.state.packages);
+    for entry in &mut panel.entries {
+        entry.quarantined = snapshot
+            .state
+            .business
+            .quarantined()
+            .iter()
+            .any(|m| m.id() == entry.plugin.id);
+    }
+    Ok(panel)
 }
 
 pub(crate) fn package_panel(state: &AppState) -> Result<packages::Panel> {

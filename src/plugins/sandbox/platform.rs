@@ -1,5 +1,5 @@
-//! Process limits supplement the Wasm sandbox. Configure before spawn, then
-//! attach before sending the module. Only the worker calls restrict().
+//! Shared process supervision for Wasm and built-in workers. The latter
+//! need a larger address space for Tokio, SQL and rendering.
 use std::{
     io,
     process::{Child, Command},
@@ -11,7 +11,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 #[cfg(target_os = "linux")]
 const PARENT_PID: &str = "CHENJIABAO_WORKER_PARENT_PID";
 
-pub(super) fn configure(command: &mut Command) {
+pub(in crate::plugins) fn configure(command: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -27,13 +27,21 @@ pub(super) fn configure(command: &mut Command) {
 /// Keep this in the supervisor until the worker has exited. The Windows job
 /// is unnamed and non-inheritable, so a host exit also closes its last handle.
 #[must_use]
-pub(super) struct Containment {
+pub(in crate::plugins) struct Containment {
     #[cfg(windows)]
     _job: OwnedHandle,
 }
 
-#[cfg(windows)]
 pub(super) fn attach(child: &Child) -> io::Result<Containment> {
+    attach_with_limit(child, 128 << 20)
+}
+
+pub(in crate::plugins) fn attach_native(child: &Child) -> io::Result<Containment> {
+    attach_with_limit(child, 384 << 20)
+}
+
+#[cfg(windows)]
+fn attach_with_limit(child: &Child, bytes: usize) -> io::Result<Containment> {
     use std::ptr;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
@@ -58,7 +66,7 @@ pub(super) fn attach(child: &Child) -> io::Result<Containment> {
             ActiveProcessLimit: 1,
             ..Default::default()
         },
-        ProcessMemoryLimit: 128 << 20,
+        ProcessMemoryLimit: bytes,
         ..Default::default()
     };
     // SAFETY: the buffer matches the information class and lives through the
@@ -79,12 +87,20 @@ pub(super) fn attach(child: &Child) -> io::Result<Containment> {
 }
 
 #[cfg(not(windows))]
-pub(super) fn attach(_: &Child) -> io::Result<Containment> {
+fn attach_with_limit(_: &Child, _: usize) -> io::Result<Containment> {
     Ok(Containment {})
 }
 
-#[cfg(windows)]
 pub(super) fn restrict() -> io::Result<()> {
+    restrict_with_limit(256 << 20)
+}
+
+pub(in crate::plugins) fn restrict_native() -> io::Result<()> {
+    restrict_with_limit(768 << 20)
+}
+
+#[cfg(windows)]
+fn restrict_with_limit(_: usize) -> io::Result<()> {
     use windows_sys::Win32::System::{
         Diagnostics::Debug::{
             GetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX,
@@ -110,7 +126,7 @@ pub(super) fn restrict() -> io::Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn restrict() -> io::Result<()> {
+fn restrict_with_limit(bytes: usize) -> io::Result<()> {
     let set_flag = |option, value: libc::c_ulong| {
         let zero: libc::c_ulong = 0;
         // SAFETY: the three prctl operations below accept one scalar argument.
@@ -154,10 +170,10 @@ pub(super) fn restrict() -> io::Result<()> {
         Ok(())
     };
     cap(libc::RLIMIT_CORE, 0)?;
-    cap(libc::RLIMIT_AS, 256 << 20)
+    cap(libc::RLIMIT_AS, bytes as libc::rlim_t)
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub(super) fn restrict() -> io::Result<()> {
+fn restrict_with_limit(_: usize) -> io::Result<()> {
     Ok(())
 }

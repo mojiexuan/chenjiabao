@@ -114,17 +114,23 @@ pub async fn get(s: &AppState, c: &Context, path: &str, query: &str) -> Result<A
         "socials" => socials(s).await,
         "posts" => posts::list(s, c, &params(query)).await,
         "search" => {
+            use crate::{
+                kernel::Module,
+                plugins::business::{Query, aggregate},
+            };
             let p = params(query);
             let q = param(&p, "q", 60)?;
             if q.is_empty() {
                 return Ok(Arc::new(json!({"posts":[],"videos":[],"albums":[]})));
             }
             throttle(s, c, "search", 40).await?;
-            let mut result = s.extensions.search(&s.db, q).await?;
-            if !s.extensions.modules.gallery()
-                && let Some(obj) = result.as_object_mut()
-            {
-                obj.insert("albums".into(), Value::Array(Vec::new()));
+            let (result, albums) = tokio::join!(
+                s.extensions.search(&s.db, q),
+                aggregate::optional(s, Module::Gallery, Query::SearchAlbums(q.to_owned()))
+            );
+            let mut result = result?;
+            if let Some(obj) = result.as_object_mut() {
+                obj.insert("albums".into(), albums.unwrap_or_else(|| json!([])));
             }
             Ok(Arc::new(result))
         }

@@ -3,7 +3,7 @@ use super::*;
 pub async fn index(
     State(state): State<AppState>,
     Extension(ctx): Extension<Context>,
-) -> Result<Response> {
+) -> Result<axum::Json<V>> {
     let data = crate::plugins::gallery::index(&state).await?;
     let albums = data["albums"].list();
     let photos = data["photos"].list();
@@ -59,7 +59,7 @@ pub async fn index(
     let list=albums.iter().enumerate().map(|(i,a)|json!({"@type":"ListItem","position":i+1,"name":a["title"],"url":format!("{}/gallery/{}",ctx.base,slug(a))})).collect::<Vec<_>>();
     Ok(Page::new(&ctx, "/gallery", "影像", desc)
         .schema(json!({"@context":"https://schema.org","@type":"ItemList","itemListElement":list}))
-        .render(&body))
+        .listing(body))
 }
 
 pub async fn album(

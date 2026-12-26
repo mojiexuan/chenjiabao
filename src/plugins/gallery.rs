@@ -13,15 +13,16 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) const PLUGIN: Plugin = Plugin::business(Module::Gallery, &["site", "admin"], |r| {
-    r.mount(site::gallery_router());
-    r.mount(admin::gallery_router());
-    r.mount(
-        Router::new()
-            .route("/api/gallery", get(api))
-            .route("/api/gallery/{slug}", get(detail)),
-    );
+    super::business::mount(r, Module::Gallery, router());
     Ok(())
 });
+
+pub(super) fn router() -> Router<AppState> {
+    site::gallery_router()
+        .merge(admin::gallery_router())
+        .route("/api/gallery", get(api))
+        .route("/api/gallery/{slug}", get(detail))
+}
 
 async fn api(State(s): State<AppState>) -> Result<Response> {
     Ok(Json(index(&s).await?.as_ref()).into_response())
@@ -40,12 +41,8 @@ pub(crate) async fn index(s: &AppState) -> Result<Arc<Value>> {
     if !s.extensions.modules.gallery() {
         return Err(Error::not_found());
     }
-    s.cached("listing:gallery".into(), async {
-        let (albums, photos) =
-            tokio::try_join!(content::rows(s, ALBUMS), content::rows(s, PHOTOS))?;
-        Ok(json!({"albums":albums,"photos":photos}))
-    })
-    .await
+    let (albums, photos) = tokio::try_join!(content::rows(s, ALBUMS), content::rows(s, PHOTOS))?;
+    Ok(Arc::new(json!({"albums":albums,"photos":photos})))
 }
 
 pub(crate) async fn album(s: &AppState, slug: &str) -> Result<Arc<Value>> {
@@ -58,21 +55,4 @@ pub(crate) async fn album(s: &AppState, slug: &str) -> Result<Arc<Value>> {
     jsonb_build_object('id',id,'url',url,'width',width,'height',height,'caption',caption,'location',location,'takenAt',taken_at)
     ORDER BY "order",taken_at DESC,id DESC) FROM photos WHERE album_id=a.id),'[]')) FROM albums a WHERE a.visible AND a.slug=$1"#)
     .bind(slug).fetch_one(&s.db).await?))
-}
-
-/// These fragments contain no user input. Disabled builds of the queries never read
-/// albums or photos, even for aggregates such as home and search.
-pub(crate) const HOME_STATS: &str =
-    ", 'photos',(SELECT count(*) FROM photos ph JOIN albums a ON ph.album_id=a.id WHERE a.visible)";
-pub(crate) const SEARCH: &str = "coalesce((SELECT jsonb_agg(x) FROM (SELECT slug,title FROM albums WHERE visible AND title ILIKE $1 ORDER BY id LIMIT 5) x),'[]')";
-
-pub(crate) async fn sitemap(s: &AppState) -> Result<Vec<String>> {
-    if !s.extensions.modules.gallery() {
-        return Ok(Vec::new());
-    }
-    Ok(sqlx::query_scalar(
-        r#"SELECT slug FROM albums WHERE visible ORDER BY "order",created_at DESC"#,
-    )
-    .fetch_all(&s.db)
-    .await?)
 }

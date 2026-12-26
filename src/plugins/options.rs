@@ -73,7 +73,7 @@ pub fn validate(id: &str, value: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Options {
     comments_html: Option<String>,
     gallery: Option<String>,

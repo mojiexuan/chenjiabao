@@ -52,6 +52,13 @@ impl<'a> Page<'a> {
         self
     }
 
+    // Public listing workers render only the shareable portion. The host
+    // applies the current visitor's shell, nonce, CSRF field and settings.
+    pub fn listing(self, body: String) -> axum::Json<V> {
+        axum::Json(json!({"title":self.title, "description":self.description,
+            "schema":self.schema,"body":body}))
+    }
+
     pub fn render(self, body: &str) -> Response {
         let settings = &self.ctx.settings;
         let mut title = self.title;

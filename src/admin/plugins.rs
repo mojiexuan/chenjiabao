@@ -45,7 +45,7 @@ async fn render(
     changed: Option<u64>,
     error: Option<Error>,
 ) -> Result<Response> {
-    let (panel, counts) = tokio::try_join!(manager::panel(s), read::badges(&s.db, ctx.modules))?;
+    let (panel, counts) = tokio::try_join!(manager::panel(s), read::badges(s, ctx.modules))?;
     let mut actions = btn(
         r##"href="#plugin-history""##,
         "操作记录",
@@ -143,7 +143,14 @@ fn row(ctx: &Context, panel: &Panel, entry: &Entry, last: Option<&Record>) -> St
     let p = entry.plugin;
     let id = esc(p.id);
     let (name, symbol, summary) = description(p.id);
-    let (state, tone, label) = if entry.enabled {
+    let worker = if entry.quarantined {
+        r#" data-worker="quarantined""#
+    } else {
+        ""
+    };
+    let (state, tone, label) = if entry.quarantined {
+        ("enabled", "status-off", "进程已隔离，请重启")
+    } else if entry.enabled {
         ("enabled", "status-ok", "已启用")
     } else {
         ("disabled", "status-off", "已停用")
@@ -237,7 +244,7 @@ fn row(ctx: &Context, panel: &Panel, entry: &Entry, last: Option<&Record>) -> St
     };
     let custom = if entry.custom { " · 已自定义" } else { "" };
     format!(
-        r#"<article id="plugin-{id}" data-plugin-id="{id}" data-state="{state}" aria-labelledby="title-{id}" class="scroll-mt-20 py-5 md:px-3">
+        r#"<article id="plugin-{id}" data-plugin-id="{id}" data-state="{state}"{worker} aria-labelledby="title-{id}" class="scroll-mt-20 py-5 md:px-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-3">
             <span class="grid size-10 shrink-0 place-items-center rounded-full bg-subtle">{}</span>

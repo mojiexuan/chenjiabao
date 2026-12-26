@@ -186,6 +186,7 @@ pub async fn remove(db: &PgPool, kind: &str, record: i32, user: &Value) -> Resul
             tx.commit().await?;
             files.sort();
             files.dedup();
+            crate::plugins::business::defer_cleanup(&mut files);
             for key in files {
                 if delete_object(&key).await.is_err() {
                     tracing::warn!("部分媒体文件清理失败");
