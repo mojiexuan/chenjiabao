@@ -19,11 +19,12 @@ const pgBin = resolve(process.env.TEST_PG_BIN)
 const host = '127.0.0.1'
 const concurrency = Number(process.env.BENCH_CONCURRENCY || 16)
 assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 64)
-const packages = process.env.BENCH_PACKAGES === '1'
+const api2 = process.env.BENCH_API2 === '1'
+const packages = api2 || process.env.BENCH_PACKAGES === '1'
 const rounds = packages ? 64 : 16
 const cases = [
   { path: '/', warmup: 128, rounds, count: 128, marker: '并发测试文章', plugin:'ext.home' },
-  { path: '/posts/bench-1', warmup: 128, rounds, count: 128, marker: '正文段落', plugin:'ext.reading-note' },
+  { path: '/posts/bench-1', warmup: 128, rounds, count: 128, marker: '正文段落', plugin:api2 ? 'ext.site-digest' : 'ext.reading-note' },
   // 搜索接口每分钟限 40 次。每个进程预热 8 次，另测 4 轮各 8 次，不调整应用限流。
   { path: '/api/search?q=bench', warmup: 8, rounds: 4, count: 8, marker: 'bench-1' },
 ]
@@ -74,12 +75,15 @@ async function sql(database, query) {
 
 // 同一个发布包，分别测量无插件和首页、正文各启用一个示例包的情况。
 async function seedPackages(database) {
-  const article = await readFile(new URL('../examples/plugins/reading-note-v1.mjx.json', import.meta.url))
+  const file = api2 ? 'site-digest.mjx.json' : 'reading-note-v1.mjx.json'
+  const data = await readFile(new URL('../examples/plugins/' + file, import.meta.url))
+  const article = api2 ? Buffer.from(JSON.stringify({...JSON.parse(data), slot:'article.after-content'})) : data
   const home = Buffer.from(JSON.stringify({...JSON.parse(article), id:'ext.home', slot:'home.after-hero'}))
   const bundles = {}
   for (const bytes of [article, home]) {
     bundles[JSON.parse(bytes).id] = {
       enabled:true, digest:createHash('sha256').update(bytes).digest('hex'), bundle:bytes.toString('base64'),
+      ...(api2 ? {epoch:1, grants:JSON.parse(bytes).permissions} : {}),
     }
   }
   await sql(database, {
@@ -146,6 +150,7 @@ async function batch(app, test, n, samples) {
       if (verify) assert.ok(result.text.includes(test.marker), app.label + ' ' + test.path + ' 缺少样例数据')
       if (verify && packages && test.plugin) {
         assert.equal(result.text.includes('data-extension="' + test.plugin + '"'), app.label === 'candidate')
+        if (api2 && app.label === 'candidate') assert.ok(result.text.includes('data-component="card"'))
       }
       if (samples) samples.push(result)
     }

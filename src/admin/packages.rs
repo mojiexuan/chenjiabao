@@ -5,13 +5,15 @@ use crate::plugins::packages::{self as registry, Command, Info, Panel, Preview};
 use axum::{
     Form,
     body::Bytes,
-    extract::rejection::FormRejection,
+    extract::{Path, rejection::FormRejection},
     response::{IntoResponse, Redirect},
 };
+use std::fmt::Write;
 use ui::*;
 
 pub(super) const PATH: &str = "/admin/plugins/packages";
 pub(super) const PREVIEW: &str = "/admin/plugins/packages/preview";
+pub(super) const DETAIL: &str = "/admin/plugins/packages/{id}";
 pub(super) const TITLE: &str = "第三方插件";
 
 pub(super) async fn page(
@@ -24,6 +26,33 @@ pub(super) async fn page(
     index(&s, &ctx, changed, None).await
 }
 
+pub(super) async fn detail(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<Context>,
+    Path(id): Path<String>,
+) -> Result<Response> {
+    ensure_admin(&ctx)?;
+    let (page, counts) = tokio::try_join!(
+        registry::admin_page(&s, &ctx, &id),
+        read::badges(&s.db, ctx.modules)
+    )?;
+    let back = btn(
+        &format!(r#"href="{PATH}#package-{}""#, esc(&id)),
+        "返回插件列表",
+        "arrow-left",
+        "secondary",
+    );
+    // Only the host's component renderer produces this fragment.
+    let body = format!(
+        r#"<article data-package-id="{}" class="[overflow-wrap:anywhere]">{}<div class="whitespace-pre-wrap text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{}</div></article>"#,
+        esc(&id),
+        heading("第三方插件", &page.name, &id, &back),
+        page.html
+    );
+    let full = shell::frame(&ctx, &format!("{PATH}/{id}"), &page.name, &body, counts);
+    Ok(document(&ctx, &page.name, &full))
+}
+
 pub(super) async fn preview(
     State(s): State<AppState>,
     Extension(ctx): Extension<Context>,
@@ -33,7 +62,8 @@ pub(super) async fn preview(
     match registry::preview(&s, &body).await {
         Ok(candidate) => {
             let body = review(&ctx, &candidate);
-            render(&s, &ctx, &body, StatusCode::OK).await
+            let counts = read::badges(&s.db, ctx.modules).await?;
+            Ok(render(&ctx, &body, StatusCode::OK, counts))
         }
         Err(err) => failed(&s, &ctx, err).await,
     }
@@ -62,12 +92,11 @@ async fn failed(s: &AppState, ctx: &Context, err: Error) -> Result<Response> {
     Err(err)
 }
 
-async fn render(s: &AppState, ctx: &Context, body: &str, status: StatusCode) -> Result<Response> {
-    let counts = read::badges(&s.db, ctx.modules).await?;
+fn render(ctx: &Context, body: &str, status: StatusCode, counts: (i64, i64)) -> Response {
     let full = shell::frame(ctx, PATH, TITLE, body, counts);
     let mut response = document(ctx, TITLE, &full);
     *response.status_mut() = status;
-    Ok(response)
+    response
 }
 
 async fn index(
@@ -76,7 +105,7 @@ async fn index(
     changed: Option<u64>,
     error: Option<Error>,
 ) -> Result<Response> {
-    let panel = registry::panel(s)?;
+    let (panel, counts) = tokio::try_join!(registry::panel(s), read::badges(&s.db, ctx.modules))?;
     let mut body = heading(
         "系统",
         TITLE,
@@ -129,7 +158,7 @@ async fn index(
     );
     body += &installed(ctx, &panel);
     body += &plugins::history(&panel.history);
-    render(s, ctx, &body, status).await
+    Ok(render(ctx, &body, status, counts))
 }
 
 fn review(ctx: &Context, candidate: &Preview) -> String {
@@ -139,6 +168,12 @@ fn review(ctx: &Context, candidate: &Preview) -> String {
             "upgrade",
             "确认升级",
             "升级会替换当前版本，保留原来的启停状态。",
+        )
+    } else if info.slot == "none" {
+        (
+            "install",
+            "确认安装",
+            "安装后会立即启用。此插件不在前台展示。",
         )
     } else {
         (
@@ -158,19 +193,25 @@ fn review(ctx: &Context, candidate: &Preview) -> String {
             "secondary",
         ),
     );
-    let extra = format!(
+    let mut extra = format!(
         r#"<input type="hidden" name="bundle" value="{}">
         <input type="hidden" name="digest" value="{}">"#,
         esc(&candidate.bundle),
         esc(&info.digest)
     );
+    let scope = if info.api == 2 {
+        extra += &grant_fields(info);
+        "插件在前台运行时可读取当前页的公开标题和路径。其他数据和功能由你逐项授权。插件无法直接访问文件、网络或数据库。每次运行最多使用 1 MiB 线性内存，并受指令预算限制。"
+    } else {
+        "插件只能读取公开页面的标题和路径，返回纯文本。它无法访问文件、网络或数据库。每次运行最多使用 1 MiB 线性内存，并受指令预算限制。"
+    };
     body += &format!(
         r#"<article data-package-id="{}" data-version="{}" class="panel">
           {}
           {}
           <div class="mt-6 border-t border-hairline pt-6">
             <h3 class="flex items-center gap-2 text-sm font-medium">{}沙箱权限</h3>
-            <p class="mt-2 text-sm leading-relaxed text-muted">插件只能读取公开页面的标题和路径，返回纯文本。它无法访问文件、网络或数据库。每次运行最多使用 1 MiB 线性内存，并受指令预算限制。</p>
+            <p class="mt-2 text-sm leading-relaxed text-muted">{scope}</p>
           </div>
           <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-hairline pt-6">
             <p class="max-w-xl text-sm leading-relaxed text-muted">请与发布者提供的 SHA-256 核对。文件摘要无法验证发布者身份，请仅安装来源可信的插件。</p>
@@ -237,6 +278,14 @@ fn row(ctx: &Context, revision: u64, info: &Info) -> String {
     let mut actions = button(toggle, style);
     if info.enabled {
         actions += &button("restart", "sm secondary");
+        if info.grants.iter().any(|g| g == "admin.page") {
+            actions += &btn(
+                &format!(r#"href="{PATH}/{id}" data-admin-page aria-describedby="name-{id}""#),
+                "插件页面",
+                "arrow-right",
+                "sm",
+            );
+        }
     }
     let confirm = format!(
         r#"<label class="flex items-start gap-2 text-sm leading-6">
@@ -260,7 +309,7 @@ fn row(ctx: &Context, revision: u64, info: &Info) -> String {
             <span class="status {tone}">{label}</span>{actions}
           </div>
         </div>
-        {}
+        {}{extensions}
         <details data-uninstall class="mt-4">
           <summary class="flex w-fit list-none items-center gap-1 py-1 text-xs text-muted hover:text-body">{}卸载插件</summary>
           <div class="panel mt-3">{remove}</div>
@@ -268,7 +317,12 @@ fn row(ctx: &Context, revision: u64, info: &Info) -> String {
         esc(&info.version),
         identity(info, None),
         metadata(info),
-        icon("trash-2", "size-3.5")
+        icon("trash-2", "size-3.5"),
+        extensions = if info.api == 2 {
+            permissions(ctx, revision, info)
+        } else {
+            String::new()
+        }
     )
 }
 
@@ -283,6 +337,150 @@ fn form(ctx: &Context, revision: u64, id: &str, action: &str, extra: &str, submi
         esc(&ctx.csrf),
         esc(id)
     )
+}
+
+// Preview and management share the same controls. A checked box always
+// represents a grant made by the administrator, never a manifest default.
+fn grant_fields(info: &Info) -> String {
+    if info.permissions.is_empty() {
+        return r#"<p class="text-sm text-muted">API 2 · 未申请扩展权限</p>"#.into();
+    }
+    let mut fields = String::from(
+        r#"<fieldset class="w-full min-w-0">
+        <legend class="text-sm font-medium">申请的权限</legend>
+        <p class="mt-1 text-sm leading-relaxed text-muted">只授予勾选的权限。取消勾选并保存即可撤销授权。</p>
+        <div class="ledger mt-4">"#,
+    );
+    for permission in &info.permissions {
+        let (field, label, note) = match permission.as_str() {
+            "data.site" => ("grant_site", "读取站点信息", "仅限公开的站点名称和简介。"),
+            "data.posts" => (
+                "grant_posts",
+                "读取最新文章",
+                "仅限最近 5 篇公开文章的标题和路径。",
+            ),
+            "ui.components" => (
+                "grant_components",
+                "展示自定义组件",
+                "使用站点提供的组件展示内容，不能插入任意 HTML 或脚本。",
+            ),
+            "admin.page" => (
+                "grant_admin",
+                "添加后台页面",
+                "仅超级管理员可从插件列表打开此页面。",
+            ),
+            "events.posts" => (
+                "grant_event_posts",
+                "订阅文章变更",
+                "接收文章变更通知，可能包含文章编号，不含正文。",
+            ),
+            "events.comments" => (
+                "grant_event_comments",
+                "订阅新评论",
+                "包含评论和文章编号、审核状态，涵盖后台回复，不含评论内容。",
+            ),
+            "events.links" => (
+                "grant_event_links",
+                "订阅友链申请",
+                "接收新申请通知，不含申请内容。",
+            ),
+            _ => continue,
+        };
+        let checked = if info.grants.contains(permission) {
+            " checked"
+        } else {
+            ""
+        };
+        let key = esc(permission);
+        let _ = write!(
+            fields,
+            r#"<label data-permission="{key}" class="flex cursor-pointer items-start gap-3 py-4 text-sm leading-6">
+            <input class="mt-1 size-4 shrink-0" type="checkbox" name="{field}" value="1" autocomplete="off"{checked}>
+            <span class="min-w-0"><span class="flex flex-wrap items-baseline gap-x-3 font-medium">{label}
+            <span class="break-all font-mono text-xs text-muted">{key}</span></span>
+            <span class="block text-muted">{note}</span></span></label>"#
+        );
+    }
+    fields + "</div></fieldset>"
+}
+
+fn permissions(ctx: &Context, revision: u64, info: &Info) -> String {
+    if info.permissions.is_empty() {
+        return format!(r#"<div class="mt-4">{}</div>"#, grant_fields(info));
+    }
+    let controls = form(
+        ctx,
+        revision,
+        &info.id,
+        "permissions",
+        &grant_fields(info),
+        &btn(r#"type="submit""#, "保存权限", "check", "sm"),
+    );
+    let mut html = format!(
+        r#"<details data-permissions class="group mt-4">
+        <summary aria-describedby="name-{}" class="flex w-fit list-none items-center gap-2 py-1 text-sm hover:text-body">
+          {}管理权限<span class="text-xs text-muted">已授权 {} / {} · API 2</span>{}
+        </summary>
+        <div class="panel mt-3">{controls}</div></details>"#,
+        esc(&info.id),
+        icon16("shield-check"),
+        info.grants.len(),
+        info.permissions.len(),
+        icon("chevron-down", "size-3.5 group-open:rotate-180"),
+    );
+    if info.permissions.iter().any(|p| p.starts_with("events.")) {
+        html += &events(info);
+    }
+    html
+}
+
+fn events(info: &Info) -> String {
+    let mut html = format!(
+        r#"<details data-events class="group mt-3">
+        <summary aria-describedby="name-{}" class="flex w-fit list-none items-center gap-2 py-1 text-sm hover:text-body">
+          {}事件记录<span class="text-xs text-muted">最近 {} 条</span>{}
+        </summary><div class="panel mt-3">"#,
+        esc(&info.id),
+        icon16("history"),
+        info.events.len(),
+        icon("chevron-down", "size-3.5 group-open:rotate-180"),
+    );
+    if info.events.is_empty() {
+        let hint = if !info.enabled {
+            "插件已停用，暂不接收事件。"
+        } else if !info.grants.iter().any(|g| g.starts_with("events.")) {
+            "尚未授权事件订阅。请在「管理权限」中选择要接收的事件。"
+        } else {
+            "尚未收到事件。"
+        };
+        return html + r#"<p class="text-sm text-muted">"# + hint + "</p></div></details>";
+    }
+    html += r#"<p class="mb-4 text-sm leading-relaxed text-muted">仅保留最近 10 条记录。保存权限、升级、停用或重启此插件都会清空记录。</p><ol class="ledger">"#;
+    for event in &info.events {
+        let label = match event.topic.as_str() {
+            "posts.changed" => "文章变更",
+            "comments.created" => "新评论",
+            "links.submitted" => "友链申请",
+            _ => "事件",
+        };
+        let (tone, status) = if event.ok {
+            ("status-ok", "已处理")
+        } else {
+            ("status-bad", "处理失败")
+        };
+        let _ = write!(
+            html,
+            r#"<li data-topic="{}" class="py-4 text-sm">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>{label}</span><span class="status {tone}">{status}</span>
+            <span class="break-all font-mono text-xs text-muted">{}</span></div>
+            <p class="mt-2 whitespace-pre-wrap leading-relaxed text-muted [overflow-wrap:anywhere]">{}</p></li>"#,
+            esc(&event.topic),
+            esc(&event.at),
+            esc(&event.text)
+        );
+    }
+    html + "</ol></div></details>"
 }
 
 fn identity(info: &Info, previous: Option<&str>) -> String {
@@ -305,6 +503,7 @@ fn identity(info: &Info, previous: Option<&str>) -> String {
 
 fn metadata(info: &Info) -> String {
     let slot = match info.slot.as_str() {
+        "none" => "不在前台展示",
         "home.after-hero" => "首页首屏下方",
         "article.before-content" => "文章正文前",
         "article.after-content" => "文章正文后",
@@ -345,19 +544,24 @@ fn metadata(info: &Info) -> String {
 mod tests {
     use super::*;
 
+    fn sample() -> Info {
+        let mut info = Info::default();
+        info.id = "ext.sample".into();
+        info.name = r#"<em>笔记</em> "&"#.into();
+        info.version = "2.0.0".into();
+        info.slot = "article.after-content".into();
+        info.requires = vec!["comments".into()];
+        info.dependents = vec!["ext.reader".into()];
+        info.digest = "a".repeat(64);
+        info.enabled = true;
+        info.bytes = 123;
+        info.api = 1;
+        info
+    }
+
     #[test]
     fn untrusted_names_are_plain_text_and_dependencies_link_to_their_owner() {
-        let info = Info {
-            id: "ext.sample".into(),
-            name: r#"<em>笔记</em> "&"#.into(),
-            version: "2.0.0".into(),
-            slot: "article.after-content".into(),
-            requires: vec!["comments".into()],
-            dependents: vec!["ext.reader".into()],
-            digest: "a".repeat(64),
-            enabled: true,
-            bytes: 123,
-        };
+        let info = sample();
         let title = identity(&info, Some("1.0.0"));
         assert!(!title.contains("<em>"));
         assert!(title.contains("&lt;em&gt;笔记&lt;/em&gt; &quot;&amp;"));
@@ -366,5 +570,43 @@ mod tests {
         assert!(data.contains("href=\"/admin/plugins#plugin-comments\""));
         assert!(data.contains("href=\"/admin/plugins/packages#package-ext.reader\""));
         assert!(data.contains(&info.digest));
+    }
+
+    #[test]
+    fn permission_form_only_preselects_existing_grants_in_the_request() {
+        let mut info = sample();
+        info.api = 2;
+        info.permissions = vec!["data.posts".into(), "admin.page".into()];
+        let fresh = grant_fields(&info);
+        assert_eq!(fresh.matches(r#"type="checkbox""#).count(), 2);
+        assert!(!fresh.contains(" checked"));
+
+        info.grants = vec!["data.posts".into(), "events.comments".into()];
+        let upgrade = grant_fields(&info);
+        let checked: Vec<_> = upgrade
+            .lines()
+            .filter(|line| line.contains(" checked"))
+            .collect();
+        assert_eq!(checked.len(), 1);
+        assert!(checked[0].contains(r#"name="grant_posts""#));
+        assert!(upgrade.contains(r#"name="grant_admin""#));
+        assert!(!upgrade.contains("grant_event_comments"));
+    }
+
+    #[test]
+    fn receipt_text_is_escaped_even_for_plugins_with_components() {
+        let mut info = sample();
+        info.api = 2;
+        info.grants = vec!["ui.components".into(), "events.comments".into()];
+        info.events.push(registry::Receipt {
+            topic: "comments.created".into(),
+            at: "2026-12-25 12:00".into(),
+            text: "<b>unsafe</b>".into(),
+            ok: true,
+        });
+        let log = events(&info);
+        assert!(log.contains(r#"data-topic="comments.created""#));
+        assert!(log.contains("&lt;b&gt;unsafe&lt;/b&gt;"));
+        assert!(!log.contains("<b>"));
     }
 }

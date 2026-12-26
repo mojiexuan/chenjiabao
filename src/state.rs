@@ -98,6 +98,7 @@ pub struct Shared {
     pub trust_proxy: bool,
     pub cpu: Arc<tokio::sync::Semaphore>,
     pub(crate) wasm_cpu: Arc<tokio::sync::Semaphore>,
+    pub(crate) wasm_events: crate::plugins::packages::Dispatcher,
 }
 impl Shared {
     pub async fn new(
@@ -141,6 +142,7 @@ impl Shared {
             production,
             base,
             redis,
+            wasm_events: Default::default(),
             rendered: Cache::builder()
                 .max_capacity(32 << 20)
                 .weigher(|_: &String, v: &Arc<crate::markdown::Rendered>| {

@@ -29,7 +29,8 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/admin` | 内容、素材、用户、站点管理 |
 | `/admin/themes` | 超级管理员切换前台主题 |
 | `/admin/plugins` | 超级管理员管理插件、依赖与操作记录 |
-| `/admin/plugins/packages` | 检查、安装、升级、启停与卸载第三方 WebAssembly 插件 |
+| `/admin/plugins/packages` | 管理第三方 WebAssembly 插件、权限和事件记录 |
+| `/admin/plugins/packages/{id}` | 已启用且获授权的插件后台页，仅超级管理员可访问 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
 
 ## 切换主题
@@ -56,7 +57,9 @@ CMS_DISABLED_PLUGINS=gallery,toolbox
 
 超级管理员进入 [第三方插件](http://127.0.0.1:3000/admin/plugins/packages) 或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](examples/plugins/reading-note-v1.mjx.json)，检查摘要和权限后确认安装。刷新文章页可见正文下方的阅读提示。再次上传 [2.0.0](examples/plugins/reading-note-v2.mjx.json) 即可试用升级。停用会保留包，卸载会删除包。
 
-WebAssembly 解释器随应用发布。安装和升级不需要重新编译或重启。依赖关系、版本、包及启停状态使用现有 PostgreSQL 存储。仅需传入公开标题和路径，插件只能返回纯文本，宿主负责转义和缓存。没有文件、网络、数据库和 WASI 接口。每次调用限制线性内存、执行预算和输出大小。沙箱与站点共享进程，请核对来源。详见 [插件包开发指南](docs/wasm-plugins.md)。
+API 1 仍然接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.mjx.json)。首次安装默认不勾选任何权限。可以分别授权读取站点简介、公开文章摘要、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整，原有页面无需修改。
+
+WebAssembly 解释器随应用发布。安装和升级不需要重新编译或重启。包、启停状态、授权与事件记录使用现有 PostgreSQL 存储。宿主负责数据筛选、HTML 渲染和缓存。没有文件、网络、直接数据库访问或 WASI 接口。每次调用限制线性内存、执行预算和输出大小。沙箱与站点共享进程，请核对来源。回退至仅支持 API 1 的版本前，先卸载所有 API 2 包，包括已停用的包。详见 [插件包开发指南](docs/wasm-plugins.md)。
 
 ## 从源码构建
 

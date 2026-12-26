@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { noteModule } from '../examples/plugins/build.mjs'
 import { session, formSession } from './session.mjs'
+import { testExtensions, testExtensionsBrowser } from './extensions.mjs'
 
 const path = '/admin/plugins/packages'
 const preview = path + '/preview'
@@ -61,9 +62,12 @@ export async function testPackages(base, pool, request, restart, withReplica) {
   }
 
   // Submit the actual inspected bytes, including whitespace and trailing newline.
-  const inspect = async (bytes, action) => {
+  const inspect = async (bytes, action, checked = []) => {
     const html = await upload(bytes)
     assert.ok(html.includes('data-action="' + action + '"'))
+    const fields = html.match(/<input\b[^>]*name="grant_[^>]*>/g) || []
+    assert.equal(fields.length, JSON.parse(bytes).permissions?.length || 0)
+    assert.deepEqual(fields.filter(tag => tag.includes(' checked')).map(tag => tag.match(/name="([^"]+)"/)[1]).sort(), checked)
     const hidden = name => {
       const input = html.match(/<input\b[^>]*>/g).find(tag => tag.includes('name="' + name + '"'))
       assert.ok(input, '确认页缺少字段 ' + name)
@@ -117,11 +121,13 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     await submit(install, 403, visitor)
     await submit({...install, _csrf:''}, 403)
     await submit({...install, id:'ext.some-other'}, 400)
+    await submit({...install, grant_admin:'1'}, 400)
     await submit({...install, digest:'0'.repeat(64)}, 400)
     await submit({...install, bundle:second.toString('base64')}, 400)
     const invalid = pack({wasm:'AGFzbQEAAAA='})
     await submit({...install, bundle:invalid.toString('base64'), digest:digest(invalid)}, 400)
     await submit(install)
+    await submit({action:'permissions', grant_site:'1'}, 400)
     await submit({...install, revision:revision - 1}, 409)
     await upload(first, 400)
     const installed = await request(article)
@@ -213,6 +219,7 @@ export async function testPackages(base, pool, request, restart, withReplica) {
       assert.deepEqual(JSON.parse(text.replaceAll('&quot;', '"')), {title, path:url})
     }
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
+    await testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit})
   } finally {
     await reader.remove()
     await owner.remove()
@@ -279,6 +286,7 @@ export async function testPackagesBrowser(browser, base, pool) {
     assert.equal(await card.count(), 0)
     await site.goto('/posts/browser-article')
     assert.equal(await extension.count(), 0)
+    await testExtensionsBrowser({editor, site, form, post, fits})
   } finally {
     await mobile.close()
     await desktop.close()

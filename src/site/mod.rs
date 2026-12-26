@@ -101,7 +101,7 @@ fn external(url: &str) -> String {
 fn slug(v: &V) -> String {
     encode(v.text("slug"))
 }
-fn encode(input: &str) -> String {
+pub(crate) fn encode(input: &str) -> String {
     form_urlencoded::byte_serialize(input.as_bytes())
         .collect::<String>()
         .replace('+', "%20")

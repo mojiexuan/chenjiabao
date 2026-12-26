@@ -109,7 +109,7 @@ impl Program {
         })
     }
 
-    /// Return plain text. The host renderer must escape it for the destination.
+    /// Untrusted UTF-8. The host validates the selected API and escapes output.
     pub(crate) fn render(&self, input: &str) -> Result<String> {
         if input.len() > MAX_INPUT_BYTES {
             return Err(Error::bad_request("插件输入超过 4096 字节"));

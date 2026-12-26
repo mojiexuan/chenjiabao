@@ -175,9 +175,17 @@ pub async fn show(
     if data["post"].is_null() {
         return Err(Error::not_found());
     }
-    let comments =
-        comments::for_article(&state, &ctx, &data, uri.query().unwrap_or_default()).await?;
     let post = &data["post"];
+    let comments = comments::for_article(&state, &ctx, &data, uri.query().unwrap_or_default());
+    let (comments, extension) = if let Some(plan) = &state.packages.articles {
+        let (comments, extension) = tokio::join!(
+            comments,
+            plan.render(&state, &ctx.settings, post.text("title"), &path)
+        );
+        (comments?, extension)
+    } else {
+        (comments.await?, None)
+    };
     let (toc, drawer) = contents(data["toc"].list());
     let view = Article {
         theme: ctx.theme,
@@ -190,9 +198,7 @@ pub async fn show(
     let mut before = extensions.render(Slot::BeforeContent, &view);
     let mut after = extensions.render(Slot::AfterContent, &view);
     let mut tail = extensions.render(Slot::AfterArticle, &view);
-    if let Some(plan) = &state.packages.articles
-        && let Some(output) = plan.render(&state, post.text("title"), &path).await
-    {
+    if let Some(output) = extension {
         before.push_str(&output.before);
         after.push_str(&output.after);
         tail.push_str(&output.tail);

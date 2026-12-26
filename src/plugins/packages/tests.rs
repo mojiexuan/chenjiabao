@@ -17,6 +17,8 @@ fn package(id: &str, body: &str, enabled: bool) -> Stored {
         bundle: STANDARD.encode(&json),
         digest: hex::encode(Sha256::digest(json)),
         enabled,
+        grants: Vec::new(),
+        epoch: 0,
     }
 }
 
@@ -60,6 +62,72 @@ fn replicas_recreate_all_changed_modules_and_reuse_untouched_ones() {
     }
 }
 
+#[test]
+fn persisted_permissions_are_bound_to_manifest_and_revision() {
+    let mut raw = package("ext.audit", "i64.const 0", true);
+    let mut manifest: serde_json::Value = serde_json::from_slice(&raw.bytes().unwrap()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&raw)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .len(),
+        3
+    );
+    manifest["api"] = json!(2);
+    manifest["slot"] = json!("none");
+    manifest["permissions"] = json!(["admin.page", "events.posts"]);
+    let bytes = serde_json::to_vec(&manifest).unwrap();
+    raw.bundle = STANDARD.encode(&bytes);
+    raw.digest = hex::encode(Sha256::digest(&bytes));
+    let load = |bundle: &Stored| {
+        Library::build(
+            5,
+            &[],
+            &Bundles::from([("ext.audit".into(), bundle.clone())]),
+            None,
+            Some(&HashSet::new()),
+        )
+    };
+    assert!(load(&raw).is_err());
+    raw.epoch = 6;
+    assert!(load(&raw).is_err());
+    raw.epoch = 5;
+    raw.grants = vec!["admin.page".into()];
+    let active = load(&raw).unwrap();
+    assert!(active.home.is_none() && active.articles.is_none());
+    for bad in [
+        vec!["admin.page", "admin.page"],
+        vec!["data.posts"],
+        vec!["admin.root"],
+    ] {
+        raw.grants = bad.into_iter().map(String::from).collect();
+        let bundles = Bundles::from([("ext.audit".into(), raw.clone())]);
+        assert!(Library::build(5, &[], &bundles, Some(&active), Some(&HashSet::new())).is_err());
+        assert!(Library::build(5, &[], &bundles, None, None).is_err());
+        raw.enabled = false;
+        assert!(load(&raw).is_err());
+        raw.enabled = true;
+    }
+}
+
+#[test]
+fn api_1_rejects_permission_fields_and_keeps_its_storage_format() {
+    let raw = package("ext.legacy", "i64.const 0", true);
+    let bytes = raw.bytes().unwrap();
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    for field in [json!([]), json!(null), json!(["data.posts"])] {
+        value["permissions"] = field;
+        assert!(parse(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+    assert_eq!(parse(&bytes).unwrap().0.api, 1);
+    let encoded = serde_json::to_value(&raw).unwrap();
+    assert_eq!(
+        encoded,
+        json!({"bundle":raw.bundle,"digest":raw.digest,"enabled":true})
+    );
+}
+
 #[tokio::test]
 async fn busy_workers_skip_an_uncached_slot_and_recover_on_next_request() {
     let mut shared = crate::state::Shared::from_parts(
@@ -94,13 +162,24 @@ async fn busy_workers_skip_an_uncached_slot_and_recover_on_next_request() {
     );
     let plan = state.packages.articles.as_ref().unwrap();
     let busy = state.wasm_cpu.acquire().await.unwrap();
-    assert!(plan.render(&state, "<Post>", "/p").await.is_none());
+    let settings = json!({});
+    assert!(
+        plan.render(&state, &settings, "<Post>", "/p")
+            .await
+            .is_none()
+    );
     drop(busy);
-    let first = plan.render(&state, "<Post>", "/p").await.unwrap();
+    let first = plan
+        .render(&state, &settings, "<Post>", "/p")
+        .await
+        .unwrap();
     assert!(first.after.contains("&lt;Post&gt;"));
     let _busy = state.wasm_cpu.acquire().await.unwrap();
     assert!(Arc::ptr_eq(
         &first,
-        &plan.render(&state, "<Post>", "/p").await.unwrap()
+        &plan
+            .render(&state, &settings, "<Post>", "/p")
+            .await
+            .unwrap()
     ));
 }

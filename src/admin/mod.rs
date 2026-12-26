@@ -59,6 +59,7 @@ pub fn router() -> Router<AppState> {
     .route(plugins::PATH, get(plugins::page).post(plugins::change))
     .route(packages::PATH, get(packages::page).post(packages::change))
     .route(packages::PREVIEW, axum::routing::post(packages::preview))
+    .route(packages::DETAIL, get(packages::detail))
     .route(ENCODED_API, any(api))
 }
 
@@ -236,7 +237,20 @@ async fn api(
         ("POST", ["posts", id, "toggle"]) => posts::toggle(db, id_of(id)?, &b).await?,
         ("POST", ["bulk", kind]) => write::bulk(db, kind, &b).await?,
         ("POST", ["albums", id, "photos"]) => write::photos(db, id_of(id)?, &b).await?,
-        ("POST", ["comments", "reply"]) => write::reply(db, user, &b).await?,
+        ("POST", ["comments", "reply"]) => {
+            let (id, post_id) = write::reply(db, user, &b).await?;
+            // The native AdminChanged notification below already invalidates
+            // the public cache. Give guest subscribers the new comment ID too.
+            s.packages.emit(
+                &s,
+                Event::CommentCreated {
+                    id,
+                    post_id,
+                    approved: true,
+                },
+            );
+            json!({"ok":true})
+        }
         ("PUT", ["settings"]) => {
             if b.as_object()
                 .is_some_and(|obj| obj.keys().any(|key| !ctx.modules.setting_enabled(key)))

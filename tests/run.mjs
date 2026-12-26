@@ -159,7 +159,7 @@ try {
       await testPluginCenterBrowser(browser,base,pool)
       console.log('通过插件中心无脚本表单、操作日志、移动端与深浅色浏览器测试')
       await testPackagesBrowser(browser,base,pool)
-      console.log('通过第三方插件无脚本上传、确认、升级与卸载浏览器测试')
+      console.log('通过第三方插件无脚本上传、升级、授权、组件、后台页面与卸载浏览器测试')
       await stop()
       await launch({...settings,CMS_DISABLED_PLUGINS:modules.join(',')})
       await testDisabledBrowser(browser,base,pool)
@@ -215,7 +215,7 @@ try {
         await stop()
         await launch({...pluginSettings, ...overrides})
         return () => execFileSync(exe, ['--list-active-plugins'], {
-          ...args, encoding:'utf8', env:{...pluginSettings,...overrides},
+          ...args, encoding:'utf8', stdio:['ignore','pipe','pipe'], env:{...pluginSettings,...overrides},
         })
       }
       await testPlugins(pluginPool,request,ids => restart({CMS_DISABLED_PLUGINS:ids.join(',')}))
@@ -232,7 +232,7 @@ try {
       await testPluginCenter(base,pluginPool,request,restart,withReplica)
       console.log('通过插件中心权限、在线启停、配置、依赖、持久化、并发与多实例同步测试')
       await testPackages(base,pluginPool,request,restart,withReplica)
-      console.log('通过插件包权限、安装、升级回滚、依赖、跨进程同步与卸载测试')
+      console.log('通过插件安装、升级回滚、依赖、跨进程同步、授权、数据隔离、组件、后台页面与事件订阅测试')
     } finally {
       await pluginPool.end()
     }

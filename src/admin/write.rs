@@ -2,16 +2,13 @@ use super::*;
 use crate::account::{delete_object, email_hash, encrypt_email};
 use validate::*;
 
-pub async fn reply(db: &PgPool, user: &Value, b: &Value) -> Result<Value> {
+pub async fn reply(db: &PgPool, user: &Value, b: &Value) -> Result<(i32, i32)> {
     let email = text(user, "email");
-    let res=sqlx::query("INSERT INTO comments(post_id,parent_id,author_name,author_email,author_email_hash,content,status,is_author)
-        SELECT post_id,id,$3,$4,$5,$6,'approved',true FROM comments WHERE id=$2 AND post_id=$1")
+    sqlx::query_as("INSERT INTO comments(post_id,parent_id,author_name,author_email,author_email_hash,content,status,is_author)
+        SELECT post_id,id,$3,$4,$5,$6,'approved',true FROM comments WHERE id=$2 AND post_id=$1 RETURNING id,post_id")
         .bind(id(&b["postId"])?).bind(id(&b["parentId"])?).bind(text(user,"name").chars().take(60).collect::<String>())
-        .bind(encrypt_email(email)).bind(email_hash(email)).bind(string(b,"content",2000,true)?).execute(db).await?;
-    if res.rows_affected() == 0 {
-        return Err(Error::not_found());
-    }
-    Ok(json!({"ok":true}))
+        .bind(encrypt_email(email)).bind(email_hash(email)).bind(string(b,"content",2000,true)?)
+        .fetch_optional(db).await?.ok_or_else(Error::not_found)
 }
 
 pub async fn patch(db: &PgPool, kind: &str, record: i32, b: &Value) -> Result<Value> {

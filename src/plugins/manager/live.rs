@@ -176,6 +176,10 @@ impl Live {
 }
 
 impl Manager {
+    pub(crate) fn current_state(&self) -> AppState {
+        self.current.load().state.clone()
+    }
+
     fn new(shared: Arc<Shared>, policy: Policy, config: Config) -> Result<Arc<Self>> {
         let initial = Candidate::prepare(&policy, config, None)?;
         tracing::info!(
@@ -325,6 +329,8 @@ async fn commit(
     edit(&mut config, &manager.policy, &old.state.packages)?;
     let next = manager.prepare(config, &old).await?;
     if write_bundles {
+        let record = next.config.history.first().ok_or_else(Error::internal)?;
+        packages::reset_receipts(&mut tx, &record.id, &next.state.packages).await?;
         if next.config.bundles.is_empty() {
             sqlx::query("DELETE FROM site_settings WHERE key='pluginPackages'")
                 .execute(&mut *tx)

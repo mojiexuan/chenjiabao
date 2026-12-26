@@ -1,7 +1,7 @@
-//! Only the two public fields below cross into the guest. Output is escaped
-//! before it is cached and can only be placed in a fixed text container.
-use super::{Loaded, SLOTS};
-use crate::{AppState, esc, plugins::sandbox::MAX_INPUT_BYTES};
+//! A plan and its cache belong to one immutable grant set. Only public,
+//! host-rendered fragments are shared. Admin pages never use this cache.
+use super::{Loaded, SLOTS, api};
+use crate::{AppState, Context, Error, Result, esc, plugins::sandbox::MAX_INPUT_BYTES};
 use moka::future::Cache;
 use std::{
     fmt::Write,
@@ -18,6 +18,7 @@ pub(crate) struct Blocks {
 
 pub(crate) struct Plan {
     plugins: Arc<[Loaded]>,
+    needs: api::Needs,
     cache: Cache<String, Arc<Blocks>>,
 }
 
@@ -44,19 +45,28 @@ impl Plan {
                     as u32
             })
             .build();
-        Some(Self { plugins, cache })
+        let needs = api::Needs::collect(plugins.iter().map(|p| &p.info));
+        Some(Self {
+            plugins,
+            cache,
+            needs,
+        })
     }
 
     pub(crate) async fn render(
         &self,
         state: &AppState,
+        settings: &serde_json::Value,
         title: &str,
         path: &str,
     ) -> Option<Arc<Blocks>> {
-        let key = input(title, path);
-        if key.len() > MAX_INPUT_BYTES {
+        let page = input(title, path);
+        let len = page.len();
+        if len > MAX_INPUT_BYTES {
             return None;
         }
+        let data = self.needs.load(state, settings).await;
+        let key = data.key(page);
         // Concurrent misses for this exact public input share a single job.
         // Never cache a result caused by worker pressure or cancellation.
         self.cache
@@ -69,9 +79,11 @@ impl Plan {
                 .map_err(|_| ())?
                 .map_err(|_| ())?;
                 let plugins = self.plugins.clone();
+                let title = title.to_owned();
+                let path = path.to_owned();
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    Arc::new(render(&plugins, &key))
+                    Arc::new(render(&plugins, &key[..len], &data, &title, &path))
                 })
                 .await
                 .map_err(|_| ())
@@ -81,14 +93,26 @@ impl Plan {
     }
 }
 
-fn render(plugins: &[Loaded], input: &str) -> Blocks {
+fn render(
+    plugins: &[Loaded],
+    input: &str,
+    data: &api::Snapshot,
+    title: &str,
+    path: &str,
+) -> Blocks {
     let mut blocks = Blocks::default();
     for plugin in plugins {
         let info = &plugin.info;
         let Some(program) = plugin.program.as_ref() else {
             continue;
         };
-        let value = catch_unwind(AssertUnwindSafe(|| program.render(input)));
+        let value = catch_unwind(AssertUnwindSafe(|| {
+            if info.api == 1 {
+                program.render(input).map(|text| esc(&text))
+            } else {
+                data.render(info, program, "page", title, path)
+            }
+        }));
         let Ok(Ok(text)) = value else {
             tracing::warn!(plugin=%info.id, "第三方插件运行失败，已跳过该输出");
             continue;
@@ -107,12 +131,52 @@ fn render(plugins: &[Loaded], input: &str) -> Blocks {
         } else {
             "prose-column"
         };
+        let extra = if info.api == 2 {
+            " [overflow-wrap:anywhere]"
+        } else {
+            ""
+        };
         let _ = write!(
             target,
-            r#"<aside data-extension="{}" class="{class} mt-8 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{}</aside>"#,
-            info.id,
-            esc(&text)
+            r#"<aside data-extension="{}" class="{class} mt-8 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted{extra}">{}</aside>"#,
+            info.id, text
         );
     }
     blocks
+}
+
+pub(crate) struct AdminPage {
+    pub name: String,
+    pub html: String,
+}
+
+pub(crate) async fn admin_page(state: &AppState, ctx: &Context, id: &str) -> Result<AdminPage> {
+    let entry = state
+        .packages
+        .entries
+        .get(id)
+        .filter(|p| p.info.enabled && p.info.allows(api::ADMIN))
+        .ok_or_else(Error::not_found)?;
+    let program = entry.program.clone().ok_or_else(Error::not_found)?;
+    let info = entry.info.clone();
+    let data = api::Needs::collect(std::iter::once(&info))
+        .load(state, &ctx.settings)
+        .await;
+    let permit = state.wasm_cpu.clone().try_acquire_owned().map_err(|_| {
+        Error::new(
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "插件繁忙，请稍后重试",
+        )
+    })?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let path = format!("/admin/plugins/packages/{}", info.id);
+        let html = data.render(&info, &program, "admin", &info.name, &path)?;
+        Ok(AdminPage {
+            name: info.name,
+            html,
+        })
+    })
+    .await
+    .map_err(|_| Error::internal())?
 }

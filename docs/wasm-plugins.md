@@ -2,6 +2,8 @@
 
 第三方插件是带清单的 WebAssembly 模块。程序内置解释器、后台界面和全部静态资源。发布时复制目标平台的一个可执行文件即可，已安装的包跟随 PostgreSQL 备份。运行环境无需插件目录、Node.js 或独立 Wasm 服务。
 
+本文以 API 1 的纯文本插件为例。需要读取公开数据、组合前台组件、提供后台页或接收事件时，参考 [API 2 扩展开发指南](plugin-api-v2.md)。两种接口共用文件格式、内存约定、运行预算和管理流程。示例「阅读小记」的两个发行版本都使用 API 1。
+
 ## 试装和升级
 
 1. 用超级管理员账号进入 `/admin/plugins/packages`，或按 `Ctrl+K` 搜索“插件包”。上传 [阅读小记 1.0.0](../examples/plugins/reading-note-v1.mjx.json)，点击“检查插件包”。
@@ -26,7 +28,7 @@
 ```
 
 - `id` 在升级时保持一致。以 `ext.` 开头，后接一个小写英文字母，其余字符可用小写英文字母、数字和短横线，总长最多 40。名称最多 48 个字符。
-- `version` 为三个数字段的稳定语义版本号。接口版本 `api` 固定为整数 1。清单拒绝未知字段。
+- `version` 为三个数字段的稳定语义版本号。接口版本 `api` 为整数 1 或 2。只有 API 2 允许且要求提供 `permissions` 数组。清单拒绝未知字段。
 - `requires` 是至多 8 个互不重复的插件 ID，可以引用内置插件或其他第三方插件。不得引用自身、形成循环或指向不存在的插件。已启用插件的依赖也必须启用。依赖声明只影响可用性与顺序，不提供数据访问权限。
 - `wasm` 是原始 Wasm 二进制的标准 Base64 字符串，保留填充。原始模块上限 64 KiB，完整文件上限 96 KiB，站点最多安装 12 个包。
 - 每个模块选择一个 `slot`。同一位置优先按依赖顺序渲染，在可选项目中按 ID 升序决定先后。
@@ -37,6 +39,7 @@
 | `article.before-content` | 文章正文之前 |
 | `article.after-content` | 文章正文之后 |
 | `article.after-article` | 文章底部，内置推荐之后 |
+| `none` | 关闭前台展示，仅限 API 2 |
 
 ## 编写模块
 
@@ -86,7 +89,7 @@ node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json
 
 上线前在目标环境运行 `./chenjiabao --list-active-plugins` 检查实际启用状态。该命令验证模块但不调用来宾渲染函数。仅查看内置注册表时可使用离线命令 `--list-plugins`。若打算通过 `CMS_DISABLED_PLUGINS` 强制关闭某个内置依赖，请先在管理中心停用依赖它的第三方插件。缺失依赖会阻止候选配置启动。
 
-第四阶段程序忽略第三方包。回退后不会渲染来宾内容，数据库中的包会保留。再次升级前请检查其依赖是否仍有效。若需要彻底移除插件，应先在第五阶段管理界面中卸载。恢复数据库时保持两个配置键来自同一次备份。
+多实例升级时，先将全部实例升级至支持 API 2 的版本，再安装新接口的包。回退到 [第五阶段](https://github.com/mojiexuan/chenjiabao/commit/195d1d257e07eb948687f57177bf12bdfed51ffe) 前，在新版管理界面先处理依赖者并卸载全部 API 2 插件。仅停用仍会保留新版包结构，旧程序无法载入。用第五阶段的 `--list-active-plugins` 验证通过后再换回旧程序。第四阶段程序会忽略第三方包。若通过数据库备份回退，请将 `pluginCenter`、`pluginPackages` 和 `pluginEvents.*` 一起还原至同一时点。
 
 ## 性能复测
 
@@ -94,4 +97,5 @@ node examples/plugins/pack.mjs manifest.json plugin.wasm output.mjx.json
 
 ```sh
 BENCH_PACKAGES=1 BENCH_CONCURRENCY=64 node tests/bench.mjs ./chenjiabao ./chenjiabao
+BENCH_API2=1 BENCH_CONCURRENCY=64 node tests/bench.mjs ./chenjiabao ./chenjiabao
 ```

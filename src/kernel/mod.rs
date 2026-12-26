@@ -45,6 +45,7 @@ impl Extensions {
 impl AppState {
     pub fn emit(&self, event: Event<'_>) {
         self.extensions.events.publish(self, event);
+        self.packages.emit(self, event);
     }
 }
 

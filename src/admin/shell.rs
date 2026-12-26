@@ -48,7 +48,11 @@ pub fn nav_items(modules: Modules) -> Vec<Nav> {
 }
 
 pub fn menu(path: &str) -> Option<Nav> {
-    if path == packages::PATH {
+    if path == packages::PATH
+        || path
+            .strip_prefix(packages::PATH)
+            .is_some_and(|s| s.starts_with('/'))
+    {
         return Some((packages::PATH, packages::TITLE, "lucide:package"));
     }
     if path == plugins::PATH {
@@ -121,6 +125,11 @@ fn breadcrumbs(path: &str, title: &str) -> String {
     let (to, label, _) = menu(path).unwrap_or(NAV[0].1[0]);
     let label = if path == to {
         label.to_owned()
+    } else if to == packages::PATH {
+        format!(
+            r#"<span class="hidden shrink-0 items-center sm:flex"><a href="{to}" class="link-line text-muted">{label}</a>{sep}</span><span class="truncate font-medium">{}</span>"#,
+            esc(title)
+        )
     } else {
         format!(
             r#"<a href="{to}" class="link-line shrink-0 text-muted">{label}</a>{sep}<span class="truncate font-medium">{}</span>"#,

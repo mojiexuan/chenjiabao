@@ -1,8 +1,13 @@
 //! Uploaded data never becomes a host path, Rust plugin, HTML template or SQL.
+mod api;
+mod components;
+mod events;
 mod render;
 #[cfg(test)]
 mod tests;
-pub(crate) use render::Plan;
+pub(super) use events::reset_receipts;
+pub(crate) use events::{Dispatcher, Receipt};
+pub(crate) use render::{Plan, admin_page};
 
 use super::{
     PLUGINS,
@@ -35,9 +40,22 @@ struct Package {
     name: String,
     version: String,
     api: u16,
+    #[serde(default, deserialize_with = "permissions")]
+    permissions: Option<Vec<String>>,
     slot: String,
     requires: Vec<String>,
     wasm: String,
+}
+
+// Missing is distinct from null. Legacy packages cannot request capabilities.
+fn permissions<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error> {
+    Vec::deserialize(d).map(Some)
+}
+
+fn zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -46,6 +64,10 @@ pub(super) struct Stored {
     bundle: String,
     digest: String,
     enabled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grants: Vec<String>,
+    #[serde(default, skip_serializing_if = "zero")]
+    epoch: u64,
 }
 
 pub(super) type Bundles = BTreeMap<String, Stored>;
@@ -59,11 +81,24 @@ pub(crate) struct Command {
     bundle: Option<String>,
     digest: Option<String>,
     confirm: Option<String>,
+    grant_site: Option<String>,
+    grant_posts: Option<String>,
+    grant_components: Option<String>,
+    grant_admin: Option<String>,
+    grant_event_posts: Option<String>,
+    grant_event_comments: Option<String>,
+    grant_event_links: Option<String>,
     _csrf: Option<String>,
 }
 
 #[derive(Clone)]
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct Info {
+    pub api: u16,
+    pub permissions: Vec<String>,
+    pub grants: Vec<String>,
+    pub events: Vec<Receipt>,
+    epoch: u64,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -103,6 +138,7 @@ pub(crate) struct Library {
     entries: BTreeMap<String, Loaded>,
     pub(crate) home: Option<Plan>,
     pub(crate) articles: Option<Plan>,
+    listeners: events::Listeners,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -143,9 +179,13 @@ fn parse(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
         return Err(Error::bad_request("插件名应为 1 至 48 个可显示字符"));
     }
     version(&p.version)?;
-    if p.api != 1 || !SLOTS.contains(&p.slot.as_str()) {
+    if !matches!((p.api, &p.permissions), (1, None) | (2, Some(_)))
+        || !(SLOTS.contains(&p.slot.as_str()) || p.api == 2 && p.slot == "none")
+    {
         return Err(Error::bad_request("插件接口版本或显示位置不受支持"));
     }
+    let permissions = p.permissions.unwrap_or_default();
+    api::validate(&permissions)?;
     let mut seen = BTreeSet::new();
     if p.requires.len() > 8
         || p.requires.iter().any(|id| {
@@ -164,6 +204,11 @@ fn parse(bytes: &[u8]) -> Result<(Info, Vec<u8>)> {
     }
     Ok((
         Info {
+            api: p.api,
+            permissions,
+            grants: Vec::new(),
+            events: Vec::new(),
+            epoch: 0,
             id: p.id,
             name: p.name.trim().to_owned(),
             version: p.version,
@@ -185,7 +230,11 @@ fn compile(info: &Info, wasm: &[u8]) -> Result<Arc<Program>> {
     } else {
         "/posts/example"
     };
-    program.render(&render::input("示例标题", sample))?;
+    if info.api == 1 {
+        program.render(&render::input("示例标题", sample))?;
+    } else {
+        api::probe(&program, info, sample)?;
+    }
     Ok(Arc::new(program))
 }
 
@@ -277,14 +326,21 @@ impl Library {
             let mut loaded = if let Some(old) = previous.and_then(|p| p.entries.get(id))
                 && old.info.digest == raw.digest
                 && old.info.enabled == raw.enabled
+                && old.info.grants == raw.grants
+                && old.info.epoch == raw.epoch
                 && !changed.is_some_and(|events| events.contains(id.as_str()))
             {
                 old.clone()
             } else {
-                let (info, wasm) = parse(&bytes)?;
+                let (mut info, wasm) = parse(&bytes)?;
                 if info.id != *id {
                     return Err(Error::bad_request("插件标识不一致"));
                 }
+                if (info.api == 2) != (raw.epoch > 0) || raw.epoch > revision {
+                    return Err(Error::bad_request("插件授权版本无效"));
+                }
+                info.epoch = raw.epoch;
+                info.authorize(raw.grants.clone())?;
                 // A list operation never executes a guest. A disabled module
                 // is only probed when its replacement is submitted for review.
                 // No compiled code for it survives deactivation.
@@ -313,13 +369,19 @@ impl Library {
             .map(|id| &entries[*id])
             .filter(|p| p.program.is_some());
         let home = Plan::new(enabled.clone().filter(|p| p.info.slot == SLOTS[0]));
-        let articles = Plan::new(enabled.filter(|p| p.info.slot != SLOTS[0]));
+        let articles = Plan::new(
+            enabled
+                .clone()
+                .filter(|p| SLOTS[1..].contains(&p.info.slot.as_str())),
+        );
+        let listeners = events::Listeners::new(enabled);
         Ok(Self {
             revision,
             native,
             entries,
             home,
             articles,
+            listeners,
         })
     }
 
@@ -330,6 +392,13 @@ impl Library {
                 return Err(Error::bad_request("升级包的版本必须高于当前版本"));
             }
             info.enabled = old.info.enabled;
+            info.grants = old
+                .info
+                .grants
+                .iter()
+                .filter(|g| info.permissions.contains(g))
+                .cloned()
+                .collect();
         }
         info.dependents = self.dependents(&info.id);
         resolve(
@@ -367,17 +436,20 @@ impl Library {
         for p in self.entries.values().map(|p| &p.info) {
             let status = if p.enabled { "enabled" } else { "disabled" };
             println!(
-                "{status}\t{}\t{}\tapi=1\twasm\trequires=[{}]",
+                "{status}\t{}\t{}\tapi={}\twasm\trequires=[{}]",
                 p.id,
                 p.version,
+                p.api,
                 p.requires.join(",")
             );
         }
     }
 }
 
-pub(crate) fn panel(state: &AppState) -> Result<Panel> {
-    manager::package_panel(state)
+pub(crate) async fn panel(state: &AppState) -> Result<Panel> {
+    let mut panel = manager::package_panel(state)?;
+    events::populate(state, &mut panel.entries).await?;
+    Ok(panel)
 }
 
 pub(crate) async fn preview(state: &AppState, body: &[u8]) -> Result<Preview> {
@@ -414,12 +486,16 @@ impl Command {
             return Err(Error::bad_request("第三方插件标识无效"));
         }
         let action = self.action.as_str();
+        let grants = self.grants()?;
+        let epoch = self.revision.checked_add(1).ok_or_else(Error::internal)?;
         if action == "install" || action == "upgrade" {
             let missing = || Error::bad_request("请重新上传并检查插件包");
             let mut raw = Stored {
                 bundle: self.bundle.ok_or_else(missing)?,
                 digest: self.digest.ok_or_else(missing)?,
                 enabled: true,
+                grants: Vec::new(),
+                epoch: 0,
             };
             let (mut info, _) = parse(&raw.bytes()?)?;
             if info.id != self.id
@@ -429,19 +505,37 @@ impl Command {
                 return Err(Error::bad_request("插件包与本次安装操作不匹配"));
             }
             raw.enabled = info.enabled;
+            info.authorize(grants)?;
+            raw.grants = info.grants;
+            if info.api == 2 {
+                raw.epoch = epoch;
+            }
             stored.insert(self.id, raw);
             return Ok(());
         }
         if self.bundle.is_some()
             || self.digest.is_some()
             || (action != "uninstall" && self.confirm.is_some())
+            || (action != "permissions" && !grants.is_empty())
         {
             return Err(Error::bad_request("插件操作参数无效"));
         }
         let p = stored
             .get_mut(&self.id)
             .ok_or_else(|| Error::bad_request("插件未安装"))?;
+        if p.epoch != 0 {
+            p.epoch = epoch;
+        }
         match action {
+            "permissions" if p.epoch != 0 => {
+                let info = &current
+                    .entries
+                    .get(&self.id)
+                    .ok_or_else(Error::internal)?
+                    .info;
+                info.check_grants(&grants)?;
+                p.grants = grants;
+            }
             "enable" if !p.enabled => p.enabled = true,
             "disable" if p.enabled => p.enabled = false,
             "restart" if p.enabled => (),

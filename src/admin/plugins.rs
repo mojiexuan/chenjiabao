@@ -133,6 +133,7 @@ pub(super) fn action_label(action: &str) -> &'static str {
         "reset" => "恢复默认配置",
         "install" => "安装",
         "upgrade" => "升级",
+        "permissions" => "更新权限",
         "uninstall" => "卸载",
         _ => "更新",
     }

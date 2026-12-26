@@ -7,6 +7,9 @@ const native = new Set([
   'comments', 'gallery', 'links', 'toolbox', 'article.copy-code', 'article.related',
 ])
 const slots = ['home.after-hero', 'article.before-content', 'article.after-content', 'article.after-article']
+const permissions = new Set([
+  'data.site', 'data.posts', 'ui.components', 'admin.page', 'events.posts', 'events.comments', 'events.links',
+])
 const validId = id => typeof id === 'string' && /^ext\.[a-z][a-z0-9-]{0,35}$/.test(id)
 
 function read(path, limit) {
@@ -20,6 +23,7 @@ function read(path, limit) {
 function manifest(path) {
   const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(read(path, 96)))
   const fields = ['id','name','version','api','slot','requires']
+  if (data?.api === 2) fields.push('permissions')
   if (!data || Object.keys(data).length !== fields.length || !fields.every(k => Object.hasOwn(data, k))) {
     throw Error('清单须且仅须包含 ' + fields.join('、'))
   }
@@ -32,12 +36,21 @@ function manifest(path) {
       !version.split('.').every(v => /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) < 2n ** 64n)) {
     throw Error('请使用 1.0.0 这样的稳定版本号')
   }
-  if (api !== 1 || !slots.includes(slot)) throw Error('不支持指定的 API 版本或展示位置')
+  if (![1,2].includes(api) || !(slots.includes(slot) || (api === 2 && slot === 'none'))) {
+    throw Error('不支持指定的 API 版本或展示位置')
+  }
   if (!Array.isArray(requires) || requires.length > 8 || requires.length !== new Set(requires).size ||
       requires.some(dep => dep === id || !(validId(dep) || native.has(dep)))) {
     throw Error('插件依赖无效、重复或超过 8 项')
   }
-  return { id, name:name.trim(), version, api, slot, requires }
+  const info = { id, name:name.trim(), version, api, slot, requires }
+  if (api === 2) {
+    const requested = data.permissions
+    if (!Array.isArray(requested) || requested.length !== new Set(requested).size ||
+        requested.some(key => !permissions.has(key))) throw Error('插件权限无效或重复')
+    info.permissions = requested
+  }
+  return info
 }
 
 function pack(args) {

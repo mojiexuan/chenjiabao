@@ -104,12 +104,19 @@ pub async fn index(
     State(state): State<AppState>,
     Extension(ctx): Extension<Context>,
 ) -> Result<Response> {
-    let data = content::get(&state, &ctx, "/api/home", "").await?;
     let settings = &ctx.settings;
+    let home = content::get(&state, &ctx, "/api/home", "");
+    let (data, extension) = if let Some(plan) = &state.packages.home {
+        let (data, extension) = tokio::join!(
+            home,
+            plan.render(&state, settings, settings.text("siteName"), "/")
+        );
+        (data?, extension)
+    } else {
+        (home.await?, None)
+    };
     let mut html = hero(&ctx);
-    if let Some(plan) = &state.packages.home
-        && let Some(output) = plan.render(&state, settings.text("siteName"), "/").await
-    {
+    if let Some(output) = extension {
         html.push_str(&output.after);
     }
     html += &stats(&data["stats"], ctx.modules.gallery());

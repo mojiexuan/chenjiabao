@@ -1,0 +1,17 @@
+{
+  "id": "ext.site-digest",
+  "name": "站点速览",
+  "version": "1.0.0",
+  "api": 2,
+  "slot": "home.after-hero",
+  "requires": [],
+  "permissions": [
+    "data.site",
+    "data.posts",
+    "ui.components",
+    "admin.page",
+    "events.posts",
+    "events.comments",
+    "events.links"
+  ]
+}
