@@ -1,7 +1,8 @@
 //! Public JSON endpoints and SSR both read the same values without loopback HTTP.
 mod library;
 mod posts;
-use crate::{AppState, Context, Error, Result, kernel::Modules, markdown};
+mod settings;
+use crate::{AppState, Context, Error, Result, markdown};
 use axum::{
     Extension, Json, Router,
     extract::State,
@@ -14,6 +15,7 @@ pub use library::{list, search as postgres_search};
 pub(crate) use posts::LIVE;
 pub use posts::{feed, og_meta, sitemap_posts};
 use serde_json::{Value, json};
+pub use settings::{SettingsCache, defaults};
 use std::{collections::HashMap, sync::Arc};
 type Params = HashMap<String, String>;
 
@@ -51,43 +53,6 @@ async fn preview(State(s): State<AppState>, Json(v): Json<Value>) -> Result<Json
         .ok_or_else(|| Error::bad_request("正文为空或超长"))?;
     let rendered = markdown::run(&s, text.to_owned()).await?;
     Ok(Json(json!({"html":rendered.html})))
-}
-pub fn defaults(modules: Modules) -> Value {
-    let mut data = json!({
-      "siteName":"码界轩","siteDescription":"代码笔墨，心若星河，创意通灵。","siteUrl":"","siteKeywords":"",
-      "authorName":"","authorBio":"","heroMotto":"天行健，君子以自强不息",
-      "heroIntro":"少年的肩膀，就该这样才对嘛，什么家国仇恨，浩然正气的，都不要急，先挑起清风明月杨柳依依和草长莺飞，少年郎的肩头，本就应当满是完美的事物啊。",
-      "aboutIntro":"","aboutPreface":"","defaultOgImage":"","footerTagline":"与亲近之人不要说气话，不要说反话，不要不说话。",
-      "footerText":"用 Rust 与 Askama 构建","icpNumber":"","icpUrl":"https://beian.miit.gov.cn/","policeNumber":"","policeUrl":"",
-      "commentsEnabled":true,"commentsRequireApproval":true,"linkApplyEnabled":true,"notifyEmail":"","analyticsScript":""
-    });
-    if (!modules.comments() || !modules.links())
-        && let Some(fields) = data.as_object_mut()
-    {
-        fields.retain(|key, _| modules.setting_enabled(key));
-    }
-    data
-}
-pub async fn settings(s: &AppState) -> Result<Arc<Value>> {
-    s.cached("settings".into(), async {
-        let raw: Value = sqlx::query_scalar(
-            "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings",
-        )
-        .fetch_one(&s.db)
-        .await?;
-        let mut settings = defaults(s.extensions.modules);
-        for (k, v) in settings.as_object_mut().unwrap() {
-            if let Some(str) = raw[k].as_str() {
-                *v = if v.is_boolean() {
-                    json!(str == "1")
-                } else {
-                    json!(str)
-                };
-            }
-        }
-        Ok(settings)
-    })
-    .await
 }
 pub async fn socials(s: &AppState) -> Result<Arc<Value>> {
     s.cached("socials".into(), library::list(s, "socials"))

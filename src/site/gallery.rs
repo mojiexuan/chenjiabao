@@ -9,7 +9,9 @@ pub async fn index(
     let photos = data["photos"].list();
     let desc = "一些光影，一些日常。点开看大图，方向键可以翻页。";
     let mut body = page_header("Gallery", "影像", desc, "");
-    body.push_str(r#"<div class="container-page space-y-28 pt-10 md:space-y-36">"#);
+    body.push_str("<div");
+    body.push_str(ctx.theme.attr(r#" data-plugin="gallery""#));
+    body.push_str(r#" class="container-page space-y-28 pt-10 md:space-y-36">"#);
     if !albums.is_empty() {
         let _ = write!(
             body,
@@ -83,8 +85,9 @@ pub async fn album(
     } else {
         photo_grid(photos)
     };
+    let plugin = ctx.theme.attr(r#" data-plugin="gallery""#);
     let body = format!(
-        r#"<div class="container-page pt-10 md:pt-14"><a href="/gallery" class="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-faint transition-colors hover:text-body">{}影像 / Gallery</a></div>{heading}<div class="container-page pt-10">{grid}</div>"#,
+        r#"<div class="container-page pt-10 md:pt-14"><a href="/gallery" class="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-faint transition-colors hover:text-body">{}影像 / Gallery</a></div>{heading}<div{plugin} class="container-page pt-10">{grid}</div>"#,
         icon(
             "arrow-left",
             "size-3.5 transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:-translate-x-1"

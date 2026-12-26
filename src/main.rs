@@ -12,6 +12,7 @@ mod plugins;
 mod site;
 mod state;
 mod syndication;
+mod themes;
 
 pub use error::{Error, Result};
 pub use pages::{Layout, esc, icon, layout};
@@ -33,6 +34,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if std::path::Path::new(".env").exists() {
         dotenvy::from_path(".env").map_err(|_| ".env 格式错误或无法读取")?;
     }
+    if env::args().any(|s| s == "--list-themes") {
+        for theme in themes::ALL {
+            println!("{}\t{}\t{}", theme.id, theme.name, theme.description);
+        }
+        return Ok(());
+    }
+    let fallback = themes::configured(&env::var("CMS_THEME").unwrap_or_default())?;
     if env::args().any(|s| s == "--list-plugins") {
         plugins::list(&plugins::build()?);
         return Ok(());
@@ -80,7 +88,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         search = kernel.search_provider,
         "插件装配完成"
     );
-    let state = AppState::new(pool, secret, production, base, kernel.extensions).await;
+    let state = AppState::new(pool, secret, production, base, kernel.extensions, fallback).await;
     let app = http_app(state, kernel.routes);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("Listening on http://{}", listener.local_addr()?);

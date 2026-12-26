@@ -1,0 +1,10 @@
+[data-plugin="gallery"] [data-photo],
+[data-plugin="gallery"] a[data-reveal]:not([data-photo]) > span:first-child {
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+[data-plugin="gallery"] [data-photo]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[data-plugin="gallery"] .link-line { color: var(--accent) }

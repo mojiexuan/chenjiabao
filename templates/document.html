@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN"{% if !theme.is_empty() %} data-site-theme="{{ theme }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -10,7 +10,8 @@
 <link rel="alternate" type="application/rss+xml" href="/rss.xml">
 <script nonce="{{ nonce }}">try{let t=localStorage.getItem("theme");document.documentElement.classList.toggle("dark",t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))}catch(e){}</script>
 <link rel="stylesheet" href="/assets/main.css?v={{ version }}">
-<link rel="stylesheet" href="/assets/fonts.css?v={{ version }}">
+<link rel="stylesheet" href="/assets/fonts.css?v={{ version }}">{% if !theme_sheet.is_empty() %}
+<link rel="stylesheet" href="/assets/{{ theme_sheet }}?v={{ version }}">{% endif %}
 {{ head|safe }}
 {% if admin %}<meta name="robots" content="noindex,nofollow">{% endif %}
 <script type="module" src="/assets/base.js?v={{ version }}"></script>

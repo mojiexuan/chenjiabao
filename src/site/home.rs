@@ -1,6 +1,7 @@
 use super::*;
 
-fn hero(settings: &V) -> String {
+fn hero(ctx: &Context) -> String {
+    let settings = &ctx.settings;
     let signature = if settings.text("authorName").is_empty() {
         String::new()
     } else {
@@ -11,26 +12,25 @@ fn hero(settings: &V) -> String {
             seal(settings.text("siteName"), "size-12")
         )
     };
-    format!(
-        include_str!("../../templates/site/home.html"),
-        enso = enso(),
-        signature = signature,
-        intro = if_text(
+    (ctx.theme.hero)(&crate::themes::Hero {
+        enso: enso(),
+        signature: &signature,
+        intro: &if_text(
             settings.text("heroIntro"),
-            "hero-intro max-w-xl text-lg leading-[1.9] text-muted"
+            "hero-intro max-w-xl text-lg leading-[1.9] text-muted",
         ),
-        tagline = clauses(settings.text("siteDescription")),
-        motto = if_text(
+        tagline: &clauses(settings.text("siteDescription")),
+        motto: &if_text(
             settings.text("heroMotto"),
-            "hero-meta eyebrow max-sm:hidden"
+            "hero-meta eyebrow max-sm:hidden",
         ),
-        primary = button(true, true),
-        secondary = button(false, true),
-        arrow = icon(
+        primary: &button(true, true),
+        secondary: &button(false, true),
+        arrow: &icon(
             "arrow-right",
-            "size-4 transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:translate-x-1"
-        )
-    )
+            "size-4 transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:translate-x-1",
+        ),
+    })
 }
 
 fn stats(v: &V, gallery: bool) -> String {
@@ -106,7 +106,7 @@ pub async fn index(
 ) -> Result<Response> {
     let data = content::get(&state, &ctx, "/api/home", "").await?;
     let settings = &ctx.settings;
-    let mut html = hero(settings);
+    let mut html = hero(&ctx);
     html += &stats(&data["stats"], ctx.modules.gallery());
     let showcase = data["showcase"].list();
     if let Some(lead) = showcase.first() {

@@ -22,6 +22,7 @@ pub async fn render(
             lists::render(db, kind, q, num(ensure_admin(ctx)?, "id"), ctx.modules).await?
         }
         "settings" => settings::render(&ctx.settings, ctx.modules),
+        "themes" => themes::render(ctx),
         "media" => gallery::media(db, q, ctx.modules).await?,
         "albums" => gallery::albums(&read::list(db, kind).await?),
         "toolbox" => toolbox::render(&read::list(db, kind).await?, q)?,

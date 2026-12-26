@@ -1,0 +1,22 @@
+<footer class="jade-footer">
+  <div class="container-page">
+    <div class="jade-directory">
+      <div class="jade-contact">
+        <p class="eyebrow !text-[var(--surface-ink-fg-3)]">联系 / Contact</p>
+        <p class="jade-quote">{{tagline}}</p>
+        {{mail}}
+      </div>
+      <nav aria-label="页脚导航" class="jade-index text-sm">{{nav}}</nav>
+    </div>
+    <div class="jade-colophon">
+      <div data-signature class="jade-autograph" aria-hidden="true">
+        <p>{{glyphs}}</p>
+        <span data-stamp>{{seal}}</span>
+      </div>
+      <div class="jade-credits">
+        <p>© {{year}} {{name}}</p>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">{{legal}}</div>
+      </div>
+    </div>
+  </div>
+</footer>

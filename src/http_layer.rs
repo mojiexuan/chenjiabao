@@ -149,11 +149,17 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
     let settings = if denial.as_ref().is_some_and(|e| e.status.is_server_error()) {
         Err(Error::internal())
     } else {
-        content::settings(&s).await
+        s.config.get(&s).await
     };
     let failed = settings.is_err();
     let modules = s.extensions.modules;
-    let settings = settings.unwrap_or_else(|_| content::defaults(modules).into());
+    let (settings, theme) = match settings {
+        Ok(config) => (config.values, config.theme),
+        Err(_) => (
+            content::defaults(modules).into(),
+            crate::themes::default_theme(),
+        ),
+    };
     let base = settings["siteUrl"]
         .as_str()
         .filter(|v| !v.is_empty())
@@ -168,6 +174,7 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         serde_json::json!([]).into()
     };
     let ctx = Context::new(crate::state::RequestContext {
+        theme,
         modules,
         navigation: s.navigation.clone(),
         user,

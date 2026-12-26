@@ -1,0 +1,10 @@
+[data-plugin="article.copy-code"].code-copy {
+  background: var(--card);
+  color: var(--accent);
+  border-color: var(--line-strong);
+}
+[data-plugin="article.copy-code"]:is(:hover,:focus-visible,[data-copied]) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}

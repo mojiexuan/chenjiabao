@@ -27,7 +27,14 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/readyz` | 数据库连接与用户表可读性检查 |
 | `/me` | 个人资料、评论与登录设备 |
 | `/admin` | 内容、素材、用户、站点管理 |
+| `/admin/themes` | 超级管理员切换前台主题 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
+
+## 切换主题
+
+默认使用“宣纸”，保留原有界面。超级管理员打开 [主题管理](http://127.0.0.1:3000/admin/themes) 或在命令面板搜索“主题”，点击“启用”即可切换。内置的“青瓷”提供山水圆窗首页、独立页脚、左侧文章目录与插件样式。前台保留访客的深浅色偏好，后台界面保持原样。
+
+运行 `./chenjiabao --list-themes` 查看当前程序包含的主题。数据库未保存选择或已保存的主题从新版移除时使用 `CMS_THEME`，默认 `paper`。已有主题可在线切换，添加新主题需重新构建一次。见 [主题开发指南](docs/themes.md)。
 
 ## 内置插件
 
@@ -82,6 +89,7 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 主题引擎引入前的第二阶段回退点为 [e7b87fb](https://github.com/mojiexuan/chenjiabao/commit/e7b87fb7f2f5e38ffc604640d6df59cfd7c12784)。选择的主题 ID 记录在现有站点设置表，旧版会忽略这个键。
 - 业务插件拆分前的第一阶段回退点为 [9376317](https://github.com/mojiexuan/chenjiabao/commit/93763170ade3980e61c45512ae82277972e2fb9c)。回退前从 `CMS_DISABLED_PLUGINS` 移除旧程序不认识的四个业务插件 ID。
 - 微内核重构前的 Rust 回退点为 [080e1ca](https://github.com/mojiexuan/chenjiabao/commit/080e1ca18e7b557aee28a8bf00f98a8a62623d48)。本阶段没有数据库结构变更。
 - 迁移前的 Nuxt 回退点为 [7e54fb3](https://github.com/mojiexuan/chenjiabao/commit/7e54fb349f963515ed10ee85c39c8820456ca301)。可用 `git worktree add --detach ../chenjiabao-nuxt 7e54fb3` 在旁边检出旧版。Git 只恢复代码，运营数据和上传文件需要独立备份。

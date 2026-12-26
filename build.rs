@@ -4,6 +4,8 @@ fn main() {
         "assets",
         "src",
         "templates",
+        "themes",
+        "ui/themes.mjs",
         "ui/build.mjs",
         "ui/editor.js",
         "ui/package.json",

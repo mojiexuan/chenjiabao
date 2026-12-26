@@ -36,6 +36,8 @@ pub fn icon(name: &str, classes: &str) -> String {
 #[derive(Template)]
 #[template(path = "document.html")]
 struct Document<'a> {
+    theme: &'static str,
+    theme_sheet: &'static str,
     title: &'a str,
     head: &'a str,
     body: &'a str,
@@ -51,11 +53,12 @@ pub enum Layout {
     Site,
     Account,
     Admin,
+    AdminError,
 }
 
 pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, kind: Layout) -> Response {
     let admin = kind == Layout::Admin;
-    let analytics = if admin {
+    let analytics = if admin || kind == Layout::AdminError {
         String::new()
     } else {
         ctx.settings["analyticsScript"]
@@ -63,7 +66,14 @@ pub fn layout(ctx: &Context, title: &str, head: &str, body: &str, kind: Layout) 
             .unwrap_or("")
             .replace("<script", &format!(r#"<script nonce="{}""#, ctx.nonce))
     };
+    let theme = if admin || kind == Layout::AdminError {
+        crate::themes::default_theme()
+    } else {
+        ctx.theme
+    };
     let html = Document {
+        theme: theme.attr(theme.id),
+        theme_sheet: theme.sheet,
         title,
         head,
         body,
@@ -109,7 +119,11 @@ pub fn error(ctx: &Context, path: &str, status: StatusCode) -> Response {
         title,
         r#"<meta name="robots" content="noindex,nofollow">"#,
         &site::shell(ctx, path, &body),
-        Layout::Site,
+        if path == "/admin" || path.starts_with("/admin/") {
+            Layout::AdminError
+        } else {
+            Layout::Site
+        },
     );
     *response.status_mut() = status;
     response

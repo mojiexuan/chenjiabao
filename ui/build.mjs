@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { compile, optimize } from '@tailwindcss/node'
 import { Scanner } from '@tailwindcss/oxide'
 import * as esbuild from 'esbuild'
+import { buildThemes } from './themes.mjs'
 
 const ui = fileURLToPath(new URL('.',import.meta.url))
 const root = resolve(ui,'..')
@@ -85,9 +86,13 @@ for(const weight of ['Regular','Bold']){
   outputFile(weight+'.ttf',t)
 }
 
+outputFile('themes.rs', buildThemes(join(root,'themes'), (name,css) => {
+  add(name, optimize(css, {minify:true}).code)
+}))
+
 const scan=new Scanner({})
 const candidates=[{content:read(join(ui,'editor.js'),'utf8'),extension:'js'}]
-for(const sub of ['src','assets','templates']){
+for(const sub of ['src','assets','templates','themes']){
   const dir=join(root,sub)
   for(const f of readdirSync(dir,{recursive:true})){
     if(!/\.(rs|html|js)$/.test(f)||f.startsWith('dist'))continue
@@ -106,6 +111,7 @@ const entries=['base','site','admin','account'].map(f=>join(src,f+'.js'))
 if(entries.length){
   const result=await esbuild.build({entryPoints:entries,bundle:true,splitting:true,format:'esm',target:'es2022',
     minify:true,write:false,legalComments:'inline',outdir:output,nodePaths:[modules],chunkNames:'chunk-[hash]',logLevel:'warning'})
+  await esbuild.stop()
   for(const f of result.outputFiles)add(f.path.slice(output.length+1),f.contents)
 }
 let code='pub const VERSION:&str="'+digest(JSON.stringify([...assets]))+'";\n'

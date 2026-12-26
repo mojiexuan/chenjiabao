@@ -1,0 +1,10 @@
+[data-plugin="comments"] > header h2 { color: var(--accent) }
+[data-plugin="comments"] #comment-form {
+  padding: clamp(1rem,3vw,1.75rem);
+  background: var(--bg-2);
+  border-radius: var(--radius-panel);
+}
+[data-plugin="comments"] #comment-form :is(input,textarea) { min-width: 0 }
+[data-plugin="comments"] #comment-form :is(input,textarea):focus { border-color: var(--accent) }
+[data-plugin="comments"] #threads ul > li { border-color: var(--line-strong) }
+[data-plugin="comments"] #threads .inline-grid { background: var(--accent); color: var(--on-accent) }

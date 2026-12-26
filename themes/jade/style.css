@@ -1,0 +1,229 @@
+/* 站点和插件共享的语义色。山水中的天空、山脊和湖水随明暗偏好一起切换。 */
+:root[data-site-theme="jade"] {
+  --bg: #f3f7f2;
+  --bg-2: #e6f0e9;
+  --bg-3: #d6e8de;
+  --card: #fcfefb;
+  --fg: #163b37;
+  --fg-2: #365752;
+  --fg-3: #516c66;
+  --accent: #196c60;
+  --accent-hover: #12584e;
+  --accent-bright: #398373;
+  --on-accent: #ffffff;
+  --line: #d0e0d8;
+  --line-strong: #acc8bd;
+  --surface-ink: #10332f;
+  --surface-ink-fg: #eff8ef;
+  --surface-ink-fg-2: #c5ded3;
+  --surface-ink-fg-3: #a5c6bb;
+  --surface-ink-line: #35584e;
+  --jade-sky: #a9d6cd;
+  --jade-mist: #fffae8;
+  --jade-water: #83bcaf;
+  --jade-hill: #518f87;
+  --jade-forest: #256356;
+  --jade-boat: #183d39;
+  --jade-sun: #d98249;
+  --radius-media: .5rem;
+  --radius-panel: 1rem;
+}
+
+:root[data-site-theme="jade"].dark {
+  --bg: #101e1e;
+  --bg-2: #182d2b;
+  --bg-3: #22413c;
+  --card: #19302d;
+  --fg: #e1f2e8;
+  --fg-2: #bdd5ce;
+  --fg-3: #90aca4;
+  --accent: #86d9bd;
+  --accent-hover: #aae8d4;
+  --accent-bright: #77c6ac;
+  --on-accent: #10231f;
+  --line: #2a4641;
+  --line-strong: #436660;
+  --surface-ink: #0a1718;
+  --surface-ink-line: #28443e;
+  --jade-sky: #235255;
+  --jade-mist: #94beb2;
+  --jade-water: #1e4d49;
+  --jade-hill: #225855;
+  --jade-forest: #123734;
+  --jade-boat: #092621;
+  --jade-sun: #f6ce91;
+}
+
+.jade-shell { min-height: 100dvh; background: var(--bg); color: var(--fg) }
+.jade-shell #site-header { border-color: var(--line) }
+.jade-shell #site-nav a[aria-current] { color: var(--accent); font-weight: 600 }
+.jade-shell #site-nav a[aria-current] span { width: 1.25rem; height: 2px }
+.jade-shell .seal { color: var(--on-accent); background: var(--accent) }
+
+/* 有目录时在正文左侧留出阅读导航。短篇没有空侧栏。 */
+.jade-reading { display: grid; grid-template-columns: minmax(0,1fr) }
+.jade-outline:empty { display: none }
+@media (width >= 80rem) {
+  .jade-reading:has(.jade-outline:not(:empty)) {
+    grid-template-columns: 13rem minmax(0,1fr);
+    gap: 4rem;
+  }
+}
+.jade-finish > p {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  color: var(--accent);
+  margin-bottom: 1.75rem;
+}
+.jade-finish > p::before, .jade-finish > p::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+/* 首页：文字与画幅各自占一栏，窄屏优先显示标题、导语和入口。 */
+.jade-hero {
+  position: relative;
+  overflow: clip;
+  background: radial-gradient(ellipse at 81% 50%, var(--bg-2), transparent 61%);
+}
+.jade-spread {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0,1fr);
+  gap: clamp(1.25rem,3.5vw,3.5rem);
+  padding-block: clamp(2.25rem,6vw,6rem);
+}
+.jade-kicker, .jade-scroll, .jade-caption { display: flex; align-items: center; gap: .85rem }
+.jade-kicker { color: var(--accent); letter-spacing: .18em }
+.jade-kicker::before {
+  content: "";
+  width: 2.25rem;
+  height: 1px;
+  background: currentColor;
+}
+.jade-title {
+  font-size: clamp(2.125rem,10.6vw,3.75rem);
+  line-height: 1.24;
+  letter-spacing: .035em;
+  margin-block: .52em;
+}
+.jade-title > span, .jade-quote > span {
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.jade-title > :first-child:nth-last-child(3),
+.jade-title > :first-child:nth-last-child(3) ~ span { display: block }
+.jade-title > :nth-child(2):nth-last-child(2) { color: var(--accent) }
+.jade-lead .hero-intro {
+  font-size: clamp(1rem,1.25vw,1.125rem);
+  max-width: 31em;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.jade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: clamp(1.5rem,3vw,2.5rem);
+}
+.jade-actions .hero-cta:first-child a { background: var(--accent); color: var(--on-accent) }
+.jade-actions .hero-cta:first-child a:hover { background: var(--accent-hover) }
+.jade-scene { width: min(100%,36rem); justify-self: center }
+.jade-window {
+  position: relative;
+  aspect-ratio: 1;
+  width: min(82%,22rem);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.jade-window .hero-enso { position: absolute; inset: 0; opacity: .63 }
+.jade-lake {
+  position: absolute;
+  inset: 9.5%;
+  width: 81%;
+  height: 81%;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.jade-caption {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+.jade-caption .hero-meta {
+  display: block;
+  color: var(--fg-2);
+  font: 500 .9375rem/1.9 var(--font-serif);
+  letter-spacing: .14em;
+}
+.jade-caption .hero-sign { min-width: 0; gap: .75rem }
+.jade-scroll { display: none }
+
+@media (width < 24rem) {
+  .jade-actions .capsule { --capsule-pad: 1rem }
+}
+@media (width >= 48rem) {
+  .jade-spread {
+    min-height: clamp(39rem,calc(90svh - var(--header-h)),55rem);
+    grid-template-columns: minmax(0,1fr) minmax(0,1.05fr);
+    padding-block: clamp(3rem,5vw,5rem) 6rem;
+  }
+  .jade-title { font-size: clamp(2.75rem,5.15vw,4.75rem) }
+  .jade-window { width: 100% }
+  .jade-scroll { position: absolute; display: flex; inset: auto 0 1.25rem }
+}
+.jade-hero + .container-page dl { border-color: var(--line) }
+.jade-hero + .container-page dd { color: var(--accent) }
+
+/* 内页列表以小眉标开篇，文章正文保留原有阅读列宽。 */
+.jade-shell #main > header.container-page > .grid { display: flex; flex-direction: column; gap: 1.5rem }
+.jade-shell #main > header.container-page .eyebrow { color: var(--accent); padding-top: 0 }
+.jade-shell #main > header.container-page h1 { overflow-wrap: anywhere }
+.jade-shell #main > header.container-page > :last-child { background-color: var(--line) }
+.jade-shell .texture-grain { background: linear-gradient(140deg,var(--bg-2),var(--bg-3)) }
+.jade-shell .texture-grain > span { color: var(--accent) }
+.jade-shell .prose blockquote { border-color: var(--accent); color: var(--fg-2) }
+
+/* 页脚：联系信息、导航和署名。长站名与备案号可换行。 */
+.jade-footer {
+  margin-top: clamp(5rem,9vw,9rem);
+  background: var(--surface-ink);
+  color: var(--surface-ink-fg);
+  overflow: clip;
+  overflow-wrap: anywhere;
+}
+.jade-directory, .jade-index { display: grid; gap: 2.5rem }
+.jade-directory { padding-block: clamp(3rem,6vw,6rem) }
+.jade-directory > *, .jade-index > * { min-width: 0 }
+.jade-quote {
+  max-width: 14em;
+  margin-top: 1.25rem;
+  font: 500 clamp(1.5rem,2.5vw,2rem)/1.6 var(--font-serif);
+}
+.jade-contact > a { margin-top: 1.75rem; max-width: 100% }
+.jade-index { grid-template-columns: repeat(auto-fit,minmax(min(7rem,100%),1fr)); gap: 2rem }
+.jade-colophon, .jade-autograph { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem }
+.jade-colophon {
+  justify-content: space-between;
+  border-top: 1px solid var(--surface-ink-line);
+  padding-block: 2.5rem;
+}
+.jade-autograph {
+  font: 500 clamp(2rem,4vw,4rem)/1.25 var(--font-serif);
+  letter-spacing: .08em;
+  user-select: none;
+}
+.jade-autograph .seal { width: .95em; height: .95em; vertical-align: middle }
+.jade-credits { color: var(--surface-ink-fg-3); font-size: .8125rem; line-height: 2 }
+@media (width >= 48rem) {
+  .jade-directory { grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+  .jade-credits { text-align: right }
+  .jade-credits > div { justify-content: end }
+}

@@ -141,6 +141,9 @@ fn results(modules: Modules, role: Audience, target: &str, term: &str, data: &V)
                 admin_items += &option(&mut i, link, label, key, "");
             }
         }
+        if !q.is_empty() && (matches("主题管理") || matches("/admin/themes")) {
+            admin_items += &option(&mut i, "/admin/themes", "主题管理", "palette", "");
+        }
         html += &group("后台", &admin_items);
     }
     let mut actions = vec![

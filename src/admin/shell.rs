@@ -48,6 +48,9 @@ pub fn nav_items(modules: Modules) -> Vec<Nav> {
 }
 
 pub fn menu(path: &str) -> Option<Nav> {
+    if path == themes::PATH {
+        return Some((themes::PATH, themes::TITLE, "lucide:palette"));
+    }
     NAV.iter()
         .flat_map(|(_, items)| items.iter())
         .copied()

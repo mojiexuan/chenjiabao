@@ -62,7 +62,16 @@ pub const PLUGINS: &[Plugin] = &[
     .optional(),
 ];
 
-fn clear_public_cache(state: &AppState, _: Event<'_>) {
+fn clear_public_cache(state: &AppState, event: Event<'_>) {
+    if let Event::AdminChanged { resource, .. } = event {
+        if matches!(resource, "themes" | "settings") {
+            state.config.invalidate();
+        }
+        if resource == "themes" {
+            // Content and rendered Markdown are independent of the active layout.
+            return;
+        }
+    }
     state.invalidate();
 }
 

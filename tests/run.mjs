@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { testAccount } from './rust-account.mjs'
 import { testContent } from './content.mjs'
 import { modules, testPlugins, testDisabledBrowser } from './plugins.mjs'
+import { testThemes, testThemeBrowser } from './themes.mjs'
 
 const ui = createRequire(new URL('../ui/package.json', import.meta.url))
 const { Pool } = ui('pg')
@@ -50,6 +51,11 @@ function checkRegistry() {
   for (const invalid of [{CMS_DISABLED_PLUGINS:'account'},{CMS_DISABLED_PLUGINS:'typo'},{CMS_SEARCH_PROVIDER:'missing'}]) {
     assert.throws(()=>list(invalid), e=>e.status===1)
   }
+  const themes = execFileSync(exe, ['--list-themes'], {
+    ...args, encoding:'utf8', env:{ SystemRoot:process.env.SystemRoot, PATH:process.env.PATH },
+  })
+  assert.match(themes,/^paper\t[^\t\r\n]+\t/m)
+  assert.match(themes,/^jade\t青瓷\t/m)
 }
 async function launch(settings) {
   child = spawn(exe,[],{cwd,env:settings,windowsHide:true,stdio:'inherit'})
@@ -98,6 +104,9 @@ try {
   assert.ok(migrations.rowCount>=9)
   assert.equal(new Set(migrations.rows.map(r=>r.hash)).size,migrations.rowCount)
   assert.throws(()=>execFileSync(exe,[],{...args,env:{...settings,NUXT_SESSION_PASSWORD:''},stdio:'ignore'}), e=>e.status===1)
+  assert.throws(()=>execFileSync(exe,[],{
+    ...args,env:{...settings,CMS_THEME:'unknown-theme'},stdio:'ignore',timeout:5000,
+  }), e=>e.status===1)
   await launch(settings)
   const request = async (path, status=200, options={}) => {
     const res = await fetch(base+path,{redirect:'manual',signal:AbortSignal.timeout(15000),...options})
@@ -135,6 +144,8 @@ try {
       await sleep(5100)
       await testSite(browser,base,pool)
       console.log('通过前台浏览器测试')
+      await testThemeBrowser(browser,base,pool)
+      console.log('通过原生表单切换主题、移动端与深浅色浏览器测试')
       await stop()
       await launch({...settings,CMS_DISABLED_PLUGINS:modules.join(',')})
       await testDisabledBrowser(browser,base,pool)
@@ -172,6 +183,12 @@ try {
     await request('/api/admin/posts',401)
     await request('/admin',303)
     console.log('通过注册表校验、扩展启停、权限和原始文章隔离测试')
+
+    await testThemes(base,pool,request,async overrides => {
+      await stop()
+      await launch({...settings,...overrides})
+    })
+    console.log('通过主题切换、权限、持久化、回退与插件兼容测试')
 
     // 用全新的数据库隔离插件夹具。各次重启共用此库，验证停用不会删除或修改内容。
     await stop()

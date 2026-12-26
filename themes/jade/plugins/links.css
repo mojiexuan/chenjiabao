@@ -1,0 +1,7 @@
+[data-plugin="links"] a[data-reveal] { border-color: var(--line-strong) }
+[data-plugin="links"] a[data-reveal] > :first-child {
+  border-radius: var(--radius-media);
+  color: var(--accent);
+}
+[data-plugin="links"] a[data-reveal]:is(:hover,:focus-visible) .link-line { color: var(--accent) }
+[data-plugin="links"] #apply-link input:focus { border-color: var(--accent) }

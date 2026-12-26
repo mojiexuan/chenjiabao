@@ -98,27 +98,31 @@ pub fn shell(ctx: &Context, path: &str, body: &str) -> String {
     let name = ctx.settings.html("siteName");
     let Menu { desktop, mobile } = ctx.navigation.lookup(path);
     let account = user_menu(ctx, path);
-    format!(
-        include_str!("../../templates/site/shell.html"),
-        name = name,
-        desktop = desktop,
-        mobile = mobile,
-        body = body,
-        account = account,
-        search = icon("search", "size-4"),
-        menu = icon("menu", "size-[18px]"),
-        close = icon("x", "size-[18px]"),
-        sun = icon(
+    let theme = if path == "/admin" || path.starts_with("/admin/") {
+        crate::themes::default_theme()
+    } else {
+        ctx.theme
+    };
+    (theme.shell)(&crate::themes::Shell {
+        name: &name,
+        desktop,
+        mobile,
+        body,
+        account: &account,
+        search: &icon("search", "size-4"),
+        menu: &icon("menu", "size-[18px]"),
+        close: &icon("x", "size-[18px]"),
+        sun: &icon(
             "sun",
-            "site-sun absolute inset-0 size-[18px] transition-all duration-300"
+            "site-sun absolute inset-0 size-[18px] transition-all duration-300",
         ),
-        moon = icon(
+        moon: &icon(
             "moon",
-            "site-moon absolute inset-0 size-[18px] transition-all duration-300"
+            "site-moon absolute inset-0 size-[18px] transition-all duration-300",
         ),
-        footer = footer(ctx),
-        palette = palette(ctx, path)
-    )
+        footer: &footer(ctx, theme),
+        palette: &palette(ctx, path),
+    })
 }
 
 pub fn user_menu(ctx: &Context, path: &str) -> String {
@@ -241,7 +245,7 @@ fn legal(settings: &V) -> String {
     out
 }
 
-fn footer(ctx: &Context) -> String {
+fn footer(ctx: &Context, theme: &crate::themes::Theme) -> String {
     let settings = &ctx.settings;
     let name = settings.text("siteName");
     let tagline = clauses(settings.fallback("footerTagline", settings.text("siteDescription")));
@@ -268,15 +272,17 @@ fn footer(ctx: &Context) -> String {
         );
     }
     let glyphs=name.chars().map(|c|format!(r#"<span data-glyph class="relative inline-block origin-[50%_85%]"><span class="opacity-[0.92]">{0}</span><span data-ink class="absolute inset-0 text-[var(--accent-bright)] opacity-0">{0}</span></span>"#,esc(&c.to_string()))).collect::<String>();
-    format!(
-        include_str!("../../templates/site/footer.html"),
-        tagline = tagline,
-        mail = mail,
-        nav = nav,
-        glyphs = glyphs,
-        seal = seal(name, "size-24"),
-        name = esc(name),
-        legal = legal(settings),
-        year = Utc::now().with_timezone(&beijing()).format("%Y")
-    )
+    (theme.footer)(&crate::themes::Footer {
+        tagline: &tagline,
+        mail: &mail,
+        nav: &nav,
+        glyphs: &glyphs,
+        seal: &seal(name, "size-24"),
+        name: &esc(name),
+        legal: &legal(settings),
+        year: &Utc::now()
+            .with_timezone(&beijing())
+            .format("%Y")
+            .to_string(),
+    })
 }

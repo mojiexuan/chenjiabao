@@ -115,35 +115,44 @@ fn share(post: &V, url: &str) -> String {
     )
 }
 
-fn related(items: &[V]) -> String {
+fn related(items: &[V], theme: &crate::themes::Theme) -> String {
     if items.is_empty() {
         return String::new();
     }
+    let plugin = theme.attr(r#" data-plugin="article.related""#);
     let cards = items
         .iter()
         .map(|item| cards::post(item, false, false, true))
         .collect::<String>();
     format!(
-        r#"<section class="container-page pt-16 md:pt-24">{}<div class="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{cards}</div></section>"#,
+        r#"<section{plugin} class="container-page pt-16 md:pt-24">{}<div class="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{cards}</div></section>"#,
         section(0, "Related", "接着读", "", "")
     )
 }
 
-pub(crate) fn code_copy(_: &Article<'_>, prose: &str) -> Option<String> {
-    static BUTTON: LazyLock<String> = LazyLock::new(|| {
+pub(crate) fn code_copy(view: &Article<'_>, prose: &str) -> Option<String> {
+    fn button(attr: &str) -> String {
         format!(
-            r#"<button type="button" data-copy="code" class="code-copy" aria-label="复制代码">{}{}</button></pre>"#,
+            r#"<button type="button" data-copy="code" class="code-copy"{attr} aria-label="复制代码">{}{}</button></pre>"#,
             icon("copy", "size-4"),
             icon("check", "size-4 copy-ok")
         )
-    });
-    prose
-        .contains("</pre>")
-        .then(|| prose.replace("</pre>", &BUTTON))
+    }
+    static BASE: LazyLock<String> = LazyLock::new(|| button(""));
+    static THEMED: LazyLock<String> =
+        LazyLock::new(|| button(r#" data-plugin="article.copy-code""#));
+    prose.contains("</pre>").then(|| {
+        let html = if view.theme.is_default() {
+            &*BASE
+        } else {
+            &*THEMED
+        };
+        prose.replace("</pre>", html)
+    })
 }
 
 pub(crate) fn recommendations(view: &Article<'_>) -> String {
-    related(view.related)
+    related(view.related, view.theme)
 }
 
 pub async fn show(
@@ -162,30 +171,30 @@ pub async fn show(
     let post = &data["post"];
     let (toc, drawer) = contents(data["toc"].list());
     let view = Article {
+        theme: ctx.theme,
         post,
         related: data["related"].list(),
         canonical: &format!("{}{path}", ctx.base),
     };
     let extensions = &state.extensions.article;
-    let body = format!(
-        include_str!("../../templates/site/article.html"),
-        back = icon(
+    let body = (ctx.theme.article)(&crate::themes::Article {
+        back: &icon(
             "arrow-left",
-            "size-4 transition-transform duration-300 group-hover:-translate-x-0.5"
+            "size-4 transition-transform duration-300 group-hover:-translate-x-0.5",
         ),
-        title = post.html("title"),
-        hero = hero(post),
-        before_content = extensions.render(Slot::BeforeContent, &view),
-        prose = extensions.filter(&view, data.text("html")),
-        after_content = extensions.render(Slot::AfterContent, &view),
-        share = extensions.share(&view, |v| share(v.post, v.canonical)),
-        author = author(&ctx),
-        adjacent = adjacent(&data["adjacent"]),
-        comments = comments,
-        toc = toc,
-        after_article = extensions.render(Slot::AfterArticle, &view),
-        drawer = drawer,
-        top = icon("arrow-up", "size-4")
-    );
+        title: &post.html("title"),
+        hero: &hero(post),
+        before_content: &extensions.render(Slot::BeforeContent, &view),
+        prose: &extensions.filter(&view, data.text("html")),
+        after_content: &extensions.render(Slot::AfterContent, &view),
+        share: &extensions.share(&view, |v| share(v.post, v.canonical)),
+        author: &author(&ctx),
+        adjacent: &adjacent(&data["adjacent"]),
+        comments: &comments,
+        toc: &toc,
+        after_article: &extensions.render(Slot::AfterArticle, &view),
+        drawer: &drawer,
+        top: &icon("arrow-up", "size-4"),
+    });
     Ok(seo::post(&ctx, &path, post).render(&body))
 }

@@ -18,7 +18,15 @@ fn state(extensions: Extensions) -> AppState {
     let pool = PgPoolOptions::new()
         .connect_lazy("postgres://127.0.0.1:1/unused")
         .unwrap();
-    AppState::from_parts(pool, String::new(), false, String::new(), extensions, None)
+    AppState::from_parts(
+        pool,
+        String::new(),
+        false,
+        String::new(),
+        extensions,
+        None,
+        crate::themes::default_theme(),
+    )
 }
 
 #[test]
@@ -179,6 +187,7 @@ fn view() -> Article<'static> {
         post: &Value::Null,
         related: &[],
         canonical: "https://example.invalid/posts/example",
+        theme: crate::themes::default_theme(),
     }
 }
 
@@ -267,6 +276,29 @@ async fn events_route_by_topic_and_a_failed_listener_cannot_block_following_list
     });
     state.emit(Event::LinkSubmitted);
     assert_eq!(*TRACE.lock().unwrap(), [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn switching_theme_preserves_cached_article_data() {
+    let state = state(
+        Registry::new(PLUGINS)
+            .build("", SEARCH_DEFAULT)
+            .unwrap()
+            .extensions,
+    );
+    let before = state
+        .cached("article:x".into(), async { Ok(json!({"post":"x"})) })
+        .await
+        .unwrap();
+    state.emit(Event::AdminChanged {
+        resource: "themes",
+        id: None,
+    });
+    let after = state
+        .cached("article:x".into(), async { panic!("unnecessary reload") })
+        .await
+        .unwrap();
+    assert!(Arc::ptr_eq(&before, &after));
 }
 
 #[tokio::test]

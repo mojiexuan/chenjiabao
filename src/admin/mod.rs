@@ -26,6 +26,7 @@ mod posts;
 mod read;
 mod settings;
 mod shell;
+mod themes;
 mod toolbox;
 mod ui;
 mod validate;
@@ -52,6 +53,7 @@ pub fn router() -> Router<AppState> {
     )
     .route("/admin", get(page))
     .route("/admin/", get(page))
+    .route(themes::PATH, get(page).post(themes::activate))
     .route(ENCODED_API, any(api))
 }
 

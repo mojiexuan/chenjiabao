@@ -17,7 +17,9 @@ pub(super) async fn index(
         "互联网上还有很多认真写东西的人，这些是我常逛的。",
         &count,
     );
-    out.push_str(r#"<div class="container-page space-y-28 pt-10 md:space-y-36">"#);
+    out.push_str("<div");
+    out.push_str(ctx.theme.attr(r#" data-plugin="links""#));
+    out.push_str(r#" class="container-page space-y-28 pt-10 md:space-y-36">"#);
     if list.is_empty() {
         out += &empty("users", "还没有友链", "等你来做第一个。");
     } else {

@@ -1,0 +1,3 @@
+[data-plugin="article.related"] article > a > div { border-top-color: var(--line-strong) }
+[data-plugin="article.related"] article h3 { color: var(--accent) }
+[data-plugin="article.related"] article a:is(:hover,:focus-visible) h3 { color: var(--accent-hover) }

@@ -38,6 +38,7 @@ fn value_size(v: &Value) -> usize {
 
 pub type Context = Arc<RequestContext>;
 pub struct RequestContext {
+    pub theme: &'static crate::themes::Theme,
     pub modules: crate::kernel::Modules,
     pub navigation: Arc<crate::site::Navigation>,
     pub user: Option<Value>,
@@ -59,6 +60,7 @@ impl std::ops::Deref for AppState {
     }
 }
 pub struct Services {
+    pub config: crate::content::SettingsCache,
     pub extensions: crate::kernel::Extensions,
     pub navigation: Arc<crate::site::Navigation>,
     pub db: PgPool,
@@ -80,6 +82,7 @@ impl AppState {
         production: bool,
         base: String,
         extensions: crate::kernel::Extensions,
+        fallback: &'static crate::themes::Theme,
     ) -> Self {
         let redis = match (std::env::var("REDIS_HOST"), std::env::var("REDIS_PORT")) {
             (Ok(host), Ok(port)) if !host.is_empty() && !port.is_empty() => {
@@ -97,7 +100,7 @@ impl AppState {
             }
             _ => None,
         };
-        Self::from_parts(db, secret, production, base, extensions, redis)
+        Self::from_parts(db, secret, production, base, extensions, redis, fallback)
     }
 
     pub(crate) fn from_parts(
@@ -107,8 +110,10 @@ impl AppState {
         base: String,
         extensions: crate::kernel::Extensions,
         redis: Option<redis::aio::ConnectionManager>,
+        fallback: &'static crate::themes::Theme,
     ) -> Self {
         Self(Arc::new(Services {
+            config: crate::content::SettingsCache::new(fallback),
             navigation: Arc::new(crate::site::Navigation::new(extensions.modules)),
             extensions,
             db,

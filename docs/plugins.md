@@ -49,6 +49,8 @@ Windows 用 `.\chenjiabao.exe --list-plugins`。命令加载工作目录的 `.en
 
 ## 新增一个内置扩展
 
+如果只需调整视觉表现，可在 [主题包](themes.md) 内的 `plugins/<插件 ID>.css` 覆盖插件样式。运行时启停仍由插件注册表决定，主题不会挂载路由或绕过权限。
+
 在 `src/plugins.rs` 的 `PLUGINS` 列表中添加声明。下面的扩展给文章正文末尾插入一个原文链接。它依赖 `site`，优先级为 200。
 
 ```rust

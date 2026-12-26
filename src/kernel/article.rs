@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::borrow::Cow;
 
 pub struct Article<'a> {
+    pub theme: &'static crate::themes::Theme,
     pub post: &'a Value,
     pub related: &'a [Value],
     pub canonical: &'a str,

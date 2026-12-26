@@ -11,8 +11,9 @@ pub(super) async fn render(state: &AppState, ctx: &Context, index: u8) -> String
     if groups.is_empty() {
         return String::new();
     }
+    let plugin = ctx.theme.attr(r#" data-plugin="toolbox""#);
     let mut out = format!(
-        r#"<section>{}<div class="grid grid-cols-2 gap-x-6 gap-y-12 sm:gap-x-10 lg:grid-cols-4">"#,
+        r#"<section{plugin}>{}<div class="grid grid-cols-2 gap-x-6 gap-y-12 sm:gap-x-10 lg:grid-cols-4">"#,
         section(index, "Toolbox", "在用的工具", "", "")
     );
     for (i, g) in groups.iter().enumerate() {
