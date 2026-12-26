@@ -152,7 +152,7 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         content::settings(&s).await
     };
     let failed = settings.is_err();
-    let settings = settings.unwrap_or_else(|_| content::defaults());
+    let settings = settings.unwrap_or_else(|_| content::defaults().into());
     let base = settings["siteUrl"]
         .as_str()
         .filter(|v| !v.is_empty())
@@ -162,11 +162,11 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
     let socials = if browser && !failed {
         content::socials(&s)
             .await
-            .unwrap_or_else(|_| serde_json::json!([]))
+            .unwrap_or_else(|_| serde_json::json!([]).into())
     } else {
-        serde_json::json!([])
+        serde_json::json!([]).into()
     };
-    let ctx = Context {
+    let ctx = Context::new(crate::state::RequestContext {
         user,
         token,
         csrf,
@@ -175,7 +175,7 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         socials,
         base,
         ip,
-    };
+    });
     req.extensions_mut().insert(ctx.clone());
     let mut res = if let Some(error) = denial {
         error.into_response()
@@ -185,13 +185,6 @@ pub async fn session(State(s): State<AppState>, mut req: Request, next: Next) ->
         next.run(req).await
     };
     let status = res.status();
-    if write
-        && status.as_u16() < 400
-        && ((admin && path != "/api/admin/preview")
-            || matches!(path.as_str(), "/api/comments" | "/api/links"))
-    {
-        s.invalidate();
-    }
     if browser
         && (status.is_client_error() || status.is_server_error())
         && !get(res.headers(), "content-type").starts_with("text/html")

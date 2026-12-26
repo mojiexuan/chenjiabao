@@ -149,7 +149,7 @@ pub async fn search(
         "/"
     };
     let data = if term.trim().is_empty() {
-        V::Null
+        std::sync::Arc::new(V::Null)
     } else {
         content::get(&state, &ctx, "/api/search", &format!("q={}", encode(&term))).await?
     };

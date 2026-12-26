@@ -11,7 +11,7 @@ const CARD: &str = r#"p.id,p.slug,p.title,p.excerpt,p.cover_image "coverImage",p
  CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('slug',c.slug,'name',c.name,'color',c.color) END category"#;
 const JOIN: &str = "FROM posts p LEFT JOIN categories c ON c.id=p.category_id";
 
-pub async fn list(s: &AppState, c: &Context, params: &Params) -> Result<Value> {
+pub async fn list(s: &AppState, c: &Context, params: &Params) -> Result<Arc<Value>> {
     let page = num(params, "page", 1, 10_000)?;
     let size = num(params, "perPage", 10, 50)?;
     let q = param(params, "q", 100)?;
@@ -55,7 +55,7 @@ pub async fn list(s: &AppState, c: &Context, params: &Params) -> Result<Value> {
         )
         .await
     } else {
-        load.await
+        load.await.map(Arc::new)
     }
 }
 
@@ -132,7 +132,7 @@ async fn adjacent(s: &AppState, id: i32) -> Result<Value> {
     Ok(sqlx::query_scalar(&sql).bind(id).fetch_one(&s.db).await?)
 }
 
-pub async fn detail(s: &AppState, c: &Context, slug: &str) -> Result<Value> {
+pub async fn detail(s: &AppState, c: &Context, slug: &str) -> Result<Arc<Value>> {
     let data = s
         .cached(format!("article:{slug}"), load_article(s, slug))
         .await?;

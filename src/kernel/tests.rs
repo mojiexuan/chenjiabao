@@ -1,0 +1,263 @@
+use super::*;
+use crate::plugins::{PLUGINS, SEARCH_DEFAULT};
+use serde_json::json;
+use sqlx::postgres::PgPoolOptions;
+use std::sync::{Arc, Mutex};
+
+const SEARCH: Plugin = Plugin::native("search", &[], |r| {
+    r.search_provider(|_, q| Box::pin(async move { Ok(json!(q)) }))
+});
+const BASE: Plugin = Plugin::native("base", &[], |_| Ok(()));
+const EXTRA: Plugin = Plugin::native("extra", &["base"], |_| Ok(())).optional();
+
+fn build(modules: &[Plugin]) -> Kernel {
+    Registry::new(modules).build("", "search").unwrap()
+}
+
+fn state(extensions: Extensions) -> AppState {
+    let pool = PgPoolOptions::new()
+        .connect_lazy("postgres://127.0.0.1:1/unused")
+        .unwrap();
+    AppState::from_parts(pool, String::new(), false, String::new(), extensions, None)
+}
+
+#[test]
+fn resolve_dependencies_before_install_and_keep_stable_ties() {
+    let kernel = build(&[EXTRA, SEARCH, BASE]);
+    assert_eq!(
+        kernel.active.iter().map(|p| p.id).collect::<Vec<_>>(),
+        ["search", "base", "extra"]
+    );
+    let modules = [EXTRA, SEARCH, BASE];
+    let kernel = Registry::new(&modules).build(" extra, ", "search").unwrap();
+    assert_eq!(kernel.disabled[0].id, "extra");
+    assert_eq!(kernel.active.len(), 2);
+}
+
+#[test]
+fn invalid_graphs_and_configuration_do_not_start() {
+    let cycle = Plugin::native("base", &["extra"], |_| Ok(()));
+    for (entries, off, reason) in [
+        (vec![SEARCH, BASE, BASE], "", "重复插件"),
+        (vec![SEARCH, EXTRA], "", "缺少已启用的依赖"),
+        (
+            vec![
+                SEARCH,
+                BASE,
+                EXTRA,
+                Plugin::native("other", &["extra"], |_| Ok(())),
+            ],
+            "extra",
+            "缺少已启用的依赖",
+        ),
+        (vec![SEARCH, cycle, EXTRA], "", "循环依赖"),
+        (
+            vec![
+                SEARCH,
+                Plugin {
+                    api: API_VERSION + 1,
+                    ..BASE
+                },
+            ],
+            "",
+            "需要 API",
+        ),
+        (
+            vec![
+                SEARCH,
+                Plugin {
+                    id: "bad/id",
+                    ..BASE
+                },
+            ],
+            "",
+            "无效插件标识",
+        ),
+        (vec![SEARCH, BASE], "base", "不能停用"),
+        (vec![SEARCH], "missing", "未知插件"),
+        (vec![BASE], "", "搜索服务"),
+    ] {
+        let error = Registry::new(&entries).build(off, "search").err().unwrap();
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn collisions_fail_startup_instead_of_overwriting_another_plugin() {
+    let a = Plugin::native("a", &[], |r| r.override_share(|_| String::new()));
+    let b = Plugin { id: "b", ..a };
+    assert!(
+        Registry::new(&[SEARCH, a, b])
+            .build("", "search")
+            .err()
+            .unwrap()
+            .contains("article.share")
+    );
+    let route = Plugin::native("route", &[], |r| {
+        r.mount(Router::new().route("/hello", axum::routing::get(|| async { "hello" })));
+        Ok(())
+    });
+    let collision = Plugin {
+        id: "other",
+        ..route
+    };
+    assert!(
+        Registry::new(&[SEARCH, route, collision])
+            .build("", "search")
+            .err()
+            .unwrap()
+            .contains("other")
+    );
+}
+
+#[tokio::test]
+async fn search_is_resolved_once_and_bad_selections_fail_fast() {
+    let mut entries = PLUGINS.to_vec();
+    entries.push(SEARCH);
+    let registry = Registry::new(&entries);
+    assert!(registry.build("", "missing").is_err());
+    assert!(registry.build(SEARCH_DEFAULT, SEARCH_DEFAULT).is_err());
+    let kernel = registry.build(SEARCH_DEFAULT, "search").unwrap();
+    let state = state(kernel.extensions);
+    assert_eq!(
+        state.extensions.search(&state.db, "测试").await.unwrap(),
+        json!("测试")
+    );
+}
+
+fn view() -> Article<'static> {
+    Article {
+        post: &Value::Null,
+        related: &[],
+        canonical: "https://example.invalid/posts/example",
+    }
+}
+
+#[test]
+fn ordered_filters_slots_overrides_and_failure_fallback() {
+    let first = Plugin::native("first", &[], |r| {
+        r.filter_article(2, |_, v| Some(format!("{v}C")));
+        r.slot(Slot::BeforeContent, 1, |_| "A".into());
+        r.slot(Slot::BeforeContent, 1, |_| "B".into());
+        r.slot(Slot::AfterContent, 1, |_| "D".into());
+        r.override_share(|view| view.canonical.into())
+    });
+    let second = Plugin::native("second", &["first"], |r| {
+        r.filter_article(1, |_, v| Some(format!("{v}B")));
+        r.filter_article(1, |_, _| panic!("broken filter"));
+        r.slot(Slot::BeforeContent, 0, |_| "0".into());
+        r.slot(Slot::BeforeContent, 1, |_| panic!("broken slot"));
+        Ok(())
+    });
+    let hooks = build(&[SEARCH, second, first]).extensions.article;
+    let v = view();
+    assert_eq!(hooks.filter(&v, "A"), "ABC");
+    assert_eq!(hooks.render(Slot::BeforeContent, &v), "0AB");
+    assert_eq!(hooks.render(Slot::AfterContent, &v), "D");
+    assert!(hooks.render(Slot::AfterArticle, &v).is_empty());
+    assert_eq!(hooks.share(&v, |_| "default".into()), v.canonical);
+    let broken = Plugin::native("broken", &[], |r| {
+        r.override_share(|_| panic!("broken override"))
+    });
+    let hooks = build(&[SEARCH, broken]).extensions.article;
+    assert_eq!(hooks.share(&v, |_| "default".into()), "default");
+}
+
+#[test]
+fn optional_article_extensions_preserve_unmodified_content_when_disabled() {
+    use std::borrow::Cow;
+    let registry = Registry::new(PLUGINS);
+    let v = view();
+    let html = "<pre><code>test</code></pre>";
+    let enabled = registry
+        .build("", SEARCH_DEFAULT)
+        .unwrap()
+        .extensions
+        .article;
+    assert!(enabled.filter(&v, html).contains("code-copy"));
+    assert!(matches!(
+        enabled.filter(&v, "plain"),
+        Cow::Borrowed("plain")
+    ));
+    let off = registry
+        .build("article.copy-code,article.related", SEARCH_DEFAULT)
+        .unwrap()
+        .extensions
+        .article;
+    assert!(matches!(off.filter(&v, html), Cow::Borrowed(_)));
+    assert_eq!(off.render(Slot::AfterArticle, &v), "");
+}
+
+#[tokio::test]
+async fn events_route_by_topic_and_a_failed_listener_cannot_block_following_listeners() {
+    static TRACE: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+    let plugin = Plugin::native("listener", &[], |r| {
+        r.on(Topic::CommentCreated, 10, |_, e| {
+            if let Event::CommentCreated { id, .. } = e {
+                TRACE.lock().unwrap().push(id)
+            }
+        });
+        r.on(Topic::CommentCreated, 1, |_, _| {
+            TRACE.lock().unwrap().push(1)
+        });
+        r.on(Topic::CommentCreated, 2, |_, _| panic!("broken listener"));
+        r.on(Topic::LinkSubmitted, 0, |_, _| {
+            TRACE.lock().unwrap().push(3)
+        });
+        Ok(())
+    });
+    let state = state(build(&[SEARCH, plugin]).extensions);
+    state.emit(Event::AdminChanged {
+        resource: "posts",
+        id: Some(7),
+    });
+    state.emit(Event::CommentCreated {
+        post_id: 7,
+        id: 2,
+        approved: false,
+    });
+    state.emit(Event::LinkSubmitted);
+    assert_eq!(*TRACE.lock().unwrap(), [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn builtins_invalidate_shared_cache_without_mutating_outstanding_reads() {
+    let state = state(
+        Registry::new(PLUGINS)
+            .build("", SEARCH_DEFAULT)
+            .unwrap()
+            .extensions,
+    );
+    let mut last = state
+        .cached("posts".into(), async { Ok(json!(0)) })
+        .await
+        .unwrap();
+    for (idx, event) in [
+        Event::AdminChanged {
+            resource: "posts",
+            id: Some(7),
+        },
+        Event::CommentCreated {
+            post_id: 7,
+            id: 1,
+            approved: true,
+        },
+        Event::LinkSubmitted,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let hit = state
+            .cached("posts".into(), async { panic!("cache miss") })
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&last, &hit));
+        state.emit(event);
+        last = state
+            .cached("posts".into(), async { Ok(json!(idx + 1)) })
+            .await
+            .unwrap();
+        assert_eq!(*hit, json!(idx));
+        assert_eq!(*last, json!(idx + 1));
+    }
+}

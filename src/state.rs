@@ -36,20 +36,28 @@ fn value_size(v: &Value) -> usize {
         }
 }
 
-#[derive(Clone)]
-pub struct Context {
+pub type Context = Arc<RequestContext>;
+pub struct RequestContext {
     pub user: Option<Value>,
     pub token: Option<String>,
     pub csrf: String,
     pub nonce: String,
-    pub settings: Value,
-    pub socials: Value,
+    pub settings: Arc<Value>,
+    pub socials: Arc<Value>,
     pub base: String,
     pub ip: String,
 }
 
 #[derive(Clone)]
-pub struct AppState {
+pub struct AppState(Arc<Services>);
+impl std::ops::Deref for AppState {
+    type Target = Services;
+    fn deref(&self) -> &Services {
+        &self.0
+    }
+}
+pub struct Services {
+    pub extensions: crate::kernel::Extensions,
     pub db: PgPool,
     pub production: bool,
     pub secret: String,
@@ -63,7 +71,13 @@ pub struct AppState {
     pub cpu: Arc<tokio::sync::Semaphore>,
 }
 impl AppState {
-    pub async fn new(db: PgPool, secret: String, production: bool, base: String) -> Self {
+    pub async fn new(
+        db: PgPool,
+        secret: String,
+        production: bool,
+        base: String,
+        extensions: crate::kernel::Extensions,
+    ) -> Self {
         let redis = match (std::env::var("REDIS_HOST"), std::env::var("REDIS_PORT")) {
             (Ok(host), Ok(port)) if !host.is_empty() && !port.is_empty() => {
                 let connect = async {
@@ -80,7 +94,19 @@ impl AppState {
             }
             _ => None,
         };
-        Self {
+        Self::from_parts(db, secret, production, base, extensions, redis)
+    }
+
+    pub(crate) fn from_parts(
+        db: PgPool,
+        secret: String,
+        production: bool,
+        base: String,
+        extensions: crate::kernel::Extensions,
+        redis: Option<redis::aio::ConnectionManager>,
+    ) -> Self {
+        Self(Arc::new(Services {
+            extensions,
             db,
             secret,
             production,
@@ -111,7 +137,7 @@ impl AppState {
             cpu: Arc::new(tokio::sync::Semaphore::new(
                 std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8)),
             )),
-        }
+        }))
     }
 
     pub async fn allow(&self, key: &str, limit: u32, seconds: u64) -> bool {
@@ -155,14 +181,14 @@ impl AppState {
         self.cache.invalidate_all();
         self.og.invalidate_all();
     }
-    pub async fn cached<F>(&self, key: String, load: F) -> Result<Value>
+    /// Public data is read-only. A hit clones one pointer even for large posts.
+    pub async fn cached<F>(&self, key: String, load: F) -> Result<Arc<Value>>
     where
         F: std::future::Future<Output = Result<Value>>,
     {
         self.cache
             .try_get_with(key, async { load.await.map(Arc::new) })
             .await
-            .map(|v| (*v).clone())
             .map_err(|err: Arc<Error>| (*err).clone())
     }
 }

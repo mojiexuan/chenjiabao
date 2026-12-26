@@ -175,7 +175,10 @@ export async function testAccount(base, settings, pool) {
     assert.equal(comments.rows[0].author_email_hash, digest(reader))
     assert.match(comments.rows[0].author_email, /^enc:v1:/)
     assert.equal(comments.rows[0].status, 'pending')
+    const article = async () => (await request('/api/posts/'+stamp)).json()
+    assert.equal((await article()).comments.total,0)
     await request('/api/comments', 200, json(auth, { postId, content: '作者评论' }))
+    assert.equal((await article()).comments.total,1,'写入事件应立即让热缓存失效')
     const own = await pool.query('SELECT status FROM comments WHERE post_id=$1 AND is_author', [postId])
     assert.equal(own.rows[0].status, 'approved')
     await request('/api/links', 303, form(seed, guestToken, {

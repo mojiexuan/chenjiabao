@@ -44,7 +44,7 @@ pub async fn album(s: &AppState, slug: &str) -> Result<Value> {
     ORDER BY "order",taken_at DESC,id DESC) FROM photos WHERE album_id=a.id),'[]')) FROM albums a WHERE a.visible AND a.slug=$1"#)
     .bind(slug).fetch_one(&s.db).await?)
 }
-pub async fn search(s: &AppState, q: &str) -> Result<Value> {
+pub async fn search(db: &sqlx::PgPool, q: &str) -> Result<Value> {
     let sql=format!("SELECT jsonb_build_object(
         'posts',coalesce((SELECT jsonb_agg(x) FROM (SELECT slug,title,excerpt FROM posts p WHERE {} AND
             (title ILIKE $1 OR excerpt ILIKE $1) ORDER BY published_at DESC LIMIT 5) x),'[]'),
@@ -52,6 +52,6 @@ pub async fn search(s: &AppState, q: &str) -> Result<Value> {
         'albums',coalesce((SELECT jsonb_agg(x) FROM (SELECT slug,title FROM albums WHERE visible AND title ILIKE $1 ORDER BY id LIMIT 5) x),'[]'))",super::posts::LIVE);
     Ok(sqlx::query_scalar(&sql)
         .bind(format!("%{q}%"))
-        .fetch_one(&s.db)
+        .fetch_one(db)
         .await?)
 }

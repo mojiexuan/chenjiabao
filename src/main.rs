@@ -5,8 +5,10 @@ mod content;
 mod db;
 mod error;
 mod http_layer;
+pub mod kernel;
 mod markdown;
 mod pages;
+mod plugins;
 mod site;
 mod state;
 mod syndication;
@@ -30,6 +32,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     if std::path::Path::new(".env").exists() {
         dotenvy::from_path(".env").map_err(|_| ".env 格式错误或无法读取")?;
+    }
+    if env::args().any(|s| s == "--list-plugins") {
+        plugins::list(&plugins::build()?);
+        return Ok(());
     }
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -68,12 +74,28 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     .parse()?;
     let base =
         env::var("NUXT_PUBLIC_SITE_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
-    let state = AppState::new(pool, secret, production, base).await;
-    let routes = site::router()
-        .merge(content::router())
-        .merge(account::router())
-        .merge(admin::router())
-        .merge(syndication::router())
+    let kernel = plugins::build()?;
+    tracing::info!(
+        plugins = kernel.active.len(),
+        search = kernel.search_provider,
+        "插件装配完成"
+    );
+    let state = AppState::new(pool, secret, production, base, kernel.extensions).await;
+    let app = http_app(state, kernel.routes);
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!("Listening on http://{}", listener.local_addr()?);
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
+    Ok(())
+}
+
+// Security, body limits and transport policies surround every registered route.
+fn http_app(state: AppState, routes: Router<AppState>) -> Router {
+    let routes = routes
         .fallback(|| async { Error::not_found() })
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -81,7 +103,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         ))
         .layer(CompressionLayer::new().gzip(true))
         .layer(DefaultBodyLimit::max(3 << 20));
-    let app = Router::new()
+    Router::new()
         .merge(routes)
         .route("/assets/{*path}", get(assets::serve))
         .route("/favicon.ico", get(assets::serve))
@@ -92,16 +114,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             Duration::from_secs(60),
         ))
         .layer(CatchPanicLayer::new())
-        .with_state(state);
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("Listening on http://{}", listener.local_addr()?);
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
-    Ok(())
+        .with_state(state)
 }
 async fn shutdown() {
     #[cfg(unix)]

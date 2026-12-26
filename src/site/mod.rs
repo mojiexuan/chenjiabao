@@ -11,7 +11,7 @@ use serde_json::{Value as V, json};
 use std::fmt::Write;
 use url::form_urlencoded;
 
-mod article;
+pub(crate) mod article;
 mod cards;
 mod catalog;
 mod comments;

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashMap;
 
-use crate::{AppState, Context, Error, Result, esc, icon, layout};
+use crate::{AppState, Context, Error, Result, esc, icon, kernel::Event, layout};
 
 mod dashboard;
 mod editor;
@@ -108,7 +108,7 @@ async fn api(
     if method == Method::GET || method == Method::HEAD {
         let data = match parts {
             ["dashboard"] => dashboard::data(db).await?,
-            ["settings"] => ctx.settings.clone(),
+            ["settings"] => (*ctx.settings).clone(),
             ["posts" | "comments" | "media" | "users"] => read::paged(db, parts[0], &query).await?,
             [kind] => read::list(db, kind).await?,
             [kind @ ("posts" | "albums"), id] => read::detail(db, kind, id_of(id)?).await?,
@@ -141,7 +141,60 @@ async fn api(
         ("DELETE", [kind, id]) => write::remove(db, kind, id_of(id)?, user).await?,
         _ => return Err(Error::not_found()),
     };
+    if let Some((resource, id)) = committed_change(parts, &b, &v, &ctx.settings) {
+        s.emit(Event::AdminChanged { resource, id });
+    }
     Ok(Json(v))
+}
+
+// 成功写入后只发布资源名与记录 ID。请求体、路径和响应内容都不交给订阅方。
+fn committed_change(
+    parts: &[&str],
+    body: &Value,
+    result: &Value,
+    settings: &Value,
+) -> Option<(&'static str, Option<i32>)> {
+    const RESOURCES: &[&str] = &[
+        "posts",
+        "albums",
+        "photos",
+        "videos",
+        "media",
+        "categories",
+        "tags",
+        "projects",
+        "timeline",
+        "tool-categories",
+        "tools",
+        "comments",
+        "links",
+        "users",
+        "socials",
+    ];
+    match parts {
+        ["bulk", "posts"] if num(result, "affected") > 0 => Some(("posts", None)),
+        ["bulk", "comments"] if num(result, "affected") > 0 => Some(("comments", None)),
+        ["albums", _, "photos"] if num(result, "added") > 0 => Some(("photos", None)),
+        ["comments", "reply"] => Some(("comments", None)),
+        ["posts", id, "toggle"] => Some(("posts", Some(id_of(id).ok()?))),
+        ["settings"] => body
+            .as_object()?
+            .keys()
+            .any(|key| settings.get(key).is_some())
+            .then_some(("settings", None)),
+        [name] | [name, _] => {
+            let resource = RESOURCES
+                .iter()
+                .copied()
+                .find(|resource| resource == name)?;
+            let id = match parts.get(1) {
+                Some(raw) => id_of(raw).ok()?,
+                None => validate::id(&result["id"]).ok()?,
+            };
+            Some((resource, Some(id)))
+        }
+        _ => None,
+    }
 }
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -170,4 +223,54 @@ fn db_error(err: sqlx::Error) -> Error {
         }
     }
     err.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_ids_come_from_the_committed_record() {
+        let created = json!({"ok":true,"id":7});
+        let event =
+            |path: &[&str]| committed_change(path, &json!({"id":123}), &created, &Value::Null);
+        assert_eq!(event(&["posts"]), Some(("posts", Some(7))));
+        assert_eq!(
+            event(&["tool-categories"]),
+            Some(("tool-categories", Some(7)))
+        );
+        assert_eq!(event(&["users", "19"]), Some(("users", Some(19))));
+        assert_eq!(event(&["posts", "5", "toggle"]), Some(("posts", Some(5))));
+        assert_eq!(event(&["comments", "reply"]), Some(("comments", None)));
+        assert_eq!(event(&["slug"]), None);
+        assert_eq!(event(&["preview"]), None);
+        assert_eq!(event(&["unexpected", "19"]), None);
+    }
+
+    #[test]
+    fn only_nonempty_batches_and_settings_emit() {
+        let event = |path: &[&str], body: Value, result: Value| {
+            committed_change(path, &body, &result, &json!({"siteName":"blog"}))
+        };
+        for resource in ["posts", "comments"] {
+            let path = ["bulk", resource];
+            assert_eq!(event(&path, json!({}), json!({"affected":0})), None);
+            assert_eq!(
+                event(&path, json!({}), json!({"affected":2})),
+                Some((resource, None))
+            );
+        }
+        assert_eq!(
+            event(&["albums", "2", "photos"], json!({}), json!({"added":3})),
+            Some(("photos", None))
+        );
+        assert_eq!(
+            event(&["settings"], json!({"unknown":true}), json!({})),
+            None
+        );
+        assert_eq!(
+            event(&["settings"], json!({"siteName":"new"}), json!({})),
+            Some(("settings", None))
+        );
+    }
 }

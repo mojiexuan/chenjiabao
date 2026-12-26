@@ -6,12 +6,13 @@ use axum::{
     Extension, Json, Router,
     extract::State,
     http::{StatusCode, Uri},
+    response::{IntoResponse, Response},
     routing::{get as read, post},
 };
-pub use library::list;
+pub use library::{list, search as postgres_search};
 pub use posts::{feed, og_meta, sitemap_posts};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 type Params = HashMap<String, String>;
 
 pub fn router() -> Router<AppState> {
@@ -42,10 +43,9 @@ async fn api(
     State(s): State<AppState>,
     Extension(ctx): Extension<Context>,
     uri: Uri,
-) -> Result<Json<Value>> {
-    Ok(Json(
-        get(&s, &ctx, uri.path(), uri.query().unwrap_or("")).await?,
-    ))
+) -> Result<Response> {
+    let data = get(&s, &ctx, uri.path(), uri.query().unwrap_or("")).await?;
+    Ok(Json(data.as_ref()).into_response())
 }
 async fn preview(State(s): State<AppState>, Json(v): Json<Value>) -> Result<Json<Value>> {
     let text = v["content"]
@@ -65,7 +65,7 @@ pub fn defaults() -> Value {
       "commentsEnabled":true,"commentsRequireApproval":true,"linkApplyEnabled":true,"notifyEmail":"","analyticsScript":""
     })
 }
-pub async fn settings(s: &AppState) -> Result<Value> {
+pub async fn settings(s: &AppState) -> Result<Arc<Value>> {
     s.cached("settings".into(), async {
         let raw: Value = sqlx::query_scalar(
             "SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM site_settings",
@@ -86,7 +86,7 @@ pub async fn settings(s: &AppState) -> Result<Value> {
     })
     .await
 }
-pub async fn socials(s: &AppState) -> Result<Value> {
+pub async fn socials(s: &AppState) -> Result<Arc<Value>> {
     s.cached("socials".into(), library::list(s, "socials"))
         .await
 }
@@ -118,7 +118,7 @@ pub(super) async fn throttle(s: &AppState, c: &Context, name: &str, max: u32) ->
     Ok(())
 }
 
-pub async fn get(s: &AppState, c: &Context, path: &str, query: &str) -> Result<Value> {
+pub async fn get(s: &AppState, c: &Context, path: &str, query: &str) -> Result<Arc<Value>> {
     let query = query.trim_start_matches('?');
     let p: Params = url::form_urlencoded::parse(query.as_bytes())
         .into_owned()
@@ -126,22 +126,22 @@ pub async fn get(s: &AppState, c: &Context, path: &str, query: &str) -> Result<V
     let resource = path.strip_prefix("/api/").unwrap_or(path);
     match resource {
         "settings" => {
-            let mut data = c.settings.clone();
+            let mut data = (*c.settings).clone();
             if let Some(obj) = data.as_object_mut() {
                 obj.remove("notifyEmail");
                 obj.remove("analyticsScript");
             }
-            Ok(data)
+            Ok(Arc::new(data))
         }
         "socials" => socials(s).await,
         "posts" => posts::list(s, c, &p).await,
         "search" => {
             let q = param(&p, "q", 60)?;
             if q.is_empty() {
-                return Ok(json!({"posts":[],"videos":[],"albums":[]}));
+                return Ok(Arc::new(json!({"posts":[],"videos":[],"albums":[]})));
             }
             throttle(s, c, "search", 40).await?;
-            library::search(s, q).await
+            s.extensions.search(&s.db, q).await.map(Arc::new)
         }
         "home" | "taxonomy" | "gallery" | "links" | "videos" | "projects" | "timeline"
         | "toolbox" => {
@@ -166,10 +166,10 @@ pub async fn get(s: &AppState, c: &Context, path: &str, query: &str) -> Result<V
                 return Err(Error::bad_request("链接不正确"));
             }
             match (kind, parts.next()) {
-                ("gallery", None) => library::album(s, slug).await,
+                ("gallery", None) => library::album(s, slug).await.map(Arc::new),
                 ("posts", None) => posts::detail(s, c, slug).await,
-                ("posts", Some("comments")) => posts::comments(s, slug, &p).await,
-                ("posts", Some("export")) => posts::export(s, c, slug).await,
+                ("posts", Some("comments")) => posts::comments(s, slug, &p).await.map(Arc::new),
+                ("posts", Some("export")) => posts::export(s, c, slug).await.map(Arc::new),
                 _ => Err(Error::not_found()),
             }
         }

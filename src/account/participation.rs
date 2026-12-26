@@ -1,5 +1,5 @@
 use super::{crypto::ip_hash, email_hash, encrypt_email, forms, limited, mail};
-use crate::{AppState, Context, Error, Result, esc};
+use crate::{AppState, Context, Error, Result, esc, kernel::Event};
 use axum::{
     Extension,
     body::Bytes,
@@ -76,10 +76,10 @@ pub async fn comment(
     }
     let publish = author || ctx.settings["commentsRequireApproval"].as_bool() == Some(false);
     let status = if publish { "approved" } else { "pending" };
-    sqlx::query(
+    let id: i32 = sqlx::query_scalar(
         "INSERT INTO comments(post_id,parent_id,user_id,author_name,author_email,author_email_hash,
             author_website,content,status,is_author,ip_hash,user_agent)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::comment_status,$10,$11,$12)",
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::comment_status,$10,$11,$12) RETURNING id",
     )
     .bind(post_id)
     .bind(parent_id)
@@ -93,9 +93,14 @@ pub async fn comment(
     .bind(author)
     .bind(ip)
     .bind(forms::agent(&headers))
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    s.emit(Event::CommentCreated {
+        post_id,
+        id,
+        approved: publish,
+    });
 
     let location = format!("/posts/{slug}#comments");
     if !author {
@@ -160,6 +165,7 @@ pub async fn apply_link(
     .bind(email)
     .execute(&s.db)
     .await?;
+    s.emit(Event::LinkSubmitted);
     mail::notify(
         ctx.settings["notifyEmail"].as_str().unwrap_or_default(),
         format!("新友链申请 · {name}"),

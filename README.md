@@ -29,6 +29,12 @@ Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地�
 | `/admin` | 内容、素材、用户、站点管理 |
 | `/rss.xml`、`/feed.json`、`/sitemap.xml`、`/llms.txt` | 订阅和索引 |
 
+## 内置插件
+
+运行 `./chenjiabao --list-plugins` 查看装配结果、接口版本、依赖关系和当前搜索服务。该命令无需连接数据库。默认启用全部内置插件，升级无须修改现有配置。
+
+例如在启动目录的 `.env` 设置 `CMS_DISABLED_PLUGINS=article.related`，重启后文章页会隐藏相关推荐。清空该变量并重启即可恢复。插件随二进制文件发布。新增 Rust 插件需要重新构建，具体接口和示例见 [插件开发指南](docs/plugins.md)。
+
 ## 从源码构建
 
 使用稳定版 Rust（2024 edition）及 Node.js 24 和 npm。Node.js 只用于构建和回归测试。构建脚本会在 Cargo 输出目录生成并嵌入资源。
@@ -64,8 +70,11 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 设置 `TEST_PG_BIN` 为包含 initdb 和 pg_ctl 的 PostgreSQL 目录，并以能运行 initdb 的非 root 用户执行。浏览器测试使用本机 Chrome 或将 `TEST_BROWSER` 设为 `msedge`。两个测试模式都会创建新的临时库和独立的程序目录，结束后清理。指定发布包可执行 `node tests/run.mjs ./target/release/chenjiabao`。不连接项目的实际数据库、SMTP 或 OSS。
 
+已设置 `TEST_PG_BIN` 后，可以用 `node tests/bench.mjs <原程序路径> <新程序路径>` 在独立临时数据库中比较两个构建。请使用相同优化配置。脚本按轮次交换测试顺序，记录预热后的完整 HTTP 响应时间与响应大小。
+
 ## 维护
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 微内核重构前的 Rust 回退点为 [080e1ca](https://github.com/mojiexuan/chenjiabao/commit/080e1ca18e7b557aee28a8bf00f98a8a62623d48)。本阶段没有数据库结构变更。
 - 迁移前的 Nuxt 回退点为 [7e54fb3](https://github.com/mojiexuan/chenjiabao/commit/7e54fb349f963515ed10ee85c39c8820456ca301)。可用 `git worktree add --detach ../chenjiabao-nuxt 7e54fb3` 在旁边检出旧版。Git 只恢复代码，运营数据和上传文件需要独立备份。

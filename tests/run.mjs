@@ -31,6 +31,39 @@ async function freePort() {
 const cwd = await mkdtemp(join(tmpdir(), 'mjx-integration-'))
 const exe = join(cwd, 'blog' + suffix)
 const args = { cwd, windowsHide: true, timeout: 60000 }
+const disabled = 'article.copy-code,article.related'
+function checkRegistry() {
+  const list = env => execFileSync(exe, ['--list-plugins'], {
+    ...args, encoding:'utf8', stdio:['ignore','pipe','pipe'],
+    env:{ SystemRoot:process.env.SystemRoot, PATH:process.env.PATH,...env },
+  })
+  const defaults = list({})
+  for (const name of ['content','site','account','admin','syndication','article.copy-code','article.related']) {
+    assert.ok(defaults.includes('enabled\t'+name+'\t'),name)
+  }
+  assert.match(defaults,/search=search\.postgres/)
+  const limited = list({CMS_DISABLED_PLUGINS:disabled})
+  for (const name of disabled.split(',')) assert.ok(limited.includes('disabled\t'+name+'\t'))
+  for (const invalid of [{CMS_DISABLED_PLUGINS:'account'},{CMS_DISABLED_PLUGINS:'typo'},{CMS_SEARCH_PROVIDER:'missing'}]) {
+    assert.throws(()=>list(invalid), e=>e.status===1)
+  }
+}
+async function launch(settings) {
+  child = spawn(exe,[],{cwd,env:settings,windowsHide:true,stdio:'inherit'})
+  for(let i=0;i<100;i++){
+    if(child.exitCode!=null) throw Error('程序未能启动')
+    if(await fetch('http://'+host+':'+settings.PORT+'/healthz').then(r=>r.ok).catch(()=>false))return
+    await sleep(100)
+  }
+  throw Error('程序启动超时')
+}
+async function stop() {
+  if(child && child.exitCode==null && child.signalCode==null){
+    const done=once(child,'exit')
+    child.kill()
+    await done
+  }
+}
 const ctl = (...flags) => execFileSync(join(bin, 'pg_ctl'), ['-D', 'data', '-w', ...flags], {
   ...args, stdio: 'ignore',
 })
@@ -38,6 +71,7 @@ let started = false
 let child, pool
 try {
   await copyFile(file,exe)
+  checkRegistry()
   const password = randomBytes(24).toString('hex')
   await writeFile(join(cwd,'password'),password,{mode:0o600})
   execFileSync(join(bin, 'initdb'), [
@@ -61,19 +95,15 @@ try {
   assert.ok(migrations.rowCount>=9)
   assert.equal(new Set(migrations.rows.map(r=>r.hash)).size,migrations.rowCount)
   assert.throws(()=>execFileSync(exe,[],{...args,env:{...settings,NUXT_SESSION_PASSWORD:''},stdio:'ignore'}), e=>e.status===1)
-  child = spawn(exe,[],{cwd,env:settings,windowsHide:true,stdio:'inherit'})
-  for(let i=0;i<100;i++){
-    if(child.exitCode!=null) throw Error('程序未能启动')
-    if(await fetch(base+'/healthz').then(r=>r.ok).catch(()=>false))break
-    await sleep(100)
-  }
+  await launch(settings)
   const request = async (path, status=200, options={}) => {
     const res = await fetch(base+path,{redirect:'manual',signal:AbortSignal.timeout(15000),...options})
     const type = res.headers.get('content-type')||''
     const text = await res.text()
     assert.equal(res.status,status,[options.method||'GET',path,res.status,text.slice(0,150)].join(' '))
     if(type.startsWith('text/html')){
-      assert.match(text,/<!doctype html>/i)
+      if (path.startsWith('/fragments/')) assert.doesNotMatch(text,/<!doctype html>/i)
+      else assert.match(text,/<!doctype html>/i)
       assert.doesNotMatch(text,/__NUXT|\/_nuxt\//)
       assert.ok(res.headers.get('cache-control')?.includes('no-store'))
     }
@@ -114,6 +144,25 @@ try {
     const { testAdmin } = await import('./admin.mjs')
     await testAdmin(admin,request)
     console.log('通过后台数据管理测试')
+    await pool.query(`INSERT INTO posts(slug,title,content,status,published_at) VALUES
+      ('test-extensions','扩展测试',E'~~~\nhello\n~~~','published',now()),
+      ('test-related','相关文章','内容','published',now())`)
+    const html = await request('/posts/test-extensions')
+    assert.match(html,/class="code-copy"/)
+    assert.match(html,/接着读/)
+    const original = await request('/api/posts/test-extensions')
+    assert.doesNotMatch(original.html,/code-copy/)
+    await stop()
+    await launch({...settings,CMS_DISABLED_PLUGINS:disabled})
+    const without = await request('/posts/test-extensions')
+    assert.doesNotMatch(without,/class="code-copy"|接着读/)
+    assert.match(without,/hello/)
+    const raw = await request('/api/posts/test-extensions')
+    assert.equal(raw.html,original.html)
+    assert.deepEqual(raw.related,original.related)
+    await request('/api/admin/posts',401)
+    await request('/admin',303)
+    console.log('通过注册表校验、扩展启停、权限和原始文章隔离测试')
   }
   await pool.end()
   pool=null
@@ -127,11 +176,7 @@ try {
   assert.match(err,/页面加载失败/)
   console.log('通过数据库离线时的健康检查和错误页测试')
 } finally {
-  if(child&&child.exitCode==null){
-    const done=once(child,'exit')
-    child.kill()
-    await done
-  }
+  await stop()
   await pool?.end()
   if(started)ctl('stop','-m','fast')
   await rm(cwd,{recursive:true,force:true,maxRetries:5})

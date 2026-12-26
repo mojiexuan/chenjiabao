@@ -1,5 +1,5 @@
 use super::{crypto::ip_hash, limited, oss, user, user_id};
-use crate::{AppState, Context, Error, Result};
+use crate::{AppState, Context, Error, Result, kernel::Event};
 use axum::{
     Extension, Json,
     body::Bytes,
@@ -142,12 +142,30 @@ async fn upload(s: &AppState, ctx: &Context, body: Multipart, avatar: bool) -> R
     if avatar {
         return Ok(Json(json!({"ok":true,"url":url})));
     }
-    let result = sqlx::query("INSERT INTO media(url,key,filename,mime_type,size,width,height) VALUES($1,$2,$3,$4,$5,$6,$7)")
-        .bind(&url).bind(&key).bind(filename).bind(mime).bind(size).bind(width).bind(height).execute(&s.db).await;
-    if let Err(err) = result {
-        let _ = oss::delete_object(&key).await;
-        return Err(err.into());
-    }
+    let result = sqlx::query_scalar(
+        "INSERT INTO media(url,key,filename,mime_type,size,width,height)
+         VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+    )
+    .bind(&url)
+    .bind(&key)
+    .bind(filename)
+    .bind(mime)
+    .bind(size)
+    .bind(width)
+    .bind(height)
+    .fetch_one(&s.db)
+    .await;
+    let media_id: i32 = match result {
+        Ok(id) => id,
+        Err(err) => {
+            let _ = oss::delete_object(&key).await;
+            return Err(err.into());
+        }
+    };
+    s.emit(Event::AdminChanged {
+        resource: "media",
+        id: Some(media_id),
+    });
     Ok(Json(
         json!({"ok": true, "url":url, "key":key, "width":width, "height":height}),
     ))

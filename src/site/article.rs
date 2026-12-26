@@ -1,4 +1,6 @@
 use super::*;
+use crate::kernel::{Article, Slot};
+use std::sync::LazyLock;
 
 mod heading;
 use heading::{contents, hero};
@@ -127,6 +129,23 @@ fn related(items: &[V]) -> String {
     )
 }
 
+pub(crate) fn code_copy(_: &Article<'_>, prose: &str) -> Option<String> {
+    static BUTTON: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            r#"<button type="button" data-copy="code" class="code-copy" aria-label="复制代码">{}{}</button></pre>"#,
+            icon("copy", "size-4"),
+            icon("check", "size-4 copy-ok")
+        )
+    });
+    prose
+        .contains("</pre>")
+        .then(|| prose.replace("</pre>", &BUTTON))
+}
+
+pub(crate) fn recommendations(view: &Article<'_>) -> String {
+    related(view.related)
+}
+
 pub async fn show(
     State(state): State<AppState>,
     Extension(ctx): Extension<Context>,
@@ -134,36 +153,34 @@ pub async fn show(
     OriginalUri(uri): OriginalUri,
 ) -> Result<Response> {
     let path = format!("/posts/{}", encode(&key));
-    let mut data = content::get(&state, &ctx, &format!("/api{path}"), "").await?;
+    let data = content::get(&state, &ctx, &format!("/api{path}"), "").await?;
     if data["post"].is_null() {
         return Err(Error::not_found());
     }
     let page = param(uri.query().unwrap_or_default(), "commentsPage")
         .parse::<u32>()
         .unwrap_or(1);
-    if page > 1 {
-        data["comments"] = content::get(
-            &state,
-            &ctx,
-            &format!("/api{path}/comments"),
-            &format!("page={page}"),
+    let comments_page = if page > 1 {
+        Some(
+            content::get(
+                &state,
+                &ctx,
+                &format!("/api{path}/comments"),
+                &format!("page={page}"),
+            )
+            .await?,
         )
-        .await?;
-    }
+    } else {
+        None
+    };
     let post = &data["post"];
     let (toc, drawer) = contents(data["toc"].list());
-    // Only the output of the trusted Rust Markdown renderer is inserted without escaping.
-    let prose = data.text("html");
-    let copy = format!(
-        r#"<button type="button" data-copy="code" class="code-copy" aria-label="复制代码">{}{}</button></pre>"#,
-        icon("copy", "size-4"),
-        icon("check", "size-4 copy-ok")
-    );
-    let html = if prose.contains("</pre>") {
-        std::borrow::Cow::Owned(prose.replace("</pre>", &copy))
-    } else {
-        std::borrow::Cow::Borrowed(prose)
+    let view = Article {
+        post,
+        related: data["related"].list(),
+        canonical: &format!("{}{path}", ctx.base),
     };
+    let extensions = &state.extensions.article;
     let body = format!(
         include_str!("../../templates/site/article.html"),
         back = icon(
@@ -172,13 +189,19 @@ pub async fn show(
         ),
         title = post.html("title"),
         hero = hero(post),
-        prose = html,
-        share = share(post, &format!("{}{path}", ctx.base)),
+        before_content = extensions.render(Slot::BeforeContent, &view),
+        prose = extensions.filter(&view, data.text("html")),
+        after_content = extensions.render(Slot::AfterContent, &view),
+        share = extensions.share(&view, |v| share(v.post, v.canonical)),
         author = author(&ctx),
         adjacent = adjacent(&data["adjacent"]),
-        comments = comments::render(&ctx, post, &data["comments"]),
+        comments = comments::render(
+            &ctx,
+            post,
+            comments_page.as_deref().unwrap_or(&data["comments"])
+        ),
         toc = toc,
-        related = related(data["related"].list()),
+        after_article = extensions.render(Slot::AfterArticle, &view),
         drawer = drawer,
         top = icon("arrow-up", "size-4")
     );
