@@ -231,8 +231,8 @@ try {
       }
       await testPluginCenter(base,pluginPool,request,restart,withReplica)
       console.log('通过插件中心权限、在线启停、配置、依赖、持久化、并发与多实例同步测试')
-      await testPackages(base,pluginPool,request,restart,withReplica)
-      console.log('通过 ZIP 安装与升级回滚、跨进程同步、授权、数据隔离、组件、后台页面、事件订阅、故障隔离和恢复测试')
+      await testPackages(base,pluginPool,request,restart,withReplica,() => child)
+      console.log('通过 ZIP 安装与升级回滚、跨进程同步、授权、数据隔离、组件、后台页面、事件订阅、独立进程故障隔离和恢复测试')
     } finally {
       await pluginPool.end()
     }

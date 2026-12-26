@@ -414,6 +414,7 @@ dependencies = [
  "hmac",
  "html-escape",
  "lettre",
+ "libc",
  "moka",
  "percent-encoding",
  "pinyin",
@@ -441,6 +442,7 @@ dependencies = [
  "wasmi",
  "wasmparser 0.228.0",
  "wat",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

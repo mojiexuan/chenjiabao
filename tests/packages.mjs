@@ -8,6 +8,7 @@ import { session, formSession } from './session.mjs'
 import { testExtensions, testExtensionsBrowser } from './extensions.mjs'
 import { sample, unpack, variant } from './plugin-zip.mjs'
 import { testQuarantine } from './quarantine.mjs'
+import { testWorkers } from './workers.mjs'
 
 const path = '/admin/plugins/packages'
 const preview = path + '/preview'
@@ -48,7 +49,7 @@ async function waitForReplica(replica) {
   assert.fail('第二个实例未同步新版插件')
 }
 
-export async function testPackages(base, pool, request, restart, withReplica) {
+export async function testPackages(base, pool, request, restart, withReplica, getHost) {
   assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'plugin_suite')
   await restart({})
   const owner = await session(pool)
@@ -242,6 +243,7 @@ export async function testPackages(base, pool, request, restart, withReplica) {
     await submit({action:'uninstall', confirm:'1', id:'ext.echo'})
     await testExtensions({pool, request, restart, admin, visitor, owner, upload, inspect, submit})
     await testQuarantine({pool, request, restart, withReplica, admin, owner, inspect, submit, settings, legacy})
+    await testWorkers({getHost, request, admin, inspect, submit, restart})
   } finally {
     await reader.remove()
     await owner.remove()

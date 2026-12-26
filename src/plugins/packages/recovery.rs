@@ -67,6 +67,7 @@ impl Loaded {
         revision: u64,
         old: Option<&Loaded>,
         changed: Option<&HashSet<&str>>,
+        restore: bool,
     ) -> Result<Self> {
         let bytes = raw.bytes()?;
         if let Some(old) = old
@@ -106,19 +107,33 @@ impl Loaded {
             .clone()
             .map(isolation::Guard::isolated)
             .unwrap_or_default();
-        let program = if guard.blocked() {
-            None
+        let candidate = if guard.blocked() {
+            Ok(None)
         } else if changed.is_none() {
             // CLI validates the ABI but never calls guest code.
-            Program::compile(&wasm)?;
-            None
+            Program::compile(&wasm).map(|_| None)
         } else if raw.enabled {
-            Some(compile(&info, &wasm)?)
+            compile(&info, &wasm).map(Some)
+        } else if old.is_some_and(|old| old.info.digest != raw.digest) {
+            compile(&info, &wasm).map(|_| None)
         } else {
-            if old.is_some_and(|old| old.info.digest != raw.digest) {
-                compile(&info, &wasm)?;
+            Ok(None)
+        };
+        // Unavailable process resources do not mean the ZIP is corrupt.
+        // Keep the metadata so the administrator can retry without reinstalling.
+        let program = match candidate {
+            Ok(program) => program,
+            Err(error)
+                if restore && error.status == axum::http::StatusCode::SERVICE_UNAVAILABLE =>
+            {
+                tracing::error!(plugin=%id,%error,"启动时隔离不可用的插件进程");
+                return Ok(Self {
+                    info,
+                    guard: isolation::Guard::isolated(error.message),
+                    program: None,
+                });
             }
-            None
+            Err(error) => return Err(error),
         };
         Ok(Self {
             info,
@@ -241,7 +256,9 @@ impl Library {
             let loaded = if !restore && let Some(old) = old.filter(|p| p.info.broken) {
                 old.clone()
             } else {
-                match isolation::protect(|| Loaded::prepare(id, raw, revision, old, changed)) {
+                match isolation::protect(|| {
+                    Loaded::prepare(id, raw, revision, old, changed, restore)
+                }) {
                     Ok(entry) => entry,
                     Err(error) if restore => Loaded::broken(id, error.message),
                     Err(error) => return Err(error),

@@ -19,6 +19,8 @@ chmod +x ./chenjiabao
 
 Windows 使用 `.\chenjiabao.exe --migrate` 和 `.\chenjiabao.exe`。默认地址为 `127.0.0.1:3000`。由反向代理处理 HTTPS、HTTP/2 或 HTTP/3。使用本机反代时，让代理覆盖 `X-Real-IP`，再启用 `TRUST_PROXY=true`，避免所有访客共用代理的限额。
 
+**使用第三方插件时，请允许服务账号启动同一个可执行文件并通过匿名管道通信。** 每个服务实例为每个激活的第三方插件维护一个独立的 `--plugin-worker` 子进程，检查插件包时还会启动临时进程。主程序负责创建和回收，无需额外部署文件、配置端口或手动启动工作进程。容器和服务管理器需为这些进程预留资源，详见[工作进程与部署](docs/wasm-plugins.md#工作进程与部署)。
+
 首次登录使用 `/login`。库内没有超级管理员时，配置的管理员邮箱通过验证后可进入 `/admin`。旧版 JWT Cookie 在切换后失效，用户需重新登录。账号、文章、评论和媒体引用沿用原库。
 
 | 入口 | 用途 |
@@ -61,7 +63,7 @@ CMS_DISABLED_PLUGINS=gallery,toolbox
 
 API 1 接收当前页的公开标题和路径，返回纯文本。试用 [API 2 扩展](docs/plugin-api-v2.md) 时上传 [站点速览](examples/plugins/site-digest.zip)。首次安装默认不勾选任何权限。可分别授权读取站点简介、公开文章标题和路径、展示组件、提供后台页、订阅文章变更、新评论和友链申请。展开「管理权限」可随时调整。
 
-程序内置 WebAssembly 解释器，插件包、授权和运行记录保存在 PostgreSQL。宿主负责筛选数据、渲染 HTML 和缓存输出。插件无法直接访问文件、网络、数据库或 WASI。运行时插件首次执行失败会触发隔离，依赖它的插件也会暂停。管理页显示原因和恢复操作。沙箱与站点共享进程，请仅安装可信来源的插件。详见 [插件包开发与故障恢复](docs/wasm-plugins.md)。
+插件包、授权和运行记录保存在 PostgreSQL。主进程负责筛选数据、渲染 HTML 和缓存输出。工作进程运行内置 WebAssembly 解释器，插件无法直接访问文件、网络、数据库或 WASI。前台命中插件片段缓存时直接复用 HTML。插件执行失败、调用超时或工作进程异常退出时，管理页会显示隔离原因和恢复操作，依赖它的插件也会暂停。原生 Rust 插件仍在主进程运行。请仅安装可信来源的插件，详见[插件包开发与故障恢复](docs/wasm-plugins.md)。
 
 ## 从源码构建
 
@@ -104,6 +106,7 @@ TEST_BROWSER=chrome node tests/run.mjs
 
 - [架构与扩展边界](docs/architecture.md) 介绍数据访问、缓存、认证、主题和功能模块。
 - [设计规范](docs/design-system.md) 和 [胶囊按钮](docs/capsule-alignment.md) 记录视觉语言和组件约定。
+- 第三方插件采用独立工作进程前的第七阶段回退点为 [85bf626](https://github.com/mojiexuan/chenjiabao/commit/85bf626)。该版支持相同的 ZIP 格式和插件 API，回退后第三方 Wasm 会在站点主进程内执行。
 - ZIP 在线安装和故障隔离引入前的第六阶段回退点为 [6f72886](https://github.com/mojiexuan/chenjiabao/commit/6f72886e161d4fa1ff3ac12864987986fa7a8aee)。回退前先卸载所有已安装或升级为 ZIP 的插件，包括已停用的插件。旧 JSON 包的状态记录也可能发生变化，建议恢复与旧程序匹配的插件配置备份。见 [同步与回退步骤](docs/wasm-plugins.md#数据同步与回退)。
 - 第三方插件引擎引入前的第四阶段回退点为 [def8e94](https://github.com/mojiexuan/chenjiabao/commit/def8e947418af1508e2f08e4d8e28b5bac6f564e)。第四阶段不执行数据库中的第三方包。重新升级前请检查依赖配置。
 - 插件管理中心引入前的第三阶段回退点为 [a71d558](https://github.com/mojiexuan/chenjiabao/commit/a71d5586f9f8c6d5c8c25cf1a3704d1866b911e2)。第三阶段会忽略数据库内的插件设置。回退前用 `CMS_DISABLED_PLUGINS` 明确指定需要继续停用的插件。

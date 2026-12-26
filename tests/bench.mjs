@@ -22,6 +22,8 @@ const concurrency = Number(process.env.BENCH_CONCURRENCY || 16)
 assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 64)
 const api2 = process.env.BENCH_API2 === '1'
 const packages = api2 || process.env.BENCH_PACKAGES === '1'
+const both = process.env.BENCH_BOTH === '1'
+assert.ok(!both || packages, 'BENCH_BOTH 需要同时启用 BENCH_PACKAGES 或 BENCH_API2')
 const rounds = packages ? 64 : 16
 const cases = [
   { path: '/', warmup: 128, rounds, count: 128, marker: '并发测试文章', plugin:'ext.home' },
@@ -74,7 +76,7 @@ async function sql(database, query) {
   try { await client.query(query) } finally { await client.end() }
 }
 
-// 同一个发布包，分别测量无插件和首页、正文各启用一个示例包的情况。
+// 首页、正文各启用一个示例包。BENCH_BOTH 用于对比两个版本的相同插件负载。
 async function seedPackages(database) {
   const source = sample(api2 ? 'site-digest' : 'reading-note-v1')
   const article = api2 ? variant(source, {slot:'article.after-content'}) : source.bytes
@@ -105,11 +107,12 @@ async function start(label, path) {
   }
   execFileSync(file, ['--migrate'], { ...opts, env: settings })
   await sql(database, seed)
-  if (packages && label === 'candidate') await seedPackages(database)
+  const enabled = packages && (both || label === 'candidate')
+  if (enabled) await seedPackages(database)
   const child = spawn(file, [], { cwd, env: settings, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })
   const agent = new Agent({ keepAlive: true, maxSockets: concurrency })
   const base = 'http://' + host + ':' + settings.PORT
-  const app = { label, child, agent, base }
+  const app = { label, child, agent, base, enabled }
   apps.push(app)
   for (let i = 0; i < 100 && !interrupted && child.exitCode == null; i++) {
     if (await read(app, '/readyz').catch(() => null)) return
@@ -149,8 +152,8 @@ async function batch(app, test, n, samples) {
       const result = await read(app, test.path, verify)
       if (verify) assert.ok(result.text.includes(test.marker), app.label + ' ' + test.path + ' 缺少样例数据')
       if (verify && packages && test.plugin) {
-        assert.equal(result.text.includes('data-extension="' + test.plugin + '"'), app.label === 'candidate')
-        if (api2 && app.label === 'candidate') assert.ok(result.text.includes('data-component="card"'))
+        assert.equal(result.text.includes('data-extension="' + test.plugin + '"'), app.enabled)
+        if (api2 && app.enabled) assert.ok(result.text.includes('data-component="card"'))
       }
       if (samples) samples.push(result)
     }
@@ -179,6 +182,24 @@ async function compare(test) {
     baseline, candidate, changePct: { p50: delta('p50'), p95: delta('p95') } }
 }
 
+// Each slug is requested once per server. Alternate order and require the
+// component on every response so silently omitting a plugin cannot look fast.
+async function firstVisits() {
+  const samples = { baseline: [], candidate: [] }
+  const plugin = cases[1].plugin
+  for (let i = 2; i <= 241; i++) {
+    const path = '/posts/bench-' + i
+    for (const app of i % 2 ? [...apps].reverse() : apps) {
+      const result = await read(app, path, true)
+      assert.ok(result.text.includes('data-extension="' + plugin + '"'), app.label + ' ' + path)
+      if (api2) assert.ok(result.text.includes('data-component="card"'))
+      samples[app.label].push(result)
+    }
+  }
+  return { path:'/posts/bench-2…241', concurrency:1, n:240,
+    baseline:stats(samples.baseline), candidate:stats(samples.candidate) }
+}
+
 try {
   await writeFile(join(cwd, 'password'), password, { mode: 0o600 })
   pg('initdb', '-D', 'data', '--locale=C', '--encoding=UTF8', '--username', user,
@@ -190,6 +211,7 @@ try {
   await start('candidate', process.argv[3])
   const results = []
   for (const test of cases) results.push(await compare(test))
+  if (both) results.push(await firstVisits())
   console.log(JSON.stringify({ unit: 'ms', encoding: 'identity', results }, null, 2))
 } finally {
   for (const { agent, child } of apps) {

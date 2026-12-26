@@ -1,5 +1,15 @@
 //! Pure wasm32 rendering. Each module owns its engine, so dropping the last
 //! compiled copy also releases its code. Guest memory never crosses calls.
+mod platform;
+mod process;
+mod protocol;
+pub(crate) use process::Program;
+
+pub(crate) fn serve() -> std::io::Result<()> {
+    platform::restrict()?;
+    protocol::serve()
+}
+
 use crate::{Error, Result};
 use wasmi::{
     CompilationMode, Config, EnforcedLimits, Engine, Instance, Memory, Module, Store, StoreLimits,
@@ -51,7 +61,7 @@ fn preflight(bytes: &[u8]) -> Result<()> {
 }
 
 #[derive(Clone)]
-pub(crate) struct Program(Module);
+struct Guest(Module);
 
 struct Invocation {
     store: Store<StoreLimits>,
@@ -59,8 +69,8 @@ struct Invocation {
     render: TypedFunc<(i32, i32), i64>,
 }
 
-impl Program {
-    pub(crate) fn compile(bytes: &[u8]) -> Result<Self> {
+impl Guest {
+    fn compile(bytes: &[u8]) -> Result<Self> {
         preflight(bytes)?;
         let mut config = Config::default();
         config
@@ -110,7 +120,7 @@ impl Program {
     }
 
     /// Untrusted UTF-8. The host validates the selected API and escapes output.
-    pub(crate) fn render(&self, input: &str) -> Result<String> {
+    fn render(&self, input: &str) -> Result<String> {
         if input.len() > MAX_INPUT_BYTES {
             return Err(Error::bad_request("插件输入超过 4096 字节"));
         }
@@ -157,11 +167,11 @@ impl Program {
 mod tests {
     use super::*;
 
-    fn compile(source: &str) -> Result<Program> {
-        Program::compile(&wat::parse_str(source).unwrap())
+    fn compile(source: &str) -> Result<Guest> {
+        Guest::compile(&wat::parse_str(source).unwrap())
     }
 
-    fn renderer(declarations: &str, body: &str) -> Program {
+    fn renderer(declarations: &str, body: &str) -> Guest {
         compile(&format!(
             r#"(module (memory (export "memory") 1)
                 {declarations}
@@ -172,10 +182,10 @@ mod tests {
 
     #[test]
     fn accepts_only_bounded_modules_without_host_access_or_start() {
-        assert!(Program::compile(b"(module)").is_err());
+        assert!(Guest::compile(b"(module)").is_err());
         let mut oversized = wat::parse_str("(module)").unwrap();
         oversized.resize(MAX_WASM_BYTES + 1, 0);
-        assert!(Program::compile(&oversized).is_err());
+        assert!(Guest::compile(&oversized).is_err());
         for declaration in [
             r#"(import "wasi_snapshot_preview1" "fd_write" (func))"#,
             r#"(import "host" "now" (global i32))"#,
@@ -224,7 +234,7 @@ mod tests {
     #[test]
     fn each_render_has_a_private_store_and_fresh_fuel() {
         fn assert_send_sync<T: Send + Sync>() {}
-        assert_send_sync::<Program>();
+        assert_send_sync::<Guest>();
         let p = renderer(
             r#"(data (i32.const 0) "a")"#,
             "i32.const 0 i32.const 0 i32.load8_u i32.const 1 i32.add i32.store8 i64.const 1",

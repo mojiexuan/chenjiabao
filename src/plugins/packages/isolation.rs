@@ -8,6 +8,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, OnceLock},
 };
+use tokio::runtime::Handle;
 
 type Latch = Arc<OnceLock<String>>;
 
@@ -59,6 +60,25 @@ pub(super) fn protect<T>(call: impl FnOnce() -> Result<T>) -> Result<T> {
     catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|_| Err(Error::bad_request("插件执行异常")))
 }
 
+fn isolate(latch: &Latch, info: &Info, db: &PgPool, runtime: &Handle, reason: String) {
+    if latch.set(reason.clone()).is_err() {
+        return;
+    }
+    tracing::error!(plugin=%info.id,%reason,"第三方插件已隔离");
+    let id = info.id.clone();
+    let fault = Fault {
+        digest: info.digest.clone(),
+        epoch: info.epoch,
+        reason,
+    };
+    let pool = db.clone();
+    runtime.spawn(async move {
+        if let Err(err) = persist(&pool, &id, &fault).await {
+            tracing::error!(plugin=%id,%err,"隔离已在本机生效，持久化失败");
+        }
+    });
+}
+
 impl Loaded {
     pub(super) fn invoke<T>(
         &self,
@@ -76,20 +96,9 @@ impl Loaded {
                 // Messages come exclusively from host validators, never the
                 // guest's return bytes, the request body, or a panic payload.
                 let reason = format!("{stage}失败，{}", err.message);
-                if self.guard.own.set(reason.clone()).is_ok() {
-                    tracing::error!(plugin=%self.info.id,%reason,"第三方插件已隔离");
-                    let id = self.info.id.clone();
-                    let fault = Fault {
-                        digest: self.info.digest.clone(),
-                        epoch: self.info.epoch,
-                        reason,
-                    };
-                    let pool = db.clone();
-                    tokio::spawn(async move {
-                        if let Err(err) = persist(&pool, &id, &fault).await {
-                            tracing::error!(plugin=%id,%err,"隔离已在本机生效，持久化失败");
-                        }
-                    });
+                isolate(&self.guard.own, &self.info, db, &Handle::current(), reason);
+                if let Some(program) = &self.program {
+                    program.shutdown();
                 }
                 Err(err)
             }
@@ -172,6 +181,22 @@ pub(in crate::plugins) async fn restore_faults(
 }
 
 impl Library {
+    // A worker may exit while every page is served from cache. Share the
+    // activation latch, never a Program or a snapshot, with its supervisor.
+    pub(in crate::plugins) fn watch_workers(&self, db: &PgPool) {
+        for entry in self.entries.values() {
+            if let Some(program) = &entry.program {
+                let latch = entry.guard.own.clone();
+                let info = entry.info.clone();
+                let db = db.clone();
+                let runtime = Handle::current();
+                program.on_failure(move |reason| {
+                    isolate(&latch, &info, &db, &runtime, reason.into());
+                });
+            }
+        }
+    }
+
     pub(in crate::plugins) async fn sync_faults(&self, db: &mut PgConnection) -> Result<()> {
         if self.entries.is_empty() {
             return Ok(());
@@ -180,12 +205,15 @@ impl Library {
             if let Some(Loaded {
                 info: Info { epoch, digest, .. },
                 guard,
-                ..
+                program,
             }) = self.entries.get(&id)
                 && *epoch == fault.epoch
                 && *digest == fault.digest
             {
                 let _ = guard.own.set(fault.reason);
+                if let Some(program) = program {
+                    program.shutdown();
+                }
             }
         }
         Ok(())

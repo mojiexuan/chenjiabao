@@ -249,6 +249,7 @@ impl Manager {
 
     fn new(shared: Arc<Shared>, policy: Policy, config: Config) -> Result<Arc<Self>> {
         let initial = Candidate::prepare(&policy, config, None, true)?;
+        initial.packages.watch_workers(&shared.db);
         tracing::info!(
             plugins = initial.kernel.active.len(),
             search = initial.kernel.search_provider,
@@ -306,6 +307,7 @@ impl Manager {
 
     fn publish(&self, next: Arc<Snapshot>) {
         let revision = next.config.revision;
+        next.state.packages.watch_workers(&next.state.db);
         self.current.store(next);
         tracing::info!(revision, "插件变更已生效");
     }
