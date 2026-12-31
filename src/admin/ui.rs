@@ -57,7 +57,7 @@ pub fn heading(group: &str, title: &str, desc: &str, actions: &str) -> String {
       <p class="eyebrow flex items-center gap-3"><span class="size-1.5 rounded-full bg-accent" aria-hidden="true"></span>{group}</p>
       <h1 class="mt-4 font-serif text-[clamp(1.875rem,3vw,2.5rem)] leading-tight">{}</h1>
       <p class="mt-3 max-w-xl text-sm leading-relaxed text-muted">{}</p>
-      </div><div class="flex shrink-0 flex-wrap items-center gap-2">{actions}</div></div>"#,
+      </div><div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div></div>"#,
         esc(title),
         esc(desc)
     )

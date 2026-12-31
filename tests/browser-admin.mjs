@@ -48,23 +48,34 @@ export async function testAdminBrowser(browser,base,pool) {
     }
     const fill = (name,value) => $('main [name="'+name+'"]:visible').fill(value)
     const widths=[1440,390]
-    const routes=['','/posts','/posts/new','/posts/'+seedPost,'/albums','/albums/'+seedAlbum,'/comments','/media','/users','/videos','/categories','/tags','/projects','/socials','/toolbox','/timeline','/links','/settings']
+    const sidebar = $('#admin-sidebar')
+    const navigation = {
+      '/plugins':'插件管理', '/plugins/packages':'第三方插件',
+      '/plugins/monitor':'运行监控', '/themes':'主题管理'
+    }
+    const routes=['','/posts','/posts/new','/posts/'+seedPost,'/albums','/albums/'+seedAlbum,'/comments','/media','/users','/videos','/categories','/tags','/projects','/socials','/toolbox','/timeline','/links',...Object.keys(navigation),'/settings']
     for(const width of widths) {
       await page.setViewportSize({width,height:900})
       for(const path of routes) {
-        await go(path)
+        if (navigation[path]) {
+          if (await sidebar.isHidden()) await $('[data-open-drawer]').click()
+          await sidebar.getByRole('link',{name:navigation[path],exact:true}).click()
+          await page.waitForURL('**/admin'+path)
+          assert.equal(await sidebar.locator('a[aria-current=page]').getAttribute('href'),'/admin'+path)
+          assert.equal(await $('nav[aria-label="面包屑"] [aria-current=page]').innerText(),navigation[path])
+        } else await go(path)
         if(path.startsWith('/posts/'))await $('.cm-content').waitFor()
         const actual = await page.evaluate(()=>document.documentElement.scrollWidth)
         assert.ok(actual<=width, '页面横向溢出 '+path+' '+width+'px')
       }
     }
     await $('[data-open-drawer]').click()
-    assert.ok(await $('#admin-sidebar').isVisible())
+    assert.ok(await sidebar.isVisible())
     await page.keyboard.press('Escape')
-    assert.ok(await $('#admin-sidebar').isHidden())
+    assert.ok(await sidebar.isHidden())
     await page.setViewportSize({width:1440,height:960})
     await $('[data-collapse]').click()
-    assert.ok(await $('#admin-sidebar').getAttribute('data-compact') !== null)
+    assert.ok(await sidebar.getAttribute('data-compact') !== null)
     await $('[data-collapse]').click()
     await $('[data-keyword-input]').fill(key)
     await $('[data-add-keyword]').click()

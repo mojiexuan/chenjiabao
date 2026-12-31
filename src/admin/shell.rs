@@ -30,6 +30,10 @@ const NAV: &[(&str, &[Nav])] = &[
     (
         "系统",
         &[
+            (plugins::PATH, plugins::TITLE, "lucide:blocks"),
+            (packages::PATH, packages::TITLE, "lucide:package"),
+            (monitor::PATH, monitor::TITLE, "lucide:activity"),
+            (themes::PATH, themes::TITLE, "lucide:palette"),
             ("/admin/socials", "社交账号", "lucide:share-2"),
             ("/admin/settings", "站点设置", "lucide:settings"),
         ],
@@ -48,31 +52,23 @@ pub fn nav_items(modules: Modules) -> Vec<Nav> {
 }
 
 pub fn menu(path: &str) -> Option<Nav> {
-    if path == packages::PATH
-        || path
-            .strip_prefix(packages::PATH)
-            .is_some_and(|s| s.starts_with('/'))
-    {
-        return Some((packages::PATH, packages::TITLE, "lucide:package"));
-    }
-    if path == plugins::PATH {
-        return Some((plugins::PATH, plugins::TITLE, "lucide:blocks"));
-    }
-    if path == themes::PATH {
-        return Some((themes::PATH, themes::TITLE, "lucide:palette"));
-    }
     NAV.iter()
         .flat_map(|(_, items)| items.iter())
         .copied()
         .filter(|(to, _, _)| {
             *to == path
-                || matches!(*to, "/admin/posts" | "/admin/albums")
-                    && path.starts_with(&format!("{to}/"))
+                || matches!(*to, "/admin/posts" | "/admin/albums" | packages::PATH)
+                    && path.strip_prefix(*to).is_some_and(|s| s.starts_with('/'))
         })
         .max_by_key(|(to, _, _)| to.len())
 }
 
 fn sidebar(path: &str, counts: (i64, i64), modules: Modules) -> String {
+    let selected = match menu(path) {
+        Some(("/admin/posts/new", ..)) => "/admin/posts",
+        Some((to, ..)) => to,
+        None => path,
+    };
     let mut out = String::new();
     for (idx, (group, entries)) in NAV.iter().enumerate() {
         let margin = if idx == 0 { "" } else { "mt-6" };
@@ -88,7 +84,7 @@ fn sidebar(path: &str, counts: (i64, i64), modules: Modules) -> String {
                 "/admin/links" => counts.1,
                 _ => 0,
             };
-            let current = path == to || to != "/admin" && path.starts_with(&format!("{to}/"));
+            let current = selected == to;
             let (classes, dot) = if current {
                 (
                     "bg-subtle font-medium text-body",
@@ -137,7 +133,7 @@ fn breadcrumbs(path: &str, title: &str) -> String {
         )
     };
     format!(
-        r#"<nav aria-label="面包屑" class="flex min-w-0 flex-1 items-center gap-1 text-sm">{home}{sep}<div class="flex min-w-0 items-center font-medium" aria-current="page">{label}</div></nav>"#
+        r#"<nav aria-label="面包屑" class="flex min-w-0 flex-1 items-center gap-1 text-sm"><span class="hidden min-[24rem]:contents">{home}{sep}</span><div class="flex min-w-0 items-center font-medium" aria-current="page">{label}</div></nav>"#
     )
 }
 

@@ -88,6 +88,12 @@
 }
 #admin-sidebar nav a { justify-content: start; }
 #admin-sidebar nav a:hover { background: var(--bg-2); }
+@media (min-width: 64rem) and (max-height: 64rem) {
+  #admin-sidebar nav { padding-block: .5rem; }
+  #admin-sidebar nav > div + div { margin-top: .75rem; }
+  #admin-sidebar nav .eyebrow { margin-bottom: .25rem; }
+  #admin-sidebar nav a { --capsule-height: 2rem; }
+}
 @media (min-width: 64rem) {
   #admin-sidebar[data-compact] { width: 60px; }
   #admin-sidebar[data-compact] .adm-label { display: none; }

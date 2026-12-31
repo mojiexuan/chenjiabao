@@ -223,6 +223,7 @@ export async function testExtensionsBrowser({editor, site, form, post, fits}) {
   const row = editor.locator('article[data-package-id="' + id + '"]')
   await row.locator('a[data-admin-page]').click()
   await editor.waitForURL('**' + detail)
+  assert.equal(await editor.locator('#admin-sidebar a[aria-current=page]').getAttribute('href'), path)
   assert.equal(await row.locator('[data-component]').count(), 4)
   await fits(editor)
   await site.goto('/')

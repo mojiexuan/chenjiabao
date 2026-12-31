@@ -53,19 +53,21 @@ async fn render(
         "secondary",
     );
     actions += &btn(
-        r#"href="/admin/plugins/monitor""#,
-        "运行监控",
+        &format!(r#"href="{}""#, monitor::PATH),
+        monitor::TITLE,
         "activity",
         "secondary",
     );
-    if !s.packages.is_empty() {
-        actions += &btn(
-            &format!(r#"href="{}""#, packages::PATH),
-            packages::TITLE,
-            "package",
-            "",
-        );
-    }
+    actions += &btn(
+        &format!(r#"href="{}""#, packages::PATH),
+        if s.packages.is_empty() {
+            "安装第三方插件"
+        } else {
+            packages::TITLE
+        },
+        "package",
+        "",
+    );
     let mut body = heading(
         "系统",
         TITLE,

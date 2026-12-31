@@ -3,7 +3,7 @@ use crate::plugins::monitor::{Row, resources};
 use ui::*;
 
 pub(super) const PATH: &str = "/admin/plugins/monitor";
-const TITLE: &str = "运行监控";
+pub(super) const TITLE: &str = "运行监控";
 
 async fn rows(s: &AppState) -> Result<Vec<Row>> {
     let mut rows = s.manager.upgrade().ok_or_else(Error::internal)?.metrics();
@@ -88,6 +88,6 @@ pub(super) async fn page(
     Ok(document(
         &ctx,
         TITLE,
-        &shell::frame(&ctx, plugins::PATH, TITLE, &body, counts),
+        &shell::frame(&ctx, PATH, TITLE, &body, counts),
     ))
 }

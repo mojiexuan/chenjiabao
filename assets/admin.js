@@ -21,6 +21,15 @@ try {
   }
 } catch {}
 
+function showCurrentSection() {
+  const link = $('#admin-sidebar nav a[aria-current="page"]')
+  if (!link) return
+  const group = link.closest('nav > div')
+  const target = group.offsetHeight <= link.closest('nav').clientHeight ? group : link
+  target.scrollIntoView({ block: 'nearest', container: 'nearest' })
+}
+showCurrentSection()
+
 function refresh(message, redirect) {
   if (message) {
     try { sessionStorage.setItem('admin:notice', message) } catch {}
@@ -34,6 +43,7 @@ function drawer(open) {
   sidebar.classList.toggle('hidden', !open)
   $('[data-open-drawer]').setAttribute('aria-expanded', String(open))
   document.body.classList.toggle('adm-drawer-open', open)
+  if (open) showCurrentSection()
 }
 
 function reveal(id) {

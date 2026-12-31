@@ -137,36 +137,33 @@ fn results(modules: Modules, role: Audience, target: &str, term: &str, data: &V)
     if admin {
         let mut admin_items = String::new();
         for (link, label, key) in crate::admin::nav_items(modules) {
-            if matches(label) || matches(link) {
-                admin_items += &option(&mut i, link, label, key, "");
+            // Keep the initial command list short. These pages also have sidebar links.
+            if q.is_empty() && (link.starts_with("/admin/plugins") || link == "/admin/themes") {
+                continue;
             }
-        }
-        if !q.is_empty() && (matches("主题管理") || matches("/admin/themes")) {
-            admin_items += &option(&mut i, "/admin/themes", "主题管理", "palette", "");
-        }
-        if !q.is_empty() && (matches("插件管理") || matches("/admin/plugins")) {
-            admin_items += &option(&mut i, "/admin/plugins", "插件管理", "blocks", "");
-        }
-        if !q.is_empty()
-            && [
-                "第三方插件包",
-                "插件安装",
-                "安装插件",
-                "上传插件",
-                "WebAssembly",
-                "Wasm",
-                "/admin/plugins/packages",
-            ]
-            .iter()
-            .any(|s| matches(s))
-        {
-            admin_items += &option(
-                &mut i,
-                "/admin/plugins/packages",
-                "第三方插件",
-                "package",
-                "上传、安装与升级插件包",
-            );
+            let packages = link == "/admin/plugins/packages";
+            if matches(label)
+                || matches(link)
+                || packages
+                    && [
+                        "第三方插件包",
+                        "插件安装",
+                        "安装插件",
+                        "安装第三方插件",
+                        "上传插件",
+                        "WebAssembly",
+                        "Wasm",
+                    ]
+                    .iter()
+                    .any(|s| matches(s))
+            {
+                let detail = if packages {
+                    "上传、安装与升级插件包"
+                } else {
+                    ""
+                };
+                admin_items += &option(&mut i, link, label, key, detail);
+            }
         }
         html += &group("后台", &admin_items);
     }
@@ -253,19 +250,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plugin_entry_requires_an_admin_search() {
+    fn system_pages_appear_once_in_admin_search_only() {
         let search = |role, term| results(Modules::default(), role, "/", term, &V::Null);
-        for term in ["插件", "plugins"] {
-            assert!(search(Audience::Admin, term).contains("/admin/plugins"));
-            assert!(!search(Audience::Member, term).contains("/admin/plugins"));
-            assert!(!search(Audience::Guest, term).contains("/admin/plugins"));
-        }
-        assert!(!search(Audience::Admin, "").contains("/admin/plugins"));
-        for term in ["插件", "包", "插件安装", "安装插件", "wasm", "第三方插件"] {
-            let path = "/admin/plugins/packages";
-            assert!(search(Audience::Admin, term).contains(path));
-            assert!(!search(Audience::Member, term).contains(path));
-            assert!(!search(Audience::Guest, term).contains(path));
+        for (path, terms) in [
+            ("/admin/plugins", &["插件", "plugins"][..]),
+            (
+                "/admin/plugins/packages",
+                &[
+                    "插件",
+                    "包",
+                    "插件安装",
+                    "安装插件",
+                    "安装第三方插件",
+                    "wasm",
+                    "第三方插件",
+                ],
+            ),
+            ("/admin/plugins/monitor", &["运行监控", "monitor"]),
+            ("/admin/themes", &["主题管理", "themes"]),
+        ] {
+            let href = format!(r#"href="{path}""#);
+            assert!(!search(Audience::Admin, "").contains(&href));
+            for term in terms {
+                assert_eq!(search(Audience::Admin, term).matches(&href).count(), 1);
+                assert!(!search(Audience::Member, term).contains(&href));
+                assert!(!search(Audience::Guest, term).contains(&href));
+            }
         }
     }
 
